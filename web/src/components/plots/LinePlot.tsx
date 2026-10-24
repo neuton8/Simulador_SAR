@@ -51,7 +51,7 @@ function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
   g.select(".domain").attr("stroke", AXIS);
 }
 
-/** Opaque Canvas line plot with D3 axes, x-only zoom (Ctrl+wheel, drag to pan) and a hover readout. */
+/** Opaque Canvas line plot with D3 axes, x-only zoom (scroll to zoom, drag to pan) and a hover readout. */
 export function LinePlot({
   series,
   xLabel,
@@ -121,7 +121,7 @@ export function LinePlot({
     return () => observer.disconnect();
   }, []);
 
-  // Zoom on x only. Plain wheel scrolls the page; Ctrl/Cmd+wheel zooms.
+  // Zoom on x only. Wheel zooms, drag pans, double-click resets.
   useEffect(() => {
     const svgNode = svgRef.current;
     if (!svgNode || innerW <= 0) return;
@@ -137,10 +137,6 @@ export function LinePlot({
         [0, 0],
         [innerW, innerH],
       ])
-      .filter((event: Event) => {
-        const e = event as MouseEvent & WheelEvent;
-        return (e.type !== "wheel" || e.ctrlKey || e.metaKey) && !e.button;
-      })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => setTransform(event.transform));
     svg.call(zoom).on("dblclick.zoom", null);
     svg.on("dblclick", () => svg.call(zoom.transform, d3.zoomIdentity));
@@ -260,7 +256,7 @@ export function LinePlot({
           </span>
         )}
       </div>
-      <div className="relative" style={{ height }} title="Ctrl+scroll to zoom, drag to pan, double-click to reset">
+      <div className="relative" style={{ height }} title="Scroll to zoom, drag to pan, double-click to reset">
         <canvas ref={canvasRef} className="absolute inset-0" />
         <svg
           ref={svgRef}
