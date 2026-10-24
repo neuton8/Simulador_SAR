@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/processing/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Processing
+         * @description Run the processing graph on the raw data of the scenario and render every node.
+         */
+        post: operations["run_processing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/antenna_pattern": {
         parameters: {
             query?: never;
@@ -201,19 +221,146 @@ export interface components {
             velocity: number;
         };
         /**
+         * AxisOut
+         * @description Axis of a node's matrix: ``count`` samples from ``start`` every ``step`` (s or Hz).
+         */
+        AxisOut: {
+            /** Count */
+            count: number;
+            /**
+             * Domain
+             * @enum {string}
+             */
+            domain: "time" | "frequency";
+            /** Start */
+            start: number;
+            /** Step */
+            step: number;
+        };
+        /**
+         * AzimuthFftNode
+         * @description Fourier transform along slow time.
+         */
+        AzimuthFftNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "azimuth_fft";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Zero Padding
+             * @default true
+             */
+            zero_padding: boolean;
+        };
+        /**
+         * AzimuthIfftNode
+         * @description Inverse Fourier transform along slow time.
+         */
+        AzimuthIfftNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "azimuth_ifft";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+        };
+        /**
+         * BlockOut
+         * @description A processing block: the domains it accepts and produces and its explaining stage.
+         */
+        BlockOut: {
+            accepts: components["schemas"]["DomainsOut"] | null;
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
+            produces: components["schemas"]["DomainsOut"];
+            /** Scenario */
+            scenario: string[];
+            /** Stage */
+            stage: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * CatalogOut
-         * @description All registered primitives and stages.
+         * @description All registered primitives, stages and processing blocks.
          */
         CatalogOut: {
+            /** Blocks */
+            blocks: components["schemas"]["BlockOut"][];
             /** Primitives */
             primitives: components["schemas"]["PrimitiveOut"][];
             /** Stages */
             stages: components["schemas"]["StageOut"][];
         };
+        /**
+         * DomainsOut
+         * @description Domain of each axis of a processing matrix (None: any or unchanged).
+         */
+        DomainsOut: {
+            /** Azimuth */
+            azimuth: ("time" | "frequency") | null;
+            /** Range */
+            range: ("time" | "frequency") | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * NodeResultOut
+         * @description Outcome of one node: its views, or the error that stopped it (or its parent).
+         */
+        NodeResultOut: {
+            /** Error */
+            error?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "error" | "blocked";
+            view?: components["schemas"]["NodeView"] | null;
+        };
+        /**
+         * NodeView
+         * @description Static PNG views (data URLs) of a node's matrix and the sampling of its axes.
+         */
+        NodeView: {
+            azimuth_axis: components["schemas"]["AxisOut"];
+            /** Col Stride */
+            col_stride: number;
+            domains: components["schemas"]["DomainsOut"];
+            /** Dynamic Range Db */
+            dynamic_range_db: number;
+            /** Image Height */
+            image_height: number;
+            /** Image Width */
+            image_width: number;
+            /** Magnitude Png */
+            magnitude_png: string;
+            /** Num Cols */
+            num_cols: number;
+            /** Num Rows */
+            num_rows: number;
+            /** Peak Magnitude */
+            peak_magnitude: number;
+            /** Phase Png */
+            phase_png: string;
+            range_axis: components["schemas"]["AxisOut"];
+            /** Row Stride */
+            row_stride: number;
         };
         /**
          * ParamOut
@@ -466,6 +613,129 @@ export interface components {
             };
         };
         /**
+         * ProcessingOut
+         * @description Per-node results plus the raw data grid and the simulated targets.
+         */
+        ProcessingOut: {
+            /** First Pulse */
+            first_pulse: number;
+            /** First Sample */
+            first_sample: number;
+            /** Nodes */
+            nodes: components["schemas"]["NodeResultOut"][];
+            /** Num Pulses */
+            num_pulses: number;
+            /** Num Samples */
+            num_samples: number;
+            /** Prf */
+            prf: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /** Targets */
+            targets: components["schemas"]["RawTargetOut"][];
+        };
+        /**
+         * ProcessingRequest
+         * @description A scenario (the raw data model) and the processing graph run on it.
+         */
+        ProcessingRequest: {
+            /** Nodes */
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"])[];
+            scenario: components["schemas"]["RawDataParams"];
+        };
+        /**
+         * RangeCompressionNode
+         * @description Matched filtering of every range line.
+         */
+        RangeCompressionNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "range_compression";
+            /**
+             * Filter Design
+             * @default replica
+             * @enum {string}
+             */
+            filter_design: "replica" | "analytic";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
+         * RangeFftNode
+         * @description Fourier transform along fast time.
+         */
+        RangeFftNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "range_fft";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Zero Padding
+             * @default true
+             */
+            zero_padding: boolean;
+        };
+        /**
+         * RangeIfftNode
+         * @description Inverse Fourier transform along fast time.
+         */
+        RangeIfftNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "range_ifft";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+        };
+        /**
+         * RawDataNode
+         * @description The source: the raw data of the scenario.
+         */
+        RawDataNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "raw_data";
+            /** Id */
+            id: string;
+            /** Input */
+            input?: null;
+        };
+        /**
          * RawDataOut
          * @description Grayscale PNG views (data URLs) of a window of the raw matrix, and its size.
          */
@@ -507,6 +777,42 @@ export interface components {
             /** Targets */
             targets: components["schemas"]["RawTargetOut"][];
             view: components["schemas"]["RawDataView"];
+        };
+        /**
+         * RawDataParams
+         * @description Parameters of the ``raw_data`` stage (SI units, angles in rad).
+         */
+        RawDataParams: {
+            /** Altitude */
+            altitude: number;
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @constant
+             */
+            beam_pattern: "sinc2";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+            /** Chirp Rate */
+            chirp_rate: number;
+            /** Look Angle */
+            look_angle: number;
+            /** Prf */
+            prf: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /** Squint */
+            squint: number;
+            /** Targets */
+            targets: components["schemas"]["PointTarget"][];
+            /** Velocity */
+            velocity: number;
         };
         /**
          * RawDataRequest
@@ -855,6 +1161,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    run_processing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

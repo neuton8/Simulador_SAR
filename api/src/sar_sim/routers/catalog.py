@@ -2,14 +2,27 @@
 
 from fastapi import APIRouter
 
+from sar_sim.core.blocks import Domains, list_blocks
 from sar_sim.core.registry import Param, list_primitives, list_stages
-from sar_sim.schemas.catalog import CatalogOut, ParamOut, PrimitiveOut, StageOut, StepOut
+from sar_sim.schemas.catalog import (
+    BlockOut,
+    CatalogOut,
+    DomainsOut,
+    ParamOut,
+    PrimitiveOut,
+    StageOut,
+    StepOut,
+)
 
 router = APIRouter(tags=["catalog"])
 
 
 def _param(p: Param) -> ParamOut:
     return ParamOut(name=p.name, unit=p.unit, description=p.description, symbol=p.symbol)
+
+
+def _domains(d: Domains) -> DomainsOut:
+    return DomainsOut(range=d.range, azimuth=d.azimuth)
 
 
 @router.get("/catalog", operation_id="get_catalog", response_model=CatalogOut)
@@ -45,5 +58,17 @@ def get_catalog() -> CatalogOut:
                 ],
             )
             for m in list_stages()
+        ],
+        blocks=[
+            BlockOut(
+                name=m.name,
+                title=m.title,
+                category=m.category,
+                stage=m.stage,
+                accepts=None if m.accepts is None else _domains(m.accepts),
+                produces=_domains(m.produces),
+                scenario=list(m.scenario),
+            )
+            for m in list_blocks()
         ],
     )

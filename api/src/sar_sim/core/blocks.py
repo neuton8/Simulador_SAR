@@ -1,0 +1,205 @@
+"""Registry of processing blocks: stages that take and return domain-tagged matrices."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, TypeVar
+
+import numpy as np
+
+Domain = Literal["time", "frequency"]
+
+BLOCK_CATEGORIES: tuple[str, ...] = ("source", "transform", "range", "azimuth", "analysis")
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+@dataclass(frozen=True)
+class Domains:
+    """Domain of each axis; None means any (in ``accepts``) or unchanged (in ``produces``)."""
+
+    range: Domain | None
+    azimuth: Domain | None
+
+
+@dataclass(frozen=True)
+class AxisState:
+    """Sampling of one matrix axis.
+
+    Time: sample ``n`` is at ``(first_index + n) / rate`` and ``length == num_time``.
+    Frequency: bin ``k`` is at ``(k + center_bin - length // 2) * rate / length``.
+    """
+
+    domain: Domain
+    rate: float  # Hz: f_s (range) or PRF (azimuth)
+    first_index: int  # absolute index of time sample 0 (m_0 or n_0)
+    num_time: int  # time samples before zero padding
+    length: int  # samples along the axis now
+    center_bin: int = 0  # k_c, nonzero only for the azimuth frequency axis
+
+
+@dataclass(frozen=True)
+class ProcessingData:
+    """Complex64 matrix (rows = azimuth, columns = range) and the sampling of its axes."""
+
+    data: np.ndarray
+    azimuth: AxisState
+    range: AxisState
+
+    @property
+    def domains(self) -> Domains:
+        """Current domain of each axis."""
+        return Domains(self.range.domain, self.azimuth.domain)
+
+
+@dataclass(frozen=True)
+class BlockMeta:
+    """Metadata declared next to a block function."""
+
+    name: str
+    title: str
+    category: str
+    stage: str  # registered stage whose steps the "?" shows
+    accepts: Domains | None  # None only for sources
+    produces: Domains
+    scenario: tuple[str, ...]  # scenario fields passed as keyword arguments
+    function: Callable[..., ProcessingData] = field(repr=False, compare=False)
+
+
+_BLOCKS: dict[str, BlockMeta] = {}
+
+
+def block(
+    *,
+    name: str,
+    title: str,
+    category: str,
+    produces: Domains,
+    accepts: Domains | None = None,
+    scenario: Sequence[str] = (),
+    stage: Callable[..., Any] | None = None,
+) -> Callable[[F], F]:
+    """Register a function as a processing block and attach its metadata.
+
+    Parameters
+    ----------
+    name : str
+        Unique block name.
+    title : str
+        Human-readable title.
+    category : str
+        One of ``BLOCK_CATEGORIES``; ``"source"`` blocks take no input.
+    produces : Domains
+        Domain of each axis of the output; None keeps the input domain (no None for a source).
+    accepts : Domains or None, default None
+        Domain each axis of the input must have (None accepts any); required unless the block
+        is a source.
+    scenario : sequence of str, default ()
+        Scenario fields passed to the function as keyword arguments.
+    stage : callable or None, default None
+        Registered stage whose steps explain the block; defaults to the decorated function.
+
+    Returns
+    -------
+    callable
+        Decorator that returns the function unchanged, with ``__block__`` set.
+
+    Raises
+    ------
+    ValueError
+        If the name is empty or taken, the title is empty, the category is unknown, a source
+        has ``accepts`` or a produced None axis, a non-source has no ``accepts``, scenario
+        names repeat, or the function (or ``stage``) is not a registered stage.
+    """
+    if not name:
+        raise ValueError("Block name must not be empty.")
+    if name in _BLOCKS:
+        raise ValueError(f"Block {name!r} is already registered.")
+    if not title:
+        raise ValueError(f"Block {name!r} must have a title.")
+    if category not in BLOCK_CATEGORIES:
+        raise ValueError(f"category must be one of {BLOCK_CATEGORIES}, got {category!r}.")
+    if category == "source":
+        if accepts is not None:
+            raise ValueError(f"Source block {name!r} cannot accept an input.")
+        if produces.range is None or produces.azimuth is None:
+            raise ValueError(f"Source block {name!r} must produce a domain on both axes.")
+    elif accepts is None:
+        raise ValueError(f"Block {name!r} must declare the domains it accepts.")
+    if len(set(scenario)) != len(scenario):
+        raise ValueError(f"Block {name!r} repeats a scenario field.")
+
+    def decorator(fn: F) -> F:
+        owner = stage if stage is not None else fn
+        if not hasattr(owner, "__stage__"):
+            raise ValueError(f"Block {name!r} needs a registered stage, got {owner!r}.")
+        meta = BlockMeta(
+            name=name,
+            title=title,
+            category=category,
+            stage=owner.__stage__.name,
+            accepts=accepts,
+            produces=produces,
+            scenario=tuple(scenario),
+            function=fn,
+        )
+        _BLOCKS[name] = meta
+        fn.__block__ = meta  # type: ignore[attr-defined]
+        return fn
+
+    return decorator
+
+
+def get_block(name: str) -> BlockMeta:
+    """Return the metadata of a registered block.
+
+    Raises
+    ------
+    KeyError
+        If ``name`` is not registered.
+    """
+    try:
+        return _BLOCKS[name]
+    except KeyError:
+        raise KeyError(f"Unknown block {name!r}.") from None
+
+
+def list_blocks() -> list[BlockMeta]:
+    """List registered blocks sorted by (category order, name)."""
+    return sorted(_BLOCKS.values(), key=lambda m: (BLOCK_CATEGORIES.index(m.category), m.name))
+
+
+def output_domains(meta: BlockMeta, given: Domains | None) -> Domains:
+    """Domains of a block's output: ``produces`` where set, otherwise the input's.
+
+    Parameters
+    ----------
+    meta : BlockMeta
+        The block.
+    given : Domains or None
+        Domains of its input; None for a source.
+    """
+    if meta.accepts is None or given is None:
+        return meta.produces
+    return Domains(
+        meta.produces.range if meta.produces.range is not None else given.range,
+        meta.produces.azimuth if meta.produces.azimuth is not None else given.azimuth,
+    )
+
+
+def domain_mismatch(meta: BlockMeta, given: Domains) -> str | None:
+    """Describe why ``given`` is not accepted by the block, or return None when it is.
+
+    The text reads like ``"needs range frequency, got range time"``; range comes first and
+    both axes are joined by ``"; "``.
+    """
+    if meta.accepts is None:
+        return None
+    parts = []
+    for axis in ("range", "azimuth"):
+        wanted = getattr(meta.accepts, axis)
+        have = getattr(given, axis)
+        if wanted is not None and wanted != have:
+            parts.append(f"needs {axis} {wanted}, got {axis} {have}")
+    return "; ".join(parts) if parts else None

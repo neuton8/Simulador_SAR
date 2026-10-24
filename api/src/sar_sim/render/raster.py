@@ -8,6 +8,7 @@ import zlib
 import numpy as np
 
 MAX_IMAGE_PIXELS = 1024
+DYNAMIC_RANGE_DB = 50.0
 
 
 def clamp_view(
@@ -64,6 +65,50 @@ def to_gray(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
         raise ValueError(f"hi must be > lo, got lo={lo}, hi={hi}.")
     scaled = np.clip((np.asarray(x, dtype=float) - lo) / (hi - lo), 0.0, 1.0)
     return np.round(255 * scaled).astype(np.uint8)
+
+
+def block_max(x: np.ndarray, row_stride: int, col_stride: int) -> np.ndarray:
+    """Maximum of each ``row_stride`` x ``col_stride`` block, so decimation keeps the peaks.
+
+    The array is padded at the edges by repeating its border samples.
+
+    Raises
+    ------
+    ValueError
+        If ``x`` is not 2D or is empty, or a stride is < 1.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2 or x.size < 1:
+        raise ValueError(f"x must be a non-empty 2D array, got shape {x.shape}.")
+    if row_stride < 1 or col_stride < 1:
+        raise ValueError(f"Strides must be >= 1, got {row_stride} and {col_stride}.")
+    rows, cols = x.shape
+    padded = np.pad(x, ((0, -rows % row_stride), (0, -cols % col_stride)), mode="edge")
+    return padded.reshape(
+        padded.shape[0] // row_stride, row_stride, padded.shape[1] // col_stride, col_stride
+    ).max(axis=(1, 3))
+
+
+def db_gray(
+    magnitude: np.ndarray, peak: float, dynamic_range_db: float = DYNAMIC_RANGE_DB
+) -> np.ndarray:
+    """Map ``20 log10(magnitude / peak)`` from ``-dynamic_range_db`` .. 0 dB to 0..255.
+
+    A non-positive ``peak`` gives an all-black image.
+
+    Raises
+    ------
+    ValueError
+        If ``dynamic_range_db <= 0``.
+    """
+    if dynamic_range_db <= 0:
+        raise ValueError(f"dynamic_range_db must be > 0, got {dynamic_range_db}.")
+    magnitude = np.asarray(magnitude, dtype=float)
+    if peak <= 0:
+        return np.zeros(magnitude.shape, dtype=np.uint8)
+    with np.errstate(divide="ignore"):
+        db = 20 * np.log10(magnitude / peak)
+    return to_gray(db, -dynamic_range_db, 0.0)
 
 
 def _chunk(kind: bytes, payload: bytes) -> bytes:

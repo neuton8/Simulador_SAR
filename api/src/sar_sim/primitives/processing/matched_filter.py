@@ -259,3 +259,50 @@ def quadratic_phase_error_filter(
     if not math.isfinite(qpe):
         raise ValueError(f"qpe must be finite, got {qpe}.")
     return (filter_spectrum * np.exp(-1j * qpe * (2 * f / bandwidth) ** 2)).astype(complex)
+
+
+@primitive(
+    name="range_matched_filtering",
+    group="processing",
+    equation=r"S_{rc}(f_\tau, \eta) = S(f_\tau, \eta)\,H(f_\tau)",
+    symbols={
+        "S_{rc}": "range-compressed spectrum",
+        "S": "range spectrum of the raw data",
+        "H": "range matched filter",
+        "f_\\tau": "range frequency (Hz)",
+        "\\eta": "slow (azimuth) time (s)",
+    },
+)
+def range_matched_filtering(spectrum: np.ndarray, matched_filter: np.ndarray) -> np.ndarray:
+    """Multiply every range line of a 2D range spectrum by the same matched filter.
+
+    Parameters
+    ----------
+    spectrum : array_like
+        2D range spectrum, rows = azimuth lines, columns = range frequency.
+    matched_filter : array_like
+        1D matched filter with one value per column of ``spectrum``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Same shape as ``spectrum``, complex64.
+
+    Raises
+    ------
+    ValueError
+        If ``spectrum`` is not 2D, ``matched_filter`` is not 1D, or the filter length differs
+        from the number of columns.
+    """
+    spectrum = np.asarray(spectrum)
+    matched_filter = np.asarray(matched_filter)
+    if spectrum.ndim != 2:
+        raise ValueError(f"spectrum must be 2D, got shape {spectrum.shape}.")
+    if matched_filter.ndim != 1:
+        raise ValueError(f"matched_filter must be 1D, got shape {matched_filter.shape}.")
+    if matched_filter.shape[0] != spectrum.shape[1]:
+        raise ValueError(
+            f"matched_filter has {matched_filter.shape[0]} samples but the spectrum has "
+            f"{spectrum.shape[1]} columns."
+        )
+    return (spectrum * matched_filter[None, :]).astype(np.complex64)

@@ -1,5 +1,7 @@
 """Response models of the catalog endpoint."""
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -43,8 +45,28 @@ class StageOut(BaseModel):
     steps: list[StepOut]
 
 
+class DomainsOut(BaseModel):
+    """Domain of each axis of a processing matrix (None: any or unchanged)."""
+
+    range: Literal["time", "frequency"] | None
+    azimuth: Literal["time", "frequency"] | None
+
+
+class BlockOut(BaseModel):
+    """A processing block: the domains it accepts and produces and its explaining stage."""
+
+    name: str
+    title: str
+    category: str
+    stage: str
+    accepts: DomainsOut | None
+    produces: DomainsOut
+    scenario: list[str]
+
+
 class CatalogOut(BaseModel):
-    """All registered primitives and stages."""
+    """All registered primitives, stages and processing blocks."""
 
     primitives: list[PrimitiveOut]
     stages: list[StageOut]
+    blocks: list[BlockOut]

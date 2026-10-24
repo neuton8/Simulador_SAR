@@ -17,6 +17,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.echo.sampling",
     "sar_sim.primitives.echo.raw_data",
     "sar_sim.primitives.processing.matched_filter",
+    "sar_sim.primitives.processing.transforms",
     "sar_sim.primitives.quality.chip",
     "sar_sim.primitives.quality.peak",
     "sar_sim.primitives.quality.metrics",
@@ -27,6 +28,8 @@ MODULES: tuple[str, ...] = (
     "sar_sim.stages.scene_geometry",
     "sar_sim.stages.antenna_pattern",
     "sar_sim.stages.raw_data",
+    "sar_sim.stages.transforms",
+    "sar_sim.stages.range_compression",
 )
 
 

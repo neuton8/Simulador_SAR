@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from sar_sim.core.blocks import AxisState, Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.antenna import (
     beam_angles,
@@ -574,3 +575,82 @@ def raw_data(
         "pulse_rows": rows,
         "sample_grid": (start, stride, count),
     }
+
+
+RAW_DATA_FIELDS: tuple[str, ...] = (
+    "altitude",
+    "look_angle",
+    "squint",
+    "velocity",
+    "carrier_frequency",
+    "antenna_length",
+    "antenna_height",
+    "prf",
+    "pulse_duration",
+    "chirp_rate",
+    "sampling_rate",
+    "targets",
+    "beam_pattern",
+)
+
+
+@block(
+    name="raw_data",
+    title="Raw data",
+    category="source",
+    produces=Domains("time", "time"),
+    scenario=RAW_DATA_FIELDS,
+    stage=raw_data,
+)
+def raw_data_source(
+    altitude: float,
+    look_angle: float,
+    squint: float,
+    velocity: float,
+    carrier_frequency: float,
+    antenna_length: float,
+    antenna_height: float,
+    prf: float,
+    pulse_duration: float,
+    chirp_rate: float,
+    sampling_rate: float,
+    targets: Sequence[tuple[float, float, float]],
+    beam_pattern: str = "sinc2",
+) -> ProcessingData:
+    """Full raw matrix of the point targets: the source of the processing graph.
+
+    Parameters
+    ----------
+    See :func:`raw_data` (the whole matrix is computed, so its sample cap applies).
+
+    Returns
+    -------
+    ProcessingData
+        Complex64 matrix, rows = pulses and columns = range samples, both in the time domain.
+
+    Raises
+    ------
+    ValueError
+        For the errors of :func:`raw_data`.
+    """
+    r = raw_data(
+        altitude,
+        look_angle,
+        squint,
+        velocity,
+        carrier_frequency,
+        antenna_length,
+        antenna_height,
+        prf,
+        pulse_duration,
+        chirp_rate,
+        sampling_rate,
+        targets,
+        beam_pattern,
+    )
+    num_pulses, num_samples = int(r["num_pulses"]), int(r["num_samples"])
+    return ProcessingData(
+        data=r["data"],
+        azimuth=AxisState("time", prf, int(r["first_pulse"]), num_pulses, num_pulses),
+        range=AxisState("time", sampling_rate, int(r["first_sample"]), num_samples, num_samples),
+    )

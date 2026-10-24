@@ -50,6 +50,58 @@ class ParamsCache:
         return len(self._entries)
 
 
+class LruCache:
+    """Least-recently-used cache keyed by strings, bounded by entry count and total bytes."""
+
+    def __init__(self, max_entries: int, max_bytes: int, sizeof: Callable[[Any], int]) -> None:
+        if max_entries < 1:
+            raise ValueError(f"max_entries must be >= 1, got {max_entries}.")
+        if max_bytes < 1:
+            raise ValueError(f"max_bytes must be >= 1, got {max_bytes}.")
+        self.max_entries = max_entries
+        self.max_bytes = max_bytes
+        self.sizeof = sizeof
+        self.hits = 0
+        self.misses = 0
+        self.total_bytes = 0
+        self._entries: OrderedDict[str, tuple[Any, int]] = OrderedDict()
+
+    def get(self, key: str) -> Any | None:
+        """Return the value of ``key`` (refreshing its recency) or None."""
+        if key in self._entries:
+            self.hits += 1
+            self._entries.move_to_end(key)
+            return self._entries[key][0]
+        self.misses += 1
+        return None
+
+    def put(self, key: str, value: Any) -> None:
+        """Store ``value``; a value larger than ``max_bytes`` is not stored (and drops ``key``)."""
+        if key in self._entries:
+            self.total_bytes -= self._entries.pop(key)[1]
+        size = self.sizeof(value)
+        if size > self.max_bytes:
+            return
+        self._entries[key] = (value, size)
+        self.total_bytes += size
+        while len(self._entries) > self.max_entries or self.total_bytes > self.max_bytes:
+            _, (_, old_size) = self._entries.popitem(last=False)
+            self.total_bytes -= old_size
+
+    def clear(self) -> None:
+        """Drop all entries and reset the counters."""
+        self._entries.clear()
+        self.total_bytes = 0
+        self.hits = 0
+        self.misses = 0
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
 STAGE_CACHE = ParamsCache(64)
 # Rendered views (four PNGs of at most 1024 x 1024 pixels).
 RAW_VIEW_CACHE = ParamsCache(8)
+# Full processing matrices by upstream hash (1 GiB) and their rendered views.
+MATRIX_CACHE = LruCache(64, 2**30, lambda d: d.data.nbytes)
+NODE_VIEW_CACHE = LruCache(256, 2**28, lambda v: len(v.magnitude_png) + len(v.phase_png))

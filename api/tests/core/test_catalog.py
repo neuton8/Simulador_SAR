@@ -75,8 +75,14 @@ EXPECTED_PRIMITIVES = {
     "replica_matched_filter",
     "analytic_matched_filter",
     "pulse_compression",
+    "range_matched_filtering",
     "quadratic_phase_error",
     "quadratic_phase_error_filter",
+    "padded_length",
+    "frequency_center_bin",
+    "shifted_frequency_axis",
+    "fourier_transform_axis",
+    "inverse_fourier_transform_axis",
     # quality
     "peak_index",
     "interpolated_chip",
@@ -98,13 +104,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 24
+    assert len(MODULES) == 27
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 85
+    assert len(EXPECTED_PRIMITIVES) == 91
 
 
 def test_stage_names():
@@ -117,6 +123,11 @@ def test_stage_names():
         "antenna_pattern",
         "raw_data",
         "raw_data_grid",
+        "range_fft",
+        "range_ifft",
+        "azimuth_fft",
+        "azimuth_ifft",
+        "range_compression",
     }
 
 

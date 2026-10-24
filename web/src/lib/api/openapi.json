@@ -148,9 +148,160 @@
         "title": "AntennaPatternParams",
         "type": "object"
       },
-      "CatalogOut": {
-        "description": "All registered primitives and stages.",
+      "AxisOut": {
+        "description": "Axis of a node's matrix: ``count`` samples from ``start`` every ``step`` (s or Hz).",
         "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "domain": {
+            "enum": [
+              "time",
+              "frequency"
+            ],
+            "title": "Domain",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "step": {
+            "title": "Step",
+            "type": "number"
+          }
+        },
+        "required": [
+          "domain",
+          "start",
+          "step",
+          "count"
+        ],
+        "title": "AxisOut",
+        "type": "object"
+      },
+      "AzimuthFftNode": {
+        "description": "Fourier transform along slow time.",
+        "properties": {
+          "block": {
+            "const": "azimuth_fft",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "zero_padding": {
+            "default": true,
+            "title": "Zero Padding",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "AzimuthFftNode",
+        "type": "object"
+      },
+      "AzimuthIfftNode": {
+        "description": "Inverse Fourier transform along slow time.",
+        "properties": {
+          "block": {
+            "const": "azimuth_ifft",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "AzimuthIfftNode",
+        "type": "object"
+      },
+      "BlockOut": {
+        "description": "A processing block: the domains it accepts and produces and its explaining stage.",
+        "properties": {
+          "accepts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DomainsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "produces": {
+            "$ref": "#/components/schemas/DomainsOut"
+          },
+          "scenario": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scenario",
+            "type": "array"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "category",
+          "stage",
+          "accepts",
+          "produces",
+          "scenario"
+        ],
+        "title": "BlockOut",
+        "type": "object"
+      },
+      "CatalogOut": {
+        "description": "All registered primitives, stages and processing blocks.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
           "primitives": {
             "items": {
               "$ref": "#/components/schemas/PrimitiveOut"
@@ -168,9 +319,51 @@
         },
         "required": [
           "primitives",
-          "stages"
+          "stages",
+          "blocks"
         ],
         "title": "CatalogOut",
+        "type": "object"
+      },
+      "DomainsOut": {
+        "description": "Domain of each axis of a processing matrix (None: any or unchanged).",
+        "properties": {
+          "azimuth": {
+            "anyOf": [
+              {
+                "enum": [
+                  "time",
+                  "frequency"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Azimuth"
+          },
+          "range": {
+            "anyOf": [
+              {
+                "enum": [
+                  "time",
+                  "frequency"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range"
+          }
+        },
+        "required": [
+          "range",
+          "azimuth"
+        ],
+        "title": "DomainsOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -184,6 +377,122 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "NodeResultOut": {
+        "description": "Outcome of one node: its views, or the error that stopped it (or its parent).",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "error",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "NodeResultOut",
+        "type": "object"
+      },
+      "NodeView": {
+        "description": "Static PNG views (data URLs) of a node's matrix and the sampling of its axes.",
+        "properties": {
+          "azimuth_axis": {
+            "$ref": "#/components/schemas/AxisOut"
+          },
+          "col_stride": {
+            "title": "Col Stride",
+            "type": "integer"
+          },
+          "domains": {
+            "$ref": "#/components/schemas/DomainsOut"
+          },
+          "dynamic_range_db": {
+            "title": "Dynamic Range Db",
+            "type": "number"
+          },
+          "image_height": {
+            "title": "Image Height",
+            "type": "integer"
+          },
+          "image_width": {
+            "title": "Image Width",
+            "type": "integer"
+          },
+          "magnitude_png": {
+            "title": "Magnitude Png",
+            "type": "string"
+          },
+          "num_cols": {
+            "title": "Num Cols",
+            "type": "integer"
+          },
+          "num_rows": {
+            "title": "Num Rows",
+            "type": "integer"
+          },
+          "peak_magnitude": {
+            "title": "Peak Magnitude",
+            "type": "number"
+          },
+          "phase_png": {
+            "title": "Phase Png",
+            "type": "string"
+          },
+          "range_axis": {
+            "$ref": "#/components/schemas/AxisOut"
+          },
+          "row_stride": {
+            "title": "Row Stride",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "domains",
+          "num_rows",
+          "num_cols",
+          "azimuth_axis",
+          "range_axis",
+          "row_stride",
+          "col_stride",
+          "image_width",
+          "image_height",
+          "peak_magnitude",
+          "dynamic_range_db",
+          "magnitude_png",
+          "phase_png"
+        ],
+        "title": "NodeView",
         "type": "object"
       },
       "ParamOut": {
@@ -758,6 +1067,267 @@
         "title": "PrimitiveOut",
         "type": "object"
       },
+      "ProcessingOut": {
+        "description": "Per-node results plus the raw data grid and the simulated targets.",
+        "properties": {
+          "first_pulse": {
+            "title": "First Pulse",
+            "type": "integer"
+          },
+          "first_sample": {
+            "title": "First Sample",
+            "type": "integer"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeResultOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "num_pulses": {
+            "title": "Num Pulses",
+            "type": "integer"
+          },
+          "num_samples": {
+            "title": "Num Samples",
+            "type": "integer"
+          },
+          "prf": {
+            "title": "Prf",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/RawTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "targets",
+          "num_pulses",
+          "num_samples",
+          "first_pulse",
+          "first_sample",
+          "prf",
+          "sampling_rate"
+        ],
+        "title": "ProcessingOut",
+        "type": "object"
+      },
+      "ProcessingRequest": {
+        "description": "A scenario (the raw data model) and the processing graph run on it.",
+        "properties": {
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "azimuth_fft": "#/components/schemas/AzimuthFftNode",
+                  "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
+                  "range_compression": "#/components/schemas/RangeCompressionNode",
+                  "range_fft": "#/components/schemas/RangeFftNode",
+                  "range_ifft": "#/components/schemas/RangeIfftNode",
+                  "raw_data": "#/components/schemas/RawDataNode"
+                },
+                "propertyName": "block"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RawDataNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeCompressionNode"
+                }
+              ]
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/RawDataParams"
+          }
+        },
+        "required": [
+          "scenario",
+          "nodes"
+        ],
+        "title": "ProcessingRequest",
+        "type": "object"
+      },
+      "RangeCompressionNode": {
+        "description": "Matched filtering of every range line.",
+        "properties": {
+          "block": {
+            "const": "range_compression",
+            "title": "Block",
+            "type": "string"
+          },
+          "filter_design": {
+            "default": "replica",
+            "enum": [
+              "replica",
+              "analytic"
+            ],
+            "title": "Filter Design",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "RangeCompressionNode",
+        "type": "object"
+      },
+      "RangeFftNode": {
+        "description": "Fourier transform along fast time.",
+        "properties": {
+          "block": {
+            "const": "range_fft",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "zero_padding": {
+            "default": true,
+            "title": "Zero Padding",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "RangeFftNode",
+        "type": "object"
+      },
+      "RangeIfftNode": {
+        "description": "Inverse Fourier transform along fast time.",
+        "properties": {
+          "block": {
+            "const": "range_ifft",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "RangeIfftNode",
+        "type": "object"
+      },
+      "RawDataNode": {
+        "description": "The source: the raw data of the scenario.",
+        "properties": {
+          "block": {
+            "const": "raw_data",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "title": "Input",
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "block"
+        ],
+        "title": "RawDataNode",
+        "type": "object"
+      },
       "RawDataOut": {
         "description": "Grayscale PNG views (data URLs) of a window of the raw matrix, and its size.",
         "properties": {
@@ -862,6 +1432,106 @@
           "targets"
         ],
         "title": "RawDataOut",
+        "type": "object"
+      },
+      "RawDataParams": {
+        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "beam_pattern": {
+            "const": "sinc2",
+            "default": "sinc2",
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "prf": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Prf",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/PointTarget"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
+          "prf",
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate",
+          "targets"
+        ],
+        "title": "RawDataParams",
         "type": "object"
       },
       "RawDataRequest": {
@@ -1762,6 +2432,48 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/processing/run": {
+      "post": {
+        "description": "Run the processing graph on the raw data of the scenario and render every node.",
+        "operationId": "run_processing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Processing",
+        "tags": [
+          "processing"
         ]
       }
     },

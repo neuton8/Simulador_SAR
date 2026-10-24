@@ -6,6 +6,7 @@ from sar_sim.primitives.processing.matched_filter import (
     pulse_compression,
     quadratic_phase_error,
     quadratic_phase_error_filter,
+    range_matched_filtering,
     replica_matched_filter,
 )
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
@@ -126,6 +127,34 @@ class TestQuadraticPhaseErrorFilter:
 
     def test_metadata(self):
         _check_metadata(quadratic_phase_error_filter)
+
+
+class TestRangeMatchedFiltering:
+    def test_product_per_row(self):
+        rng = np.random.default_rng(0)
+        spectrum = rng.standard_normal((3, 8)) + 1j * rng.standard_normal((3, 8))
+        h = rng.standard_normal(8) + 1j * rng.standard_normal(8)
+        out = range_matched_filtering(spectrum, h)
+        assert out.shape == (3, 8)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, spectrum * h[None, :], rtol=1e-5)
+
+    def test_metadata(self):
+        _check_metadata(range_matched_filtering)
+
+
+class TestRangeMatchedFilteringValidation:
+    def test_spectrum_must_be_2d(self):
+        with pytest.raises(ValueError, match="2D"):
+            range_matched_filtering(np.ones(4), np.ones(4))
+
+    def test_filter_must_be_1d(self):
+        with pytest.raises(ValueError, match="1D"):
+            range_matched_filtering(np.ones((2, 4)), np.ones((2, 4)))
+
+    def test_filter_length_must_match(self):
+        with pytest.raises(ValueError, match="columns"):
+            range_matched_filtering(np.ones((2, 4)), np.ones(3))
 
 
 class TestValidation:

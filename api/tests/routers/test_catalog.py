@@ -7,7 +7,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 85
+    assert len(data["primitives"]) == 91
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -16,6 +16,11 @@ def test_catalog_contents():
         "antenna_pattern",
         "raw_data",
         "raw_data_grid",
+        "range_fft",
+        "range_ifft",
+        "azimuth_fft",
+        "azimuth_ifft",
+        "range_compression",
     }
 
 
@@ -36,4 +41,32 @@ def test_raw_data_steps():
     for step in steps:
         assert step["title"] and step["text"]
         assert set(step["primitives"]) <= set(stages["raw_data"]["primitives"])
-    assert all(s["steps"] == [] for name, s in stages.items() if name != "raw_data")
+    with_steps = {"raw_data", "range_fft", "range_ifft", "azimuth_fft", "azimuth_ifft"}
+    assert all(
+        s["steps"] == []
+        for name, s in stages.items()
+        if name not in with_steps | {"range_compression"}
+    )
+    assert all(stages[name]["steps"] for name in with_steps | {"range_compression"})
+
+
+def test_blocks():
+    data = client.get("/catalog").json()
+    blocks = {b["name"]: b for b in data["blocks"]}
+    assert set(blocks) == {
+        "raw_data",
+        "range_fft",
+        "range_ifft",
+        "azimuth_fft",
+        "azimuth_ifft",
+        "range_compression",
+    }
+    rc = blocks["range_compression"]
+    assert rc["category"] == "range"
+    assert rc["accepts"] == {"range": "frequency", "azimuth": None}
+    assert rc["produces"] == {"range": None, "azimuth": None}
+    assert rc["stage"] == "range_compression"
+    assert blocks["raw_data"]["accepts"] is None
+    assert blocks["raw_data"]["stage"] == "raw_data"
+    stage_names = {s["name"] for s in data["stages"]}
+    assert all(b["stage"] in stage_names for b in blocks.values())
