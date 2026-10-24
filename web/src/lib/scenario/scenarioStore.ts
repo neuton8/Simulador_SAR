@@ -1,14 +1,16 @@
 import { useSyncExternalStore } from "react";
+import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
 
 /** Everything the workspaces design; each workspace reads what the previous ones produced. */
 export interface Scenario {
   signal: SignalUiParams;
+  scene: SceneUiParams;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v1";
-const DEFAULT_SCENARIO: Scenario = { signal: DEFAULT_SIGNAL_PARAMS };
+const STORAGE_KEY = "sar-sim:scenario:v2";
+const DEFAULT_SCENARIO: Scenario = { signal: DEFAULT_SIGNAL_PARAMS, scene: DEFAULT_SCENE_PARAMS };
 
 let current: Scenario | null = null;
 const listeners = new Set<() => void>();
@@ -30,8 +32,11 @@ function load(): Scenario {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === null) return DEFAULT_SCENARIO;
-    const stored = JSON.parse(raw) as { signal?: unknown };
-    return { signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal) };
+    const stored = JSON.parse(raw) as { signal?: unknown; scene?: unknown };
+    return {
+      signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal),
+      scene: pick(DEFAULT_SCENE_PARAMS, stored.scene),
+    };
   } catch {
     return DEFAULT_SCENARIO;
   }
@@ -51,14 +56,22 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function setSignalParams(signal: SignalUiParams): void {
-  current = { ...getSnapshot(), signal };
+function commit(next: Scenario): void {
+  current = next;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
   } catch {
     // Storage can be blocked or full; the scenario still lives in memory.
   }
   listeners.forEach((listener) => listener());
+}
+
+export function setSignalParams(signal: SignalUiParams): void {
+  commit({ ...getSnapshot(), signal });
+}
+
+export function setSceneParams(scene: SceneUiParams): void {
+  commit({ ...getSnapshot(), scene });
 }
 
 /** The browser scenario; the server and the first client render see the defaults. */

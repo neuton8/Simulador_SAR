@@ -581,6 +581,363 @@
         "title": "PrimitiveOut",
         "type": "object"
       },
+      "SceneGeometryOut": {
+        "description": "Geometry, swath, sampling and resolutions. Lengths in m, angles in rad, times in s.",
+        "properties": {
+          "aperture_end": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Aperture End",
+            "type": "array"
+          },
+          "aperture_start": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Aperture Start",
+            "type": "array"
+          },
+          "azimuth_beamwidth": {
+            "title": "Azimuth Beamwidth",
+            "type": "number"
+          },
+          "azimuth_fm_rate": {
+            "title": "Azimuth Fm Rate",
+            "type": "number"
+          },
+          "azimuth_oversampling": {
+            "title": "Azimuth Oversampling",
+            "type": "number"
+          },
+          "azimuth_resolution": {
+            "title": "Azimuth Resolution",
+            "type": "number"
+          },
+          "azimuth_samples": {
+            "title": "Azimuth Samples",
+            "type": "integer"
+          },
+          "beam_center_range": {
+            "title": "Beam Center Range",
+            "type": "number"
+          },
+          "beam_center_time": {
+            "title": "Beam Center Time",
+            "type": "number"
+          },
+          "closest_range": {
+            "title": "Closest Range",
+            "type": "number"
+          },
+          "doppler_bandwidth": {
+            "title": "Doppler Bandwidth",
+            "type": "number"
+          },
+          "doppler_centroid": {
+            "title": "Doppler Centroid",
+            "type": "number"
+          },
+          "echo_duration": {
+            "title": "Echo Duration",
+            "type": "number"
+          },
+          "elevation_beamwidth": {
+            "title": "Elevation Beamwidth",
+            "type": "number"
+          },
+          "exposure_time": {
+            "title": "Exposure Time",
+            "type": "number"
+          },
+          "far_angle": {
+            "title": "Far Angle",
+            "type": "number"
+          },
+          "far_beam_center_range": {
+            "title": "Far Beam Center Range",
+            "type": "number"
+          },
+          "far_closest_range": {
+            "title": "Far Closest Range",
+            "type": "number"
+          },
+          "far_ground_range": {
+            "title": "Far Ground Range",
+            "type": "number"
+          },
+          "footprint_x": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Footprint X",
+            "type": "array"
+          },
+          "footprint_y": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Footprint Y",
+            "type": "array"
+          },
+          "ground_range": {
+            "title": "Ground Range",
+            "type": "number"
+          },
+          "ground_resolution_center": {
+            "title": "Ground Resolution Center",
+            "type": "number"
+          },
+          "ground_resolution_far": {
+            "title": "Ground Resolution Far",
+            "type": "number"
+          },
+          "ground_resolution_near": {
+            "title": "Ground Resolution Near",
+            "type": "number"
+          },
+          "ground_swath": {
+            "title": "Ground Swath",
+            "type": "number"
+          },
+          "max_samples": {
+            "title": "Max Samples",
+            "type": "integer"
+          },
+          "nadir_p1": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Nadir P1",
+            "type": "array"
+          },
+          "nadir_p2": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Nadir P2",
+            "type": "array"
+          },
+          "near_angle": {
+            "title": "Near Angle",
+            "type": "number"
+          },
+          "near_beam_center_range": {
+            "title": "Near Beam Center Range",
+            "type": "number"
+          },
+          "near_closest_range": {
+            "title": "Near Closest Range",
+            "type": "number"
+          },
+          "near_ground_range": {
+            "title": "Near Ground Range",
+            "type": "number"
+          },
+          "p1": {
+            "items": {
+              "type": "number"
+            },
+            "title": "P1",
+            "type": "array"
+          },
+          "p2": {
+            "items": {
+              "type": "number"
+            },
+            "title": "P2",
+            "type": "array"
+          },
+          "pulses_in_flight": {
+            "title": "Pulses In Flight",
+            "type": "integer"
+          },
+          "real_aperture_resolution": {
+            "title": "Real Aperture Resolution",
+            "type": "number"
+          },
+          "receive_window": {
+            "title": "Receive Window",
+            "type": "number"
+          },
+          "slant_resolution": {
+            "title": "Slant Resolution",
+            "type": "number"
+          },
+          "slant_swath": {
+            "title": "Slant Swath",
+            "type": "number"
+          },
+          "swath_samples": {
+            "title": "Swath Samples",
+            "type": "integer"
+          },
+          "synthetic_aperture": {
+            "title": "Synthetic Aperture",
+            "type": "number"
+          },
+          "target": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Target",
+            "type": "array"
+          },
+          "time_resolution": {
+            "title": "Time Resolution",
+            "type": "number"
+          },
+          "wavelength": {
+            "title": "Wavelength",
+            "type": "number"
+          },
+          "window_slant_extent": {
+            "title": "Window Slant Extent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "wavelength",
+          "azimuth_beamwidth",
+          "elevation_beamwidth",
+          "near_angle",
+          "far_angle",
+          "closest_range",
+          "ground_range",
+          "beam_center_range",
+          "beam_center_time",
+          "p1",
+          "p2",
+          "nadir_p1",
+          "nadir_p2",
+          "target",
+          "footprint_x",
+          "footprint_y",
+          "near_closest_range",
+          "far_closest_range",
+          "near_ground_range",
+          "far_ground_range",
+          "near_beam_center_range",
+          "far_beam_center_range",
+          "slant_swath",
+          "ground_swath",
+          "receive_window",
+          "window_slant_extent",
+          "echo_duration",
+          "max_samples",
+          "swath_samples",
+          "pulses_in_flight",
+          "time_resolution",
+          "slant_resolution",
+          "ground_resolution_near",
+          "ground_resolution_center",
+          "ground_resolution_far",
+          "doppler_centroid",
+          "doppler_bandwidth",
+          "azimuth_oversampling",
+          "exposure_time",
+          "azimuth_fm_rate",
+          "synthetic_aperture",
+          "aperture_start",
+          "aperture_end",
+          "azimuth_resolution",
+          "azimuth_samples",
+          "real_aperture_resolution"
+        ],
+        "title": "SceneGeometryOut",
+        "type": "object"
+      },
+      "SceneGeometryParams": {
+        "description": "Parameters of the ``scene_geometry`` stage (SI units, angles in rad).",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "broadening_factor": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Broadening Factor",
+            "type": "number"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "prf": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Prf",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
+          "prf",
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate"
+        ],
+        "title": "SceneGeometryParams",
+        "type": "object"
+      },
       "SignalDesignOut": {
         "description": "Profiles of the designed chirp. Times in s, frequencies in Hz, phases in rad.",
         "properties": {
@@ -967,6 +1324,48 @@
           }
         },
         "summary": "Run Point Target Analysis",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/scene_geometry": {
+      "post": {
+        "description": "Compute the acquisition geometry, swath, range sampling and resolutions of the scene.",
+        "operationId": "run_scene_geometry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneGeometryParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneGeometryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Scene Geometry",
         "tags": [
           "stages"
         ]

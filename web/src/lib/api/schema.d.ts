@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/scene_geometry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Scene Geometry
+         * @description Compute the acquisition geometry, swath, range sampling and resolutions of the scene.
+         */
+        post: operations["run_scene_geometry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/signal_design": {
         parameters: {
             query?: never;
@@ -339,6 +359,137 @@ export interface components {
             };
         };
         /**
+         * SceneGeometryOut
+         * @description Geometry, swath, sampling and resolutions. Lengths in m, angles in rad, times in s.
+         */
+        SceneGeometryOut: {
+            /** Aperture End */
+            aperture_end: number[];
+            /** Aperture Start */
+            aperture_start: number[];
+            /** Azimuth Beamwidth */
+            azimuth_beamwidth: number;
+            /** Azimuth Fm Rate */
+            azimuth_fm_rate: number;
+            /** Azimuth Oversampling */
+            azimuth_oversampling: number;
+            /** Azimuth Resolution */
+            azimuth_resolution: number;
+            /** Azimuth Samples */
+            azimuth_samples: number;
+            /** Beam Center Range */
+            beam_center_range: number;
+            /** Beam Center Time */
+            beam_center_time: number;
+            /** Closest Range */
+            closest_range: number;
+            /** Doppler Bandwidth */
+            doppler_bandwidth: number;
+            /** Doppler Centroid */
+            doppler_centroid: number;
+            /** Echo Duration */
+            echo_duration: number;
+            /** Elevation Beamwidth */
+            elevation_beamwidth: number;
+            /** Exposure Time */
+            exposure_time: number;
+            /** Far Angle */
+            far_angle: number;
+            /** Far Beam Center Range */
+            far_beam_center_range: number;
+            /** Far Closest Range */
+            far_closest_range: number;
+            /** Far Ground Range */
+            far_ground_range: number;
+            /** Footprint X */
+            footprint_x: number[];
+            /** Footprint Y */
+            footprint_y: number[];
+            /** Ground Range */
+            ground_range: number;
+            /** Ground Resolution Center */
+            ground_resolution_center: number;
+            /** Ground Resolution Far */
+            ground_resolution_far: number;
+            /** Ground Resolution Near */
+            ground_resolution_near: number;
+            /** Ground Swath */
+            ground_swath: number;
+            /** Max Samples */
+            max_samples: number;
+            /** Nadir P1 */
+            nadir_p1: number[];
+            /** Nadir P2 */
+            nadir_p2: number[];
+            /** Near Angle */
+            near_angle: number;
+            /** Near Beam Center Range */
+            near_beam_center_range: number;
+            /** Near Closest Range */
+            near_closest_range: number;
+            /** Near Ground Range */
+            near_ground_range: number;
+            /** P1 */
+            p1: number[];
+            /** P2 */
+            p2: number[];
+            /** Pulses In Flight */
+            pulses_in_flight: number;
+            /** Real Aperture Resolution */
+            real_aperture_resolution: number;
+            /** Receive Window */
+            receive_window: number;
+            /** Slant Resolution */
+            slant_resolution: number;
+            /** Slant Swath */
+            slant_swath: number;
+            /** Swath Samples */
+            swath_samples: number;
+            /** Synthetic Aperture */
+            synthetic_aperture: number;
+            /** Target */
+            target: number[];
+            /** Time Resolution */
+            time_resolution: number;
+            /** Wavelength */
+            wavelength: number;
+            /** Window Slant Extent */
+            window_slant_extent: number;
+        };
+        /**
+         * SceneGeometryParams
+         * @description Parameters of the ``scene_geometry`` stage (SI units, angles in rad).
+         */
+        SceneGeometryParams: {
+            /** Altitude */
+            altitude: number;
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            /**
+             * Broadening Factor
+             * @default 1
+             */
+            broadening_factor: number;
+            /** Carrier Frequency */
+            carrier_frequency: number;
+            /** Chirp Rate */
+            chirp_rate: number;
+            /** Look Angle */
+            look_angle: number;
+            /** Prf */
+            prf: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /** Squint */
+            squint: number;
+            /** Velocity */
+            velocity: number;
+        };
+        /**
          * SignalDesignOut
          * @description Profiles of the designed chirp. Times in s, frequencies in Hz, phases in rad.
          */
@@ -520,6 +671,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_scene_geometry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneGeometryParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneGeometryOut"];
                 };
             };
             /** @description Validation Error */

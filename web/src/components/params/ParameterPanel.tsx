@@ -1,10 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import type { FilterDesign, WindowName } from "@/lib/api/client";
 import { UNITS } from "@/lib/units";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
+import { Group } from "./Group";
 import { NumberField } from "./NumberField";
 
 const WINDOWS: WindowName[] = ["rectangular", "kaiser", "hamming", "hann", "taylor"];
@@ -15,17 +15,6 @@ const UPSAMPLE_FACTORS = [8, 16, 32];
 interface ParameterPanelProps {
   value: SignalUiParams;
   onChange: (next: SignalUiParams) => void;
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <fieldset className="space-y-3">
-      <legend className="mb-1 text-[11px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-        {title}
-      </legend>
-      {children}
-    </fieldset>
-  );
 }
 
 function SelectField<T extends string | number>({

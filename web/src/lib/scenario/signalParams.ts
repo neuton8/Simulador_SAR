@@ -25,11 +25,11 @@ export interface SignalUiParams {
   chirpRateErrorPercent: number;
 }
 
-/** Initial form state: the RADARSAT medium-resolution example from the course. */
+/** Initial form state: the airborne X-band example of the handout's Table 2 (B = 100 MHz). */
 export const DEFAULT_SIGNAL_PARAMS: SignalUiParams = {
-  pulseDurationUs: 42,
-  chirpRateMHzPerUs: 0.41,
-  samplingRateMHz: 18.5,
+  pulseDurationUs: 10,
+  chirpRateMHzPerUs: 10,
+  samplingRateMHz: 120,
   window: "kaiser",
   kaiserBeta: 2.5,
   taylorNbar: 4,
@@ -39,8 +39,8 @@ export const DEFAULT_SIGNAL_PARAMS: SignalUiParams = {
   chipSize: 32,
   upsampleFactor: 16,
   mainLobeFactor: 2.8,
-  // QPE is about 0.5π for the RADARSAT example.
-  chirpRateErrorPercent: 0.28,
+  // QPE = 0.5π for this chirp.
+  chirpRateErrorPercent: 0.2,
 };
 
 export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {

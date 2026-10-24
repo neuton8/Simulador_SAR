@@ -7,14 +7,14 @@ interface DerivedValuesProps {
   pointTarget?: PointTargetOut;
 }
 
-type Tone = "good" | "warn" | "bad";
-const TONES: Record<Tone, string> = {
+export type Tone = "good" | "warn" | "bad";
+export const TONES: Record<Tone, string> = {
   good: "bg-emerald-400/15 text-emerald-300",
   warn: "bg-amber-400/15 text-amber-300",
   bad: "bg-red-400/15 text-red-300",
 };
 
-function oversamplingBadge(alpha: number): { text: string; tone: Tone } {
+export function oversamplingBadge(alpha: number): { text: string; tone: Tone } {
   if (alpha < 1) return { text: "aliasing", tone: "bad" };
   if (alpha < 1.1) return { text: "tight", tone: "warn" };
   if (alpha <= 1.4) return { text: "typical", tone: "good" };

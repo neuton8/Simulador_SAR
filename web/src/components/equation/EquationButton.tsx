@@ -3,17 +3,26 @@
 import { useEffect, useRef, useState } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { useCatalog } from "@/lib/api/CatalogProvider";
+import type { PrimitiveOut } from "@/lib/api/client";
 import { Tex } from "./Tex";
 
 interface EquationButtonProps {
   primitives: string[];
   title?: string;
+  /**
+   * Catalog to read instead of the context. Needed where the context does not reach, such as the
+   * labels of the 3D view, which render in a separate React root.
+   */
+  catalog?: Map<string, PrimitiveOut> | null;
+  /** Smaller button for inline labels. */
+  compact?: boolean;
 }
 
 /** Small "?" button that opens the equations and symbol legends of the given primitives. */
-export function EquationButton({ primitives, title }: EquationButtonProps) {
+export function EquationButton({ primitives, title, catalog: catalogProp, compact = false }: EquationButtonProps) {
   const [open, setOpen] = useState(false);
-  const catalog = useCatalog();
+  const contextCatalog = useCatalog();
+  const catalog = catalogProp !== undefined ? catalogProp : contextCatalog;
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -41,12 +50,14 @@ export function EquationButton({ primitives, title }: EquationButtonProps) {
         aria-label={`Show equations${title ? ` for ${title}` : ""}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-white/20 text-xs font-semibold text-[var(--color-muted)] transition-colors hover:border-white/50 hover:text-white"
+        className={`flex items-center justify-center rounded-full border border-white/20 font-semibold text-[var(--color-muted)] transition-colors hover:border-white/50 hover:text-white ${
+          compact ? "h-4 w-4 text-[10px]" : "h-6 w-6 text-xs"
+        }`}
       >
         ?
       </button>
       {open && (
-        <div className="absolute top-8 right-0 w-[28rem] max-w-[85vw]">
+        <div className={`absolute right-0 w-[28rem] max-w-[85vw] ${compact ? "top-6" : "top-8"}`}>
           <GlassPanel radius={20}>
             <div className="max-h-[60vh] space-y-5 overflow-auto rounded-[20px] bg-[#080b12]/92 p-4 text-sm backdrop-blur-md">
               {catalog === null && <p className="text-[var(--color-muted)]">Loading equations…</p>}

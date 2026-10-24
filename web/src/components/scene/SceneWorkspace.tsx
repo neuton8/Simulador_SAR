@@ -1,20 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { useScenario } from "@/lib/scenario/scenarioStore";
+import { useCatalog } from "@/lib/api/CatalogProvider";
+import { setSceneParams, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
+import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { useSceneGeometry } from "@/lib/useSceneGeometry";
 import { useSignalDesign } from "@/lib/useSignalDesign";
 import { formatValue } from "@/lib/units";
+import { SceneDerived } from "./SceneDerived";
+import { SceneParameterPanel } from "./SceneParameterPanel";
+
+const SceneView3D = dynamic(() => import("./SceneView3D").then((module) => module.SceneView3D), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[640px] items-center justify-center rounded-2xl border border-white/10 bg-[var(--color-canvas)] text-sm text-[var(--color-muted)]">
+      Loading 3D view…
+    </div>
+  ),
+});
 
 const SKY = "#38bdf8";
 const ROSE = "#f472b6";
 
 export function SceneWorkspace() {
-  const { signal: ui } = useScenario();
-  const { signal, error, loading } = useSignalDesign(ui);
+  const { signal: ui, scene } = useScenario();
+  const hydrated = useHydrated();
+  const debouncedScene = useDebouncedValue(scene, 300);
+  const catalog = useCatalog();
+  const { signal, error: signalError } = useSignalDesign(ui);
+  const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
+    ui,
+    debouncedScene,
+  );
+  const error = geometryError ?? signalError;
 
   const chirp = useMemo<Series[] | null>(() => {
     if (!signal) return null;
@@ -36,48 +59,63 @@ export function SceneWorkspace() {
   ];
 
   return (
-    <div className="space-y-6 px-6 pt-24 pb-10">
-      <GlassPanel radius={24} className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-sm font-semibold">Transmitted pulse</h1>
-            <p className="text-xs text-[var(--color-muted)]">
-              From the Signal workspace, read-only here. The window and matched filter apply on
-              reception (Processing).
-            </p>
-          </div>
-          <Link href="/signal" className="shrink-0 text-xs text-sky-300 hover:underline">
-            Edit in Signal
-          </Link>
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
-          {items.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
-              <dd className="font-medium tabular-nums">{value}</dd>
+    <div className="grid gap-6 px-6 pt-24 pb-10 lg:grid-cols-[320px_1fr]">
+      <div className="self-start lg:sticky lg:top-24">
+        {/* NumberField copies its value into state once; remount after hydration so the stored scenario shows. */}
+        <SceneParameterPanel
+          key={hydrated ? "stored" : "default"}
+          value={scene}
+          onChange={setSceneParams}
+        />
+      </div>
+      <div className="min-w-0 space-y-6">
+        {(error || loading) && (
+          <GlassPanel radius={16} className="px-4 py-3 text-sm">
+            {error ? (
+              <span className="text-amber-300">
+                {error} <span className="text-[var(--color-muted)]">Showing the last valid result.</span>
+              </span>
+            ) : (
+              <span className="text-[var(--color-muted)]">Updating…</span>
+            )}
+          </GlassPanel>
+        )}
+        {geometry && applied && broadening !== undefined ? (
+          <>
+            <SceneView3D geometry={geometry} scene={applied} catalog={catalog} />
+            <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
+          </>
+        ) : (
+          !error && <p className="text-sm text-[var(--color-muted)]">Computing…</p>
+        )}
+        <GlassPanel radius={24} className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="text-sm font-semibold">Transmitted pulse</h1>
+              <p className="text-xs text-[var(--color-muted)]">
+                From the Signal workspace, read-only here. The window and matched filter apply on
+                reception (Processing).
+              </p>
             </div>
-          ))}
-        </dl>
-      </GlassPanel>
-      {(error || loading) && (
-        <GlassPanel radius={16} className="px-4 py-3 text-sm">
-          {error ? (
-            <span className="text-amber-300">
-              {error} <span className="text-[var(--color-muted)]">Showing the last valid result.</span>
-            </span>
-          ) : (
-            <span className="text-[var(--color-muted)]">Updating…</span>
-          )}
+            <Link href="/signal" className="shrink-0 text-xs text-sky-300 hover:underline">
+              Edit in Signal
+            </Link>
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
+            {items.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
+                <dd className="font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </GlassPanel>
-      )}
-      {chirp && (
-        <PlotCard title="Chirp s(t)" subtitle="Unweighted transmitted pulse" primitives={["time_axis", "chirp"]}>
-          <LinePlot series={chirp} xLabel="Time (µs)" yLabel="Amplitude" xScale={1e6} />
-        </PlotCard>
-      )}
-      <GlassPanel radius={24} className="p-5 text-sm text-[var(--color-muted)]">
-        Geometry and point targets: not built yet.
-      </GlassPanel>
+        {chirp && (
+          <PlotCard title="Chirp s(t)" subtitle="Unweighted transmitted pulse" primitives={["time_axis", "chirp"]}>
+            <LinePlot series={chirp} xLabel="Time (µs)" yLabel="Amplitude" xScale={1e6} />
+          </PlotCard>
+        )}
+      </div>
     </div>
   );
 }

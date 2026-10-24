@@ -4,6 +4,9 @@ export const UNITS = {
   chirp_rate: { label: "MHz/µs", scale: 1e12 },
   sampling_rate: { label: "MHz", scale: 1e6 },
   target_delay: { label: "ns", scale: 1e-9 },
+  altitude: { label: "km", scale: 1e3 },
+  angle: { label: "°", scale: Math.PI / 180 },
+  carrier_frequency: { label: "GHz", scale: 1e9 },
 } as const;
 
 export type UnitKey = keyof typeof UNITS;
