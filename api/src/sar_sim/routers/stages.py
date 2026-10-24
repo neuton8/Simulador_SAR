@@ -1,20 +1,16 @@
 """Endpoints that run the signal stages."""
 
-import math
-
 import numpy as np
 from fastapi import APIRouter
 
-from sar_sim.core.cache import RAW_VIEW_CACHE, STAGE_CACHE
+from sar_sim.core.cache import STAGE_CACHE
 from sar_sim.render.profiles import (
     magnitude_db,
     masked_unwrapped_phase,
     to_list,
     wrapped_phase,
 )
-from sar_sim.render.raster import clamp_view, decimation_stride, png_data_url, to_gray
 from sar_sim.schemas.antenna import AntennaPatternOut, AntennaPatternParams
-from sar_sim.schemas.raw_data import RawDataOut, RawDataRequest, RawDataView, RawTargetOut
 from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
 from sar_sim.schemas.signal import (
     PhaseErrorOut,
@@ -27,7 +23,6 @@ from sar_sim.schemas.signal import (
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
-from sar_sim.stages.raw_data import raw_data, raw_data_grid
 from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
@@ -127,66 +122,6 @@ def _run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     )
 
 
-def _run_raw_data(params: RawDataRequest) -> RawDataOut:
-    kwargs = params.model_dump(exclude={"targets", "view"})
-    targets = [(t.along_track, t.cross_track, t.amplitude) for t in params.targets]
-    grid = raw_data_grid(**kwargs, targets=targets)
-    v = params.view
-    a0, na, c0, nc = clamp_view(
-        int(grid["num_pulses"]),
-        int(grid["num_samples"]),
-        None if v is None else (v.azimuth_start, v.azimuth_count, v.range_start, v.range_count),
-    )
-    stride_a = decimation_stride(na)
-    stride_r = decimation_stride(nc)
-    # Only the displayed grid is computed, so any matrix size can be shown.
-    r = raw_data(
-        **kwargs,
-        targets=targets,
-        pulse_rows=np.arange(a0, a0 + na, stride_a),
-        sample_grid=(c0, stride_r, math.ceil(nc / stride_r)),
-    )
-    data = r["data"]
-    magnitude = np.abs(data)
-    peak = float(magnitude.max())
-    scale = peak if peak > 0 else 1.0
-    simulated = [
-        RawTargetOut(
-            along_track=t.along_track,
-            cross_track=t.cross_track,
-            amplitude=t.amplitude,
-            ground_range=float(r["target_ground_range"][i]),
-            closest_range=float(r["target_closest_range"][i]),
-            zero_doppler_time=float(r["target_zero_doppler_time"][i]),
-            beam_center_time=float(r["target_beam_center_time"][i]),
-            elevation_angle=float(r["target_elevation_angle"][i]),
-            elevation_weight=float(r["target_elevation_weight"][i]),
-        )
-        for i, t in enumerate(params.targets)
-    ]
-    return RawDataOut(
-        num_pulses=r["num_pulses"],
-        num_samples=r["num_samples"],
-        first_pulse=r["first_pulse"],
-        first_sample=r["first_sample"],
-        max_samples=r["max_samples"],
-        prf=params.prf,
-        sampling_rate=params.sampling_rate,
-        peak_magnitude=peak,
-        scene_ground_range=r["scene_ground_range"],
-        view=RawDataView(azimuth_start=a0, azimuth_count=na, range_start=c0, range_count=nc),
-        azimuth_stride=stride_a,
-        range_stride=stride_r,
-        image_width=data.shape[1],
-        image_height=data.shape[0],
-        magnitude_png=png_data_url(to_gray(magnitude, 0.0, scale)),
-        phase_png=png_data_url(to_gray(np.angle(data), -np.pi, np.pi)),
-        real_png=png_data_url(to_gray(data.real, -scale, scale)),
-        imag_png=png_data_url(to_gray(data.imag, -scale, scale)),
-        targets=simulated,
-    )
-
-
 @router.post("/signal_design", operation_id="run_signal_design", response_model=SignalDesignOut)
 def run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
     """Design the chirp and return its time and frequency profiles."""
@@ -237,9 +172,3 @@ def run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     return STAGE_CACHE.get_or_compute(
         "antenna_pattern", params, lambda: _run_antenna_pattern(params)
     )
-
-
-@router.post("/raw_data", operation_id="run_raw_data", response_model=RawDataOut)
-def run_raw_data(params: RawDataRequest) -> RawDataOut:
-    """Simulate the raw echo of the point targets and render a grayscale view of it."""
-    return RAW_VIEW_CACHE.get_or_compute("raw_data", params, lambda: _run_raw_data(params))

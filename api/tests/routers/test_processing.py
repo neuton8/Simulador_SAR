@@ -263,6 +263,13 @@ class TestGraphErrors:
         far = {**SCENARIO, "targets": [{"along_track": 0.0, "cross_track": 20000.0}]}
         assert _run(CHAIN, far).status_code == 422
 
+    def test_too_many_targets(self):
+        many = {**SCENARIO, "targets": [{"along_track": 0.0, "cross_track": 0.0}] * 17}
+        assert _run(CHAIN, many).status_code == 422
+
+    def test_no_targets(self):
+        assert _run(CHAIN, {**SCENARIO, "targets": []}).status_code == 422
+
 
 class TestNodeErrors:
     def test_oversized_raw_matrix_marks_the_node_and_blocks_the_rest(self):

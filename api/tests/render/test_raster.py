@@ -7,27 +7,12 @@ import pytest
 
 from sar_sim.render.raster import (
     block_max,
-    clamp_view,
     db_gray,
     decimation_stride,
     encode_png_gray,
     png_data_url,
     to_gray,
 )
-
-
-class TestClampView:
-    def test_none_selects_everything(self):
-        assert clamp_view(10, 20, None) == (0, 10, 0, 20)
-
-    def test_inside(self):
-        assert clamp_view(10, 20, (2, 3, 4, 5)) == (2, 3, 4, 5)
-
-    def test_clips_counts(self):
-        assert clamp_view(10, 20, (8, 50, 15, 50)) == (8, 2, 15, 5)
-
-    def test_clips_starts(self):
-        assert clamp_view(10, 20, (99, 5, 99, 5)) == (9, 1, 19, 1)
 
 
 class TestDecimationStride:

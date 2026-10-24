@@ -139,9 +139,9 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
         text=(
             r"The echoes of all targets add up in one complex matrix: rows are pulses (slow "
             r"time $\eta'$), columns are range samples (fast time $\tau$). The range gate "
-            r"runs from the earliest to the latest echo. Only the samples on the displayed "
-            r"grid are computed (at most 1024 pulses $\times$ 1024 samples per view), so a "
-            r"scene of any size can be shown."
+            r"runs from the earliest to the latest echo. The Raw data block builds the "
+            r"whole matrix (at most $2^{24}$ samples) and the canvas shows it in dB, decimated "
+            r"by block maximum to at most 1024 pixels per axis."
         ),
         equation=(
             r"s(\tau, \eta') = \sum_i s_{0,i}(\tau,\ \eta' - \eta_{ca,i}), \qquad "

@@ -104,26 +104,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/stages/raw_data": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run Raw Data
-         * @description Simulate the raw echo of the point targets and render a grayscale view of it.
-         */
-        post: operations["run_raw_data"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/stages/scene_geometry": {
         parameters: {
             query?: never;
@@ -855,49 +835,6 @@ export interface components {
             input?: null;
         };
         /**
-         * RawDataOut
-         * @description Grayscale PNG views (data URLs) of a window of the raw matrix, and its size.
-         */
-        RawDataOut: {
-            /** Azimuth Stride */
-            azimuth_stride: number;
-            /** First Pulse */
-            first_pulse: number;
-            /** First Sample */
-            first_sample: number;
-            /** Imag Png */
-            imag_png: string;
-            /** Image Height */
-            image_height: number;
-            /** Image Width */
-            image_width: number;
-            /** Magnitude Png */
-            magnitude_png: string;
-            /** Max Samples */
-            max_samples: number;
-            /** Num Pulses */
-            num_pulses: number;
-            /** Num Samples */
-            num_samples: number;
-            /** Peak Magnitude */
-            peak_magnitude: number;
-            /** Phase Png */
-            phase_png: string;
-            /** Prf */
-            prf: number;
-            /** Range Stride */
-            range_stride: number;
-            /** Real Png */
-            real_png: string;
-            /** Sampling Rate */
-            sampling_rate: number;
-            /** Scene Ground Range */
-            scene_ground_range: number;
-            /** Targets */
-            targets: components["schemas"]["RawTargetOut"][];
-            view: components["schemas"]["RawDataView"];
-        };
-        /**
          * RawDataParams
          * @description Parameters of the ``raw_data`` stage (SI units, angles in rad).
          */
@@ -932,57 +869,6 @@ export interface components {
             targets: components["schemas"]["PointTarget"][];
             /** Velocity */
             velocity: number;
-        };
-        /**
-         * RawDataRequest
-         * @description Raw data parameters plus the window to render (the whole matrix when absent).
-         */
-        RawDataRequest: {
-            /** Altitude */
-            altitude: number;
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @constant
-             */
-            beam_pattern: "sinc2";
-            /** Carrier Frequency */
-            carrier_frequency: number;
-            /** Chirp Rate */
-            chirp_rate: number;
-            /** Look Angle */
-            look_angle: number;
-            /** Prf */
-            prf: number;
-            /** Pulse Duration */
-            pulse_duration: number;
-            /** Sampling Rate */
-            sampling_rate: number;
-            /** Squint */
-            squint: number;
-            /** Targets */
-            targets: components["schemas"]["PointTarget"][];
-            /** Velocity */
-            velocity: number;
-            view?: components["schemas"]["RawDataView"] | null;
-        };
-        /**
-         * RawDataView
-         * @description A window of the raw matrix, in sample indices (rows = pulses, columns = range).
-         */
-        RawDataView: {
-            /** Azimuth Count */
-            azimuth_count: number;
-            /** Azimuth Start */
-            azimuth_start: number;
-            /** Range Count */
-            range_count: number;
-            /** Range Start */
-            range_start: number;
         };
         /**
          * RawTargetOut
@@ -1472,39 +1358,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointTargetOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    run_raw_data: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RawDataRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RawDataOut"];
                 };
             };
             /** @description Validation Error */

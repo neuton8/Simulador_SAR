@@ -11,33 +11,6 @@ MAX_IMAGE_PIXELS = 1024
 DYNAMIC_RANGE_DB = 50.0
 
 
-def clamp_view(
-    num_rows: int, num_cols: int, view: tuple[int, int, int, int] | None
-) -> tuple[int, int, int, int]:
-    """Clip a sample window to an array.
-
-    Parameters
-    ----------
-    num_rows, num_cols : int
-        Array size, >= 1.
-    view : tuple of int or None
-        ``(row_start, row_count, col_start, col_count)``; None selects the whole array.
-
-    Returns
-    -------
-    tuple of int
-        The window clipped to the array: starts inside it, counts >= 1 that fit.
-    """
-    if view is None:
-        return 0, num_rows, 0, num_cols
-    row_start, row_count, col_start, col_count = view
-    row_start = min(row_start, num_rows - 1)
-    col_start = min(col_start, num_cols - 1)
-    row_count = max(1, min(row_count, num_rows - row_start))
-    col_count = max(1, min(col_count, num_cols - col_start))
-    return row_start, row_count, col_start, col_count
-
-
 def decimation_stride(count: int, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
     """Smallest stride that brings ``count`` samples to at most ``max_pixels``.
 
