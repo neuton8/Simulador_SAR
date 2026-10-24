@@ -9,8 +9,17 @@ export type PhaseErrorParams = components["schemas"]["PhaseErrorParams"];
 export type PhaseErrorOut = components["schemas"]["PhaseErrorOut"];
 export type SceneGeometryParams = components["schemas"]["SceneGeometryParams"];
 export type SceneGeometryOut = components["schemas"]["SceneGeometryOut"];
+export type AntennaPatternParams = components["schemas"]["AntennaPatternParams"];
+export type AntennaPatternOut = components["schemas"]["AntennaPatternOut"];
+export type RawDataRequest = components["schemas"]["RawDataRequest"];
+export type RawDataOut = components["schemas"]["RawDataOut"];
+export type RawDataView = components["schemas"]["RawDataView"];
+export type PointTarget = components["schemas"]["PointTarget"];
 export type CatalogOut = components["schemas"]["CatalogOut"];
 export type PrimitiveOut = components["schemas"]["PrimitiveOut"];
+export type StageOut = components["schemas"]["StageOut"];
+export type StepOut = components["schemas"]["StepOut"];
+export type BeamPattern = NonNullable<AntennaPatternParams["beam_pattern"]>;
 export type WindowName = NonNullable<SignalDesignParams["window"]>;
 export type FilterDesign = NonNullable<PointTargetParams["filter_design"]>;
 
@@ -54,6 +63,14 @@ export async function runPhaseError(body: PhaseErrorParams, signal?: AbortSignal
 
 export async function runSceneGeometry(body: SceneGeometryParams, signal?: AbortSignal) {
   return unwrap(await api.POST("/stages/scene_geometry", { body, signal }));
+}
+
+export async function runAntennaPattern(body: AntennaPatternParams, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/antenna_pattern", { body, signal }));
+}
+
+export async function runRawData(body: RawDataRequest, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/raw_data", { body, signal }));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

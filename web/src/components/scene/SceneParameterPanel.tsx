@@ -3,7 +3,7 @@
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import { NumberField } from "@/components/params/NumberField";
-import type { SceneUiParams } from "@/lib/scenario/sceneParams";
+import { BEAM_PATTERNS, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import { UNITS } from "@/lib/units";
 
 interface SceneParameterPanelProps {
@@ -65,6 +65,23 @@ export function SceneParameterPanel({ value, onChange }: SceneParameterPanelProp
             onChange={(v) => set("antennaHeightM", v)}
             min={0}
           />
+          <label className="block text-xs">
+            <span className="text-[var(--color-muted)]">Beam pattern</span>
+            <select
+              value={value.beamPattern}
+              onChange={(event) => {
+                const picked = BEAM_PATTERNS.find((pattern) => pattern.value === event.target.value);
+                if (picked) set("beamPattern", picked.value);
+              }}
+              className="mt-1 w-full rounded-lg bg-white/8 px-2.5 py-1.5 text-sm ring-1 ring-white/10 outline-none focus:ring-white/40 [&>option]:bg-[#0b0f17]"
+            >
+              {BEAM_PATTERNS.map((pattern) => (
+                <option key={pattern.value} value={pattern.value}>
+                  {pattern.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </Group>
         <Group title="Pointing">
           <NumberField

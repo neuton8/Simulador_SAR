@@ -1,4 +1,4 @@
-import type { SceneGeometryParams } from "@/lib/api/client";
+import type { AntennaPatternParams, BeamPattern, SceneGeometryParams } from "@/lib/api/client";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import { toSI } from "@/lib/units";
 
@@ -14,7 +14,14 @@ export interface SceneUiParams {
   lookAngleDeg: number;
   /** Squint angle at the beam centre; positive looks forward. */
   squintDeg: number;
+  /** Name of the one-way beam pattern used by the raw data and the 3D views. */
+  beamPattern: BeamPattern;
 }
+
+/** Beam patterns the API knows; a new pattern is one more entry here and in the API schema. */
+export const BEAM_PATTERNS: { value: BeamPattern; label: string }[] = [
+  { value: "sinc2", label: "sinc² (uniform aperture)" },
+];
 
 /** Initial form state: the airborne X-band column of the handout's Table 2, squint 1°. */
 export const DEFAULT_SCENE_PARAMS: SceneUiParams = {
@@ -28,14 +35,11 @@ export const DEFAULT_SCENE_PARAMS: SceneUiParams = {
   // R(η_c) = 30 km at H = 10 km.
   lookAngleDeg: 70.5,
   squintDeg: 1,
+  beamPattern: "sinc2",
 };
 
-/** The Scene stage also needs the chirp and the range-compression broadening γ_w from Signal. */
-export function toSceneGeometryBody(
-  scene: SceneUiParams,
-  signal: SignalUiParams,
-  broadeningFactor: number,
-): SceneGeometryParams {
+/** Platform, antenna and pointing fields shared by the Scene and antenna pattern stages. */
+export function toPlatformAntennaBody(scene: SceneUiParams) {
   return {
     altitude: toSI("altitude", scene.altitudeKm),
     look_angle: toSI("angle", scene.lookAngleDeg),
@@ -44,10 +48,32 @@ export function toSceneGeometryBody(
     carrier_frequency: toSI("carrier_frequency", scene.carrierFrequencyGHz),
     antenna_length: scene.antennaLengthM,
     antenna_height: scene.antennaHeightM,
+  };
+}
+
+/** The 11 acquisition fields: platform, antenna, PRF and the transmitted chirp from Signal. */
+export function toAcquisitionBody(
+  scene: SceneUiParams,
+  signal: SignalUiParams,
+): Omit<SceneGeometryParams, "broadening_factor"> {
+  return {
+    ...toPlatformAntennaBody(scene),
     prf: scene.prfHz,
     pulse_duration: toSI("pulse_duration", signal.pulseDurationUs),
     chirp_rate: toSI("chirp_rate", signal.chirpRateMHzPerUs),
     sampling_rate: toSI("sampling_rate", signal.samplingRateMHz),
-    broadening_factor: broadeningFactor,
   };
+}
+
+/** The Scene stage also needs the chirp and the range-compression broadening γ_w from Signal. */
+export function toSceneGeometryBody(
+  scene: SceneUiParams,
+  signal: SignalUiParams,
+  broadeningFactor: number,
+): SceneGeometryParams {
+  return { ...toAcquisitionBody(scene, signal), broadening_factor: broadeningFactor };
+}
+
+export function toAntennaPatternBody(scene: SceneUiParams): AntennaPatternParams {
+  return { ...toPlatformAntennaBody(scene), beam_pattern: scene.beamPattern };
 }

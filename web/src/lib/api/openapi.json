@@ -1,6 +1,153 @@
 {
   "components": {
     "schemas": {
+      "AntennaPatternOut": {
+        "description": "Two-way beam pattern versus angle and on the ground. Angles in rad, lengths in m.",
+        "properties": {
+          "azimuth_angles": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Azimuth Angles",
+            "type": "array"
+          },
+          "azimuth_beamwidth": {
+            "title": "Azimuth Beamwidth",
+            "type": "number"
+          },
+          "azimuth_support": {
+            "title": "Azimuth Support",
+            "type": "number"
+          },
+          "elevation_angles": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Elevation Angles",
+            "type": "array"
+          },
+          "elevation_beamwidth": {
+            "title": "Elevation Beamwidth",
+            "type": "number"
+          },
+          "elevation_support": {
+            "title": "Elevation Support",
+            "type": "number"
+          },
+          "ground_pattern": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Ground Pattern",
+            "type": "array"
+          },
+          "ground_x": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Ground X",
+            "type": "array"
+          },
+          "ground_y": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Ground Y",
+            "type": "array"
+          },
+          "pattern": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Pattern",
+            "type": "array"
+          }
+        },
+        "required": [
+          "azimuth_angles",
+          "elevation_angles",
+          "ground_x",
+          "ground_y",
+          "pattern",
+          "ground_pattern",
+          "azimuth_beamwidth",
+          "elevation_beamwidth",
+          "azimuth_support",
+          "elevation_support"
+        ],
+        "title": "AntennaPatternOut",
+        "type": "object"
+      },
+      "AntennaPatternParams": {
+        "description": "Parameters of the ``antenna_pattern`` stage (SI units, angles in rad).",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "beam_pattern": {
+            "const": "sinc2",
+            "default": "sinc2",
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height"
+        ],
+        "title": "AntennaPatternParams",
+        "type": "object"
+      },
       "CatalogOut": {
         "description": "All registered primitives and stages.",
         "properties": {
@@ -321,6 +468,36 @@
         "title": "PhaseErrorParams",
         "type": "object"
       },
+      "PointTarget": {
+        "description": "A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude.",
+        "properties": {
+          "along_track": {
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Along Track",
+            "type": "number"
+          },
+          "amplitude": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Amplitude",
+            "type": "number"
+          },
+          "cross_track": {
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Cross Track",
+            "type": "number"
+          }
+        },
+        "required": [
+          "along_track",
+          "cross_track"
+        ],
+        "title": "PointTarget",
+        "type": "object"
+      },
       "PointTargetOut": {
         "description": "Compression result and image quality parameters (SI units, dB where named).",
         "properties": {
@@ -579,6 +756,309 @@
           "summary"
         ],
         "title": "PrimitiveOut",
+        "type": "object"
+      },
+      "RawDataOut": {
+        "description": "Grayscale PNG views (data URLs) of a window of the raw matrix, and its size.",
+        "properties": {
+          "azimuth_stride": {
+            "title": "Azimuth Stride",
+            "type": "integer"
+          },
+          "first_pulse": {
+            "title": "First Pulse",
+            "type": "integer"
+          },
+          "first_sample": {
+            "title": "First Sample",
+            "type": "integer"
+          },
+          "imag_png": {
+            "title": "Imag Png",
+            "type": "string"
+          },
+          "image_height": {
+            "title": "Image Height",
+            "type": "integer"
+          },
+          "image_width": {
+            "title": "Image Width",
+            "type": "integer"
+          },
+          "magnitude_png": {
+            "title": "Magnitude Png",
+            "type": "string"
+          },
+          "max_samples": {
+            "title": "Max Samples",
+            "type": "integer"
+          },
+          "num_pulses": {
+            "title": "Num Pulses",
+            "type": "integer"
+          },
+          "num_samples": {
+            "title": "Num Samples",
+            "type": "integer"
+          },
+          "peak_magnitude": {
+            "title": "Peak Magnitude",
+            "type": "number"
+          },
+          "phase_png": {
+            "title": "Phase Png",
+            "type": "string"
+          },
+          "prf": {
+            "title": "Prf",
+            "type": "number"
+          },
+          "range_stride": {
+            "title": "Range Stride",
+            "type": "integer"
+          },
+          "real_png": {
+            "title": "Real Png",
+            "type": "string"
+          },
+          "sampling_rate": {
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "scene_ground_range": {
+            "title": "Scene Ground Range",
+            "type": "number"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/RawTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "view": {
+            "$ref": "#/components/schemas/RawDataView"
+          }
+        },
+        "required": [
+          "num_pulses",
+          "num_samples",
+          "first_pulse",
+          "first_sample",
+          "max_samples",
+          "prf",
+          "sampling_rate",
+          "peak_magnitude",
+          "scene_ground_range",
+          "view",
+          "azimuth_stride",
+          "range_stride",
+          "image_width",
+          "image_height",
+          "magnitude_png",
+          "phase_png",
+          "real_png",
+          "imag_png",
+          "targets"
+        ],
+        "title": "RawDataOut",
+        "type": "object"
+      },
+      "RawDataRequest": {
+        "description": "Raw data parameters plus the window to render (the whole matrix when absent).",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "beam_pattern": {
+            "const": "sinc2",
+            "default": "sinc2",
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "prf": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Prf",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/PointTarget"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RawDataView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
+          "prf",
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate",
+          "targets"
+        ],
+        "title": "RawDataRequest",
+        "type": "object"
+      },
+      "RawDataView": {
+        "description": "A window of the raw matrix, in sample indices (rows = pulses, columns = range).",
+        "properties": {
+          "azimuth_count": {
+            "minimum": 1.0,
+            "title": "Azimuth Count",
+            "type": "integer"
+          },
+          "azimuth_start": {
+            "minimum": 0.0,
+            "title": "Azimuth Start",
+            "type": "integer"
+          },
+          "range_count": {
+            "minimum": 1.0,
+            "title": "Range Count",
+            "type": "integer"
+          },
+          "range_start": {
+            "minimum": 0.0,
+            "title": "Range Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "azimuth_start",
+          "azimuth_count",
+          "range_start",
+          "range_count"
+        ],
+        "title": "RawDataView",
+        "type": "object"
+      },
+      "RawTargetOut": {
+        "description": "A simulated target. Lengths in m, times in s, angle in rad.",
+        "properties": {
+          "along_track": {
+            "title": "Along Track",
+            "type": "number"
+          },
+          "amplitude": {
+            "title": "Amplitude",
+            "type": "number"
+          },
+          "beam_center_time": {
+            "title": "Beam Center Time",
+            "type": "number"
+          },
+          "closest_range": {
+            "title": "Closest Range",
+            "type": "number"
+          },
+          "cross_track": {
+            "title": "Cross Track",
+            "type": "number"
+          },
+          "elevation_angle": {
+            "title": "Elevation Angle",
+            "type": "number"
+          },
+          "elevation_weight": {
+            "title": "Elevation Weight",
+            "type": "number"
+          },
+          "ground_range": {
+            "title": "Ground Range",
+            "type": "number"
+          },
+          "zero_doppler_time": {
+            "title": "Zero Doppler Time",
+            "type": "number"
+          }
+        },
+        "required": [
+          "along_track",
+          "cross_track",
+          "amplitude",
+          "ground_range",
+          "closest_range",
+          "zero_doppler_time",
+          "beam_center_time",
+          "elevation_angle",
+          "elevation_weight"
+        ],
+        "title": "RawTargetOut",
         "type": "object"
       },
       "SceneGeometryOut": {
@@ -1136,7 +1616,7 @@
         "type": "object"
       },
       "StageOut": {
-        "description": "A stage and the primitives it composes.",
+        "description": "A stage, the primitives it composes and its step-by-step explanation.",
         "properties": {
           "name": {
             "title": "Name",
@@ -1156,6 +1636,13 @@
             "title": "Primitives",
             "type": "array"
           },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -1170,9 +1657,42 @@
           "title",
           "summary",
           "params",
-          "primitives"
+          "primitives",
+          "steps"
         ],
         "title": "StageOut",
+        "type": "object"
+      },
+      "StepOut": {
+        "description": "One step of a stage's explanation (``$...$`` in ``text`` is inline LaTeX).",
+        "properties": {
+          "equation": {
+            "title": "Equation",
+            "type": "string"
+          },
+          "primitives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Primitives",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text",
+          "equation",
+          "primitives"
+        ],
+        "title": "StepOut",
         "type": "object"
       },
       "ValidationError": {
@@ -1242,6 +1762,48 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/stages/antenna_pattern": {
+      "post": {
+        "description": "Evaluate the two-way antenna beam pattern in angle and on the ground.",
+        "operationId": "run_antenna_pattern",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AntennaPatternParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntennaPatternOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Antenna Pattern",
+        "tags": [
+          "stages"
         ]
       }
     },
@@ -1324,6 +1886,48 @@
           }
         },
         "summary": "Run Point Target Analysis",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/raw_data": {
+      "post": {
+        "description": "Simulate the raw echo of the point targets and render a grayscale view of it.",
+        "operationId": "run_raw_data",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawDataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawDataOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Raw Data",
         "tags": [
           "stages"
         ]

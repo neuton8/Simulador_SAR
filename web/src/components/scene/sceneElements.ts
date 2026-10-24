@@ -17,6 +17,7 @@ export type ElementId =
   | "alongTrack"
   | "beam"
   | "footprint"
+  | "illumination"
   | "near"
   | "far"
   | "swath"
@@ -67,7 +68,7 @@ export function sceneElements(g: SceneGeometryOut, scene: SceneUiParams): SceneE
     { id: "nadir", group: "Geometry", color: SLATE, tag: "H", label: "Altitude H", value: km(g.p2[2], 2), primitives: ["nadir_point"] },
     { id: "slantRange", group: "Geometry", color: VIOLET, tag: "R(ηc)", label: "Slant range R(ηc)", value: km(g.beam_center_range), primitives: ["beam_center_range", "range_equation"] },
     { id: "closestRange", group: "Geometry", color: GREEN, tag: "R₀", label: "Closest-approach range R₀", value: km(g.closest_range), primitives: ["closest_approach_range"] },
-    { id: "squint", group: "Geometry", color: VIOLET, tag: "θr,c", label: "Squint θr,c", value: `${scene.squintDeg.toFixed(2)}°`, primitives: ["beam_center_range", "beam_center_crossing_time"] },
+    { id: "squint", group: "Geometry", color: VIOLET, label: "Squint θr,c", value: `${scene.squintDeg.toFixed(2)}°`, primitives: ["beam_center_range", "beam_center_crossing_time"] },
     { id: "lookAngle", group: "Geometry", color: GREEN, tag: "θl", label: "Look angle θl", value: `${scene.lookAngleDeg.toFixed(2)}°`, primitives: ["closest_approach_range", "ground_range"] },
     { id: "zeroDoppler", group: "Geometry", color: GREEN, label: "Plane of zero Doppler", value: "f = 0 at η = 0", primitives: ["doppler_centroid"] },
     { id: "groundRange", group: "Geometry", color: GREEN, tag: "G", label: "Ground range G", value: km(g.ground_range), primitives: ["ground_range"] },
@@ -75,6 +76,7 @@ export function sceneElements(g: SceneGeometryOut, scene: SceneUiParams): SceneE
     { id: "target", group: "Geometry", color: ROSE, label: "Reference target", value: "beam centre", primitives: ["ground_range"] },
     { id: "beam", group: "Beam and footprint", color: AMBER, label: "Beamwidths θaz / θel", value: `${deg(g.azimuth_beamwidth)} / ${deg(g.elevation_beamwidth)}`, primitives: ["beamwidth", "beam_edge_angles"] },
     { id: "footprint", group: "Beam and footprint", color: AMBER, label: "Footprint (azimuth × ground)", value: `${m(g.real_aperture_resolution, 0)} × ${km(g.ground_swath)}`, primitives: ["footprint_boundary", "real_aperture_resolution"] },
+    { id: "illumination", group: "Beam and footprint", color: AMBER, label: "Beam illumination (two-way, at P1)", value: scene.beamPattern === "sinc2" ? "sinc² main lobe" : scene.beamPattern, primitives: ["beam_angles", "sinc_beam_pattern", "two_way_pattern"] },
     { id: "near", group: "Beam and footprint", color: AMBER, tag: "Near", label: "Near edge (G · R)", value: `${km(g.near_ground_range)} · ${km(g.near_beam_center_range)}`, primitives: ["beam_edge_angles", "ground_range", "beam_center_range"] },
     { id: "far", group: "Beam and footprint", color: AMBER, tag: "Far", label: "Far edge (G · R)", value: `${km(g.far_ground_range)} · ${km(g.far_beam_center_range)}`, primitives: ["beam_edge_angles", "ground_range", "beam_center_range"] },
     { id: "swath", group: "Beam and footprint", color: AMBER, label: "Swath (ground · slant)", value: `${km(g.ground_swath)} · ${km(g.slant_swath)}`, primitives: ["swath_width"] },

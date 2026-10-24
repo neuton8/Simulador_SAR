@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/antenna_pattern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Antenna Pattern
+         * @description Evaluate the two-way antenna beam pattern in angle and on the ground.
+         */
+        post: operations["run_antenna_pattern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/phase_error_analysis": {
         parameters: {
             query?: never;
@@ -58,6 +78,26 @@ export interface paths {
          * @description Compress a point-target echo and return the quality parameters.
          */
         post: operations["run_point_target_analysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stages/raw_data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Raw Data
+         * @description Simulate the raw echo of the point targets and render a grayscale view of it.
+         */
+        post: operations["run_raw_data"];
         delete?: never;
         options?: never;
         head?: never;
@@ -108,6 +148,58 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AntennaPatternOut
+         * @description Two-way beam pattern versus angle and on the ground. Angles in rad, lengths in m.
+         */
+        AntennaPatternOut: {
+            /** Azimuth Angles */
+            azimuth_angles: number[];
+            /** Azimuth Beamwidth */
+            azimuth_beamwidth: number;
+            /** Azimuth Support */
+            azimuth_support: number;
+            /** Elevation Angles */
+            elevation_angles: number[];
+            /** Elevation Beamwidth */
+            elevation_beamwidth: number;
+            /** Elevation Support */
+            elevation_support: number;
+            /** Ground Pattern */
+            ground_pattern: number[][];
+            /** Ground X */
+            ground_x: number[];
+            /** Ground Y */
+            ground_y: number[];
+            /** Pattern */
+            pattern: number[][];
+        };
+        /**
+         * AntennaPatternParams
+         * @description Parameters of the ``antenna_pattern`` stage (SI units, angles in rad).
+         */
+        AntennaPatternParams: {
+            /** Altitude */
+            altitude: number;
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @constant
+             */
+            beam_pattern: "sinc2";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+            /** Look Angle */
+            look_angle: number;
+            /** Squint */
+            squint: number;
+            /** Velocity */
+            velocity: number;
+        };
         /**
          * CatalogOut
          * @description All registered primitives and stages.
@@ -236,6 +328,21 @@ export interface components {
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
         };
         /**
+         * PointTarget
+         * @description A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude.
+         */
+        PointTarget: {
+            /** Along Track */
+            along_track: number;
+            /**
+             * Amplitude
+             * @default 1
+             */
+            amplitude: number;
+            /** Cross Track */
+            cross_track: number;
+        };
+        /**
          * PointTargetOut
          * @description Compression result and image quality parameters (SI units, dB where named).
          */
@@ -357,6 +464,124 @@ export interface components {
             symbols: {
                 [key: string]: string;
             };
+        };
+        /**
+         * RawDataOut
+         * @description Grayscale PNG views (data URLs) of a window of the raw matrix, and its size.
+         */
+        RawDataOut: {
+            /** Azimuth Stride */
+            azimuth_stride: number;
+            /** First Pulse */
+            first_pulse: number;
+            /** First Sample */
+            first_sample: number;
+            /** Imag Png */
+            imag_png: string;
+            /** Image Height */
+            image_height: number;
+            /** Image Width */
+            image_width: number;
+            /** Magnitude Png */
+            magnitude_png: string;
+            /** Max Samples */
+            max_samples: number;
+            /** Num Pulses */
+            num_pulses: number;
+            /** Num Samples */
+            num_samples: number;
+            /** Peak Magnitude */
+            peak_magnitude: number;
+            /** Phase Png */
+            phase_png: string;
+            /** Prf */
+            prf: number;
+            /** Range Stride */
+            range_stride: number;
+            /** Real Png */
+            real_png: string;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /** Scene Ground Range */
+            scene_ground_range: number;
+            /** Targets */
+            targets: components["schemas"]["RawTargetOut"][];
+            view: components["schemas"]["RawDataView"];
+        };
+        /**
+         * RawDataRequest
+         * @description Raw data parameters plus the window to render (the whole matrix when absent).
+         */
+        RawDataRequest: {
+            /** Altitude */
+            altitude: number;
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @constant
+             */
+            beam_pattern: "sinc2";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+            /** Chirp Rate */
+            chirp_rate: number;
+            /** Look Angle */
+            look_angle: number;
+            /** Prf */
+            prf: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /** Squint */
+            squint: number;
+            /** Targets */
+            targets: components["schemas"]["PointTarget"][];
+            /** Velocity */
+            velocity: number;
+            view?: components["schemas"]["RawDataView"] | null;
+        };
+        /**
+         * RawDataView
+         * @description A window of the raw matrix, in sample indices (rows = pulses, columns = range).
+         */
+        RawDataView: {
+            /** Azimuth Count */
+            azimuth_count: number;
+            /** Azimuth Start */
+            azimuth_start: number;
+            /** Range Count */
+            range_count: number;
+            /** Range Start */
+            range_start: number;
+        };
+        /**
+         * RawTargetOut
+         * @description A simulated target. Lengths in m, times in s, angle in rad.
+         */
+        RawTargetOut: {
+            /** Along Track */
+            along_track: number;
+            /** Amplitude */
+            amplitude: number;
+            /** Beam Center Time */
+            beam_center_time: number;
+            /** Closest Range */
+            closest_range: number;
+            /** Cross Track */
+            cross_track: number;
+            /** Elevation Angle */
+            elevation_angle: number;
+            /** Elevation Weight */
+            elevation_weight: number;
+            /** Ground Range */
+            ground_range: number;
+            /** Zero Doppler Time */
+            zero_doppler_time: number;
         };
         /**
          * SceneGeometryOut
@@ -562,7 +787,7 @@ export interface components {
         };
         /**
          * StageOut
-         * @description A stage and the primitives it composes.
+         * @description A stage, the primitives it composes and its step-by-step explanation.
          */
         StageOut: {
             /** Name */
@@ -571,8 +796,24 @@ export interface components {
             params: components["schemas"]["ParamOut"][];
             /** Primitives */
             primitives: string[];
+            /** Steps */
+            steps: components["schemas"]["StepOut"][];
             /** Summary */
             summary: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * StepOut
+         * @description One step of a stage's explanation (``$...$`` in ``text`` is inline LaTeX).
+         */
+        StepOut: {
+            /** Equation */
+            equation: string;
+            /** Primitives */
+            primitives: string[];
+            /** Text */
+            text: string;
             /** Title */
             title: string;
         };
@@ -614,6 +855,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    run_antenna_pattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AntennaPatternParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AntennaPatternOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -671,6 +945,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_raw_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RawDataRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawDataOut"];
                 };
             };
             /** @description Validation Error */

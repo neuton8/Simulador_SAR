@@ -1,4 +1,5 @@
 import type { SceneGeometryOut } from "@/lib/api/client";
+import type { TargetUi } from "@/lib/scenario/targets";
 
 /** A point in the SAR frame, meters: x azimuth, y ground range, z up, ground at z = 0. */
 export type Vec3 = [number, number, number];
@@ -55,6 +56,8 @@ export interface SceneModel {
   nadir1: Vec3;
   nadir2: Vec3;
   target: Vec3;
+  /** Point targets placed by the user, on the ground. */
+  targets: Vec3[];
   apertureStart: Vec3;
   apertureEnd: Vec3;
   footprint: Vec3[];
@@ -85,7 +88,7 @@ const vec = (values: number[]): Vec3 => [values[0], values[1], values[2]];
  * still look smaller than `MIN_VISUAL_SQUINT` moves P1 (and its nadir and aperture) further back.
  * Values shown to the user always come from `g`, never from this model.
  */
-export function buildModel(g: SceneGeometryOut, azimuthScale = 1): SceneModel {
+export function buildModel(g: SceneGeometryOut, azimuthScale = 1, targets: TargetUi[] = []): SceneModel {
   const stretch = ([x, y, z]: Vec3): Vec3 => [x * azimuthScale, y, z];
   const p1True = vec(g.p1);
   let squintBoost = 1;
@@ -108,14 +111,27 @@ export function buildModel(g: SceneGeometryOut, azimuthScale = 1): SceneModel {
   const apertureStart = aroundP1(vec(g.aperture_start));
   const apertureEnd = aroundP1(vec(g.aperture_end));
   const target = stretch(vec(g.target));
+  const targetPoints = targets.map((t): Vec3 => stretch([t.alongTrackM, g.ground_range + t.crossTrackM, 0]));
   const ground = bounds(footprint);
-  const all = bounds([p1, p2, target, apertureStart, apertureEnd, near, far, [0, 0, 0], ...footprint]);
+  const all = bounds([
+    p1,
+    p2,
+    target,
+    apertureStart,
+    apertureEnd,
+    near,
+    far,
+    [0, 0, 0],
+    ...footprint,
+    ...targetPoints,
+  ]);
   return {
     p1,
     p2,
     nadir1: [p1[0], p1[1], 0],
     nadir2: stretch(vec(g.nadir_p2)),
     target,
+    targets: targetPoints,
     apertureStart,
     apertureEnd,
     footprint,

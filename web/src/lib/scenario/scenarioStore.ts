@@ -1,16 +1,25 @@
 import { useSyncExternalStore } from "react";
-import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
+import { BEAM_PATTERNS, DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
+import { DEFAULT_TARGETS, parseTargets, type TargetUi } from "./targets";
 
 /** Everything the workspaces design; each workspace reads what the previous ones produced. */
 export interface Scenario {
   signal: SignalUiParams;
   scene: SceneUiParams;
+  /** Point targets placed in Scene and simulated in Processing. */
+  targets: TargetUi[];
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v2";
-const DEFAULT_SCENARIO: Scenario = { signal: DEFAULT_SIGNAL_PARAMS, scene: DEFAULT_SCENE_PARAMS };
+const STORAGE_KEY = "sar-sim:scenario:v3";
+/** v2 held `signal` and `scene` only; it is read once when v3 is missing. */
+const LEGACY_KEY = "sar-sim:scenario:v2";
+const DEFAULT_SCENARIO: Scenario = {
+  signal: DEFAULT_SIGNAL_PARAMS,
+  scene: DEFAULT_SCENE_PARAMS,
+  targets: DEFAULT_TARGETS,
+};
 
 let current: Scenario | null = null;
 const listeners = new Set<() => void>();
@@ -30,12 +39,17 @@ function pick<T extends object>(defaults: T, stored: unknown): T {
 
 function load(): Scenario {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (raw === null) return DEFAULT_SCENARIO;
-    const stored = JSON.parse(raw) as { signal?: unknown; scene?: unknown };
+    const stored = JSON.parse(raw) as { signal?: unknown; scene?: unknown; targets?: unknown };
+    const scene = pick(DEFAULT_SCENE_PARAMS, stored.scene);
+    if (!BEAM_PATTERNS.some((pattern) => pattern.value === scene.beamPattern)) {
+      scene.beamPattern = DEFAULT_SCENE_PARAMS.beamPattern;
+    }
     return {
       signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal),
-      scene: pick(DEFAULT_SCENE_PARAMS, stored.scene),
+      scene,
+      targets: parseTargets(stored.targets),
     };
   } catch {
     return DEFAULT_SCENARIO;
@@ -72,6 +86,10 @@ export function setSignalParams(signal: SignalUiParams): void {
 
 export function setSceneParams(scene: SceneUiParams): void {
   commit({ ...getSnapshot(), scene });
+}
+
+export function setTargets(targets: TargetUi[]): void {
+  commit({ ...getSnapshot(), targets });
 }
 
 /** The browser scenario; the server and the first client render see the defaults. */
