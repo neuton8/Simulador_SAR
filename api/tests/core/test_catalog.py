@@ -24,6 +24,37 @@ EXPECTED_PRIMITIVES = {
     "fourier_transform",
     "inverse_fourier_transform",
     "posp_spectrum",
+    # geometry
+    "wavelength",
+    "platform_position",
+    "nadir_point",
+    "closest_approach_range",
+    "ground_range",
+    "beam_center_range",
+    "beam_center_crossing_time",
+    "range_equation",
+    "beamwidth",
+    "beam_edge_angles",
+    "footprint_boundary",
+    "real_aperture_resolution",
+    "swath_width",
+    "receive_window",
+    "window_slant_extent",
+    "echo_duration",
+    "samples_in_window",
+    "swath_samples",
+    "pulses_in_flight",
+    "slant_range_resolution",
+    "ground_range_resolution",
+    "doppler_centroid",
+    "doppler_bandwidth",
+    "azimuth_oversampling",
+    "exposure_time",
+    "azimuth_fm_rate",
+    "synthetic_aperture_length",
+    "synthetic_aperture_endpoints",
+    "azimuth_resolution",
+    "azimuth_samples",
     # processing
     "replica_matched_filter",
     "analytic_matched_filter",
@@ -51,13 +82,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 13
+    assert len(MODULES) == 18
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 40
+    assert len(EXPECTED_PRIMITIVES) == 70
 
 
 def test_stage_names():
@@ -66,6 +97,7 @@ def test_stage_names():
         "signal_design",
         "point_target_analysis",
         "phase_error_analysis",
+        "scene_geometry",
     }
 
 

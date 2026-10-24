@@ -3,6 +3,10 @@
 import importlib
 
 MODULES: tuple[str, ...] = (
+    "sar_sim.primitives.geometry.acquisition",
+    "sar_sim.primitives.geometry.beam",
+    "sar_sim.primitives.geometry.swath",
+    "sar_sim.primitives.geometry.azimuth",
     "sar_sim.primitives.signal.axes",
     "sar_sim.primitives.signal.parameters",
     "sar_sim.primitives.signal.chirp",
@@ -16,6 +20,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.stages.signal_design",
     "sar_sim.stages.point_target_analysis",
     "sar_sim.stages.phase_error_analysis",
+    "sar_sim.stages.scene_geometry",
 )
 
 

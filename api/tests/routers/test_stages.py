@@ -7,6 +7,19 @@ from sar_sim.main import app
 client = TestClient(app)
 
 RADARSAT = {"pulse_duration": 42e-6, "chirp_rate": 0.41e12, "sampling_rate": 18.5e6}
+AIRCRAFT = {
+    "altitude": 10e3,
+    "look_angle": 1.230457,  # 70.5 deg
+    "squint": 0.01745329,  # 1 deg
+    "velocity": 250.0,
+    "carrier_frequency": 9.4e9,
+    "antenna_length": 1.0,
+    "antenna_height": 0.24,
+    "prf": 600.0,
+    "pulse_duration": 10e-6,
+    "chirp_rate": 10e12,
+    "sampling_rate": 120e6,
+}
 SMALL = {"pulse_duration": 10e-6, "chirp_rate": 2e12, "sampling_rate": 24e6}
 
 
@@ -98,3 +111,33 @@ class TestCache:
         client.post("/stages/point_target_analysis", json=SMALL)
         assert STAGE_CACHE.hits == 1
         assert STAGE_CACHE.misses == 1
+
+
+class TestSceneGeometry:
+    def test_aircraft(self):
+        response = client.post("/stages/scene_geometry", json=AIRCRAFT)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["closest_range"] == pytest.approx(29957.4, rel=1e-4)
+        assert data["max_samples"] == pytest.approx(198800, abs=1)
+        assert data["swath_samples"] == pytest.approx(9426, abs=2)
+        assert data["p2"] == [0.0, 0.0, 10e3]
+        assert len(data["p1"]) == len(data["target"]) == 3
+        assert len(data["footprint_x"]) == len(data["footprint_y"]) == 64
+
+    def test_pulse_fills_the_period(self):
+        response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "prf": 1e5})
+        assert response.status_code == 422
+        assert "receive window" in response.json()["detail"]
+
+    def test_far_edge_above_horizon(self):
+        response = client.post(
+            "/stages/scene_geometry",
+            json={**AIRCRAFT, "look_angle": 1.5359},  # 88 deg
+        )
+        assert response.status_code == 422
+        assert "horizon" in response.json()["detail"]
+
+    def test_look_angle_out_of_schema_range(self):
+        response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "look_angle": 1.6})
+        assert response.status_code == 422

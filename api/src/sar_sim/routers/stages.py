@@ -10,6 +10,7 @@ from sar_sim.render.profiles import (
     to_list,
     wrapped_phase,
 )
+from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
 from sar_sim.schemas.signal import (
     PhaseErrorOut,
     PhaseErrorParams,
@@ -20,6 +21,7 @@ from sar_sim.schemas.signal import (
 )
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
+from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
 router = APIRouter(prefix="/stages", tags=["stages"])
@@ -95,6 +97,13 @@ def _run_phase_error(params: PhaseErrorParams) -> PhaseErrorOut:
     )
 
 
+def _run_scene_geometry(params: SceneGeometryParams) -> SceneGeometryOut:
+    r = scene_geometry(**params.model_dump())
+    return SceneGeometryOut(
+        **{k: to_list(v) if isinstance(v, np.ndarray) else v for k, v in r.items()}
+    )
+
+
 @router.post("/signal_design", operation_id="run_signal_design", response_model=SignalDesignOut)
 def run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
     """Design the chirp and return its time and frequency profiles."""
@@ -123,3 +132,13 @@ def run_phase_error_analysis(params: PhaseErrorParams) -> PhaseErrorOut:
     return STAGE_CACHE.get_or_compute(
         "phase_error_analysis", params, lambda: _run_phase_error(params)
     )
+
+
+@router.post(
+    "/scene_geometry",
+    operation_id="run_scene_geometry",
+    response_model=SceneGeometryOut,
+)
+def run_scene_geometry(params: SceneGeometryParams) -> SceneGeometryOut:
+    """Compute the acquisition geometry, swath, range sampling and resolutions of the scene."""
+    return STAGE_CACHE.get_or_compute("scene_geometry", params, lambda: _run_scene_geometry(params))
