@@ -1,26 +1,95 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useMemo, useState } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import { RawDataView } from "./RawDataView";
+import { useProcessingCatalog } from "@/lib/api/CatalogProvider";
+import { DEFAULT_GRAPH, instanceRef, type ProcessingGraph } from "@/lib/processing/graph";
+import { connectedIds, toProcessingRequest } from "@/lib/processing/request";
+import { setGraph, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
+import { useProcessingRun } from "@/lib/useProcessingRun";
+import { NodeDetails } from "./NodeDetails";
 
-/** Processing workspace: the stepper of the chain, starting with the raw data. */
+const ProcessingCanvas = dynamic(() => import("./ProcessingCanvas").then((module) => module.ProcessingCanvas), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[560px] items-center justify-center rounded-2xl border border-white/10 bg-[var(--color-canvas)] text-sm text-[var(--color-muted)]">
+      Loading canvas…
+    </div>
+  ),
+});
+
+/** Processing workspace: the block-diagram canvas of the chain and the details of the selected block. */
 export function ProcessingWorkspace() {
+  const scenario = useScenario();
+  const hydrated = useHydrated();
+  const catalog = useProcessingCatalog();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  const request = useMemo(() => toProcessingRequest(scenario), [scenario]);
+  const run = useProcessingRun(hydrated ? request : null);
+  const connected = useMemo(() => connectedIds(scenario.graph), [scenario.graph]);
+  const selection = selectedId ? instanceRef(scenario.graph, selectedId) : null;
+
+  const update = (next: ProcessingGraph, remount = false) => {
+    setGraph(next);
+    if (remount) setRevision((value) => value + 1);
+  };
+  const reset = () => {
+    setGraph(DEFAULT_GRAPH);
+    setSelectedId(null);
+    setRevision((value) => value + 1);
+  };
+
+  const state = run.running ? "Running…" : run.error ? "Error" : run.out ? "Up to date" : "Waiting";
+
   return (
-    <div className="grid gap-6 px-6 pt-24 pb-10 lg:grid-cols-[240px_1fr]">
-      <div className="self-start lg:sticky lg:top-24">
-        <GlassPanel as="aside" radius={24} className="p-5">
-          <h2 className="mb-3 text-[11px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
-            Steps
-          </h2>
-          <ol className="space-y-2 text-sm">
-            <li className="rounded-lg bg-white/10 px-3 py-1.5 font-medium">1 · Raw data</li>
-            <li className="px-3 py-1.5 text-[var(--color-muted)]">Range compression</li>
-            <li className="px-3 py-1.5 text-[var(--color-muted)]">Azimuth compression</li>
-          </ol>
-          <p className="mt-3 text-xs text-[var(--color-muted)]">Algorithm undecided.</p>
+    <div className="space-y-6 px-6 pt-24 pb-10">
+      <GlassPanel radius={24} className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-sm font-semibold">Processing</h1>
+            <p className="text-xs text-[var(--color-muted)]">
+              Drag blocks from the palette and wire them; each block shows its output in dB (0 to −50 dB from its
+              peak). The graph reruns 300 ms after any change.
+            </p>
+          </div>
+          <span className="text-xs text-[var(--color-muted)]">{state}</span>
+        </div>
+      </GlassPanel>
+      {run.error && (
+        <GlassPanel radius={16} className="px-4 py-3 text-sm">
+          <span className="text-amber-300">
+            {run.error} <span className="text-[var(--color-muted)]">Showing the last valid results.</span>
+          </span>
         </GlassPanel>
-      </div>
-      <RawDataView />
+      )}
+      <ProcessingCanvas
+        graph={scenario.graph}
+        catalog={catalog}
+        run={run}
+        connected={connected}
+        selectedId={selection ? selectedId : null}
+        onSelect={setSelectedId}
+        onGraphChange={(next) => update(next)}
+        onReset={reset}
+      />
+      {selection && selectedId ? (
+        <NodeDetails
+          key={`${hydrated}-${selectedId}-${revision}`}
+          flowId={selectedId}
+          graph={scenario.graph}
+          scenario={scenario}
+          catalog={catalog}
+          run={run}
+          connected={connected}
+          onGraphChange={update}
+          onSelect={setSelectedId}
+        />
+      ) : (
+        <p className="text-sm text-[var(--color-muted)]">Select a block to see its parameters and full views.</p>
+      )}
     </div>
   );
 }

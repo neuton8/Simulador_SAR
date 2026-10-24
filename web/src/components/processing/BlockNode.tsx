@@ -1,0 +1,49 @@
+"use client";
+
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import type { BlockFlowNode } from "./flow";
+import { StatusDot } from "./StatusDot";
+
+const ACCENT: Record<string, string> = {
+  source: "border-l-slate-300",
+  transform: "border-l-sky-400",
+  range: "border-l-teal-400",
+  azimuth: "border-l-violet-400",
+  analysis: "border-l-amber-400",
+};
+
+export function Thumbnail({ src, status }: { src: string | null; status: string }) {
+  return (
+    <div
+      className="mt-1.5 flex h-[96px] items-center justify-center rounded-md bg-black/40 bg-[length:100%_100%] bg-no-repeat text-[11px] text-[var(--color-muted)]"
+      style={src ? { backgroundImage: `url(${src})` } : undefined}
+    >
+      {!src && (status === "running" ? "Running…" : "No image yet")}
+    </div>
+  );
+}
+
+/** A processing block: title, status, dB thumbnail and a one-line caption. */
+export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
+  return (
+    <div
+      className={`flex h-full w-full flex-col rounded-xl border border-l-4 bg-[#101622] p-2 text-xs ${
+        selected ? "border-sky-400" : "border-white/15"
+      } ${ACCENT[data.category] ?? ACCENT.transform}`}
+    >
+      {!data.isSource && <Handle type="target" position={Position.Left} isConnectable={!data.inGroup} />}
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate font-semibold">{data.title}</span>
+        <StatusDot status={data.status} />
+      </div>
+      <Thumbnail src={data.thumbnail} status={data.status} />
+      <p
+        title={data.caption}
+        className={`mt-1 line-clamp-1 ${data.status === "error" ? "text-amber-300" : "text-[var(--color-muted)]"}`}
+      >
+        {data.caption}
+      </p>
+      {!data.isSink && <Handle type="source" position={Position.Right} isConnectable={!data.inGroup} />}
+    </div>
+  );
+}

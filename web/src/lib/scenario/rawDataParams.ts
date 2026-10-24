@@ -1,15 +1,14 @@
-import type { RawDataRequest, RawDataView } from "@/lib/api/client";
+import type { RawDataParams } from "@/lib/api/client";
 import { toAcquisitionBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import type { TargetUi } from "@/lib/scenario/targets";
 
-/** Request body of the raw data stage; `view` is the sample window to render (null = all). */
-export function toRawDataBody(
+/** Scenario part of the processing request: the raw data model (SI). */
+export function toRawDataParams(
   scene: SceneUiParams,
   signal: SignalUiParams,
   targets: TargetUi[],
-  view: RawDataView | null,
-): RawDataRequest {
+): RawDataParams {
   return {
     ...toAcquisitionBody(scene, signal),
     beam_pattern: scene.beamPattern,
@@ -18,6 +17,5 @@ export function toRawDataBody(
       cross_track: target.crossTrackM,
       amplitude: target.amplitude,
     })),
-    view,
   };
 }

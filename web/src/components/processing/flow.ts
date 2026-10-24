@@ -1,0 +1,170 @@
+import type { Edge, Node } from "@xyflow/react";
+import type { NodeView } from "@/lib/api/client";
+import type { ProcessingCatalog } from "@/lib/api/CatalogProvider";
+import type { BlockInstance } from "@/lib/processing/blocks";
+import { childId, SOURCE_ID, type ProcessingGraph, type XY } from "@/lib/processing/graph";
+import { isConnected } from "@/lib/processing/request";
+import { BLOCK_H, BLOCK_W, childPosition, nodeSize, type Size } from "@/lib/processing/layout";
+import { currentResult, nodeStatus, type NodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
+
+// Node data must be type aliases (React Flow requires Record<string, unknown>).
+export type BlockNodeData = {
+  title: string;
+  category: string;
+  status: NodeStatus;
+  thumbnail: string | null;
+  caption: string;
+  isSource: boolean;
+  isSink: boolean;
+  inGroup: boolean;
+};
+export type AlgorithmNodeData = {
+  title: string;
+  custom: boolean;
+  expanded: boolean;
+  count: number;
+  status: NodeStatus;
+  thumbnail: string | null;
+  caption: string;
+};
+export type BlockFlowNode = Node<BlockNodeData, "block">;
+// "group" is a built-in React Flow node type, so a group of blocks is an "algorithm" node.
+export type AlgorithmFlowNode = Node<AlgorithmNodeData, "algorithm">;
+export type FlowNode = BlockFlowNode | AlgorithmFlowNode;
+
+export interface FlowState {
+  catalog: ProcessingCatalog | null;
+  run: ProcessingRun;
+  connected: ReadonlySet<string>;
+  selectedId: string | null;
+  measured: Readonly<Record<string, Size>>;
+  dragged: Readonly<Record<string, XY>>;
+}
+
+export function aggregateStatus(statuses: NodeStatus[]): NodeStatus {
+  if (statuses.includes("running")) return "running";
+  if (statuses.includes("error")) return "error";
+  if (statuses.includes("blocked")) return "blocked";
+  if (statuses.length > 0 && statuses.every((s) => s === "done")) return "done";
+  return "idle";
+}
+
+function domainLetter(domain: "time" | "frequency" | null): string {
+  return domain === "time" ? "t" : domain === "frequency" ? "f" : "–";
+}
+
+function viewCaption(view: NodeView): string {
+  return `${view.num_rows}×${view.num_cols} · rg ${domainLetter(view.domains.range)} · az ${domainLetter(view.domains.azimuth)}`;
+}
+
+export function blockData(instance: BlockInstance, flowId: string, inGroup: boolean, state: FlowState): BlockNodeData {
+  const meta = state.catalog?.blocks.get(instance.block);
+  const connected = isConnected(state.connected, flowId);
+  const status = nodeStatus(state.run, flowId, connected);
+  const good = state.run.lastGood[flowId];
+  const current = currentResult(state.run, flowId);
+  let caption = "";
+  if (!connected) caption = "Not connected";
+  else if (status === "error") caption = current?.error ?? "Error";
+  else if (status === "blocked") caption = "Blocked by an upstream error";
+  else if (good?.view) caption = viewCaption(good.view);
+  else if (good?.analysis) {
+    const n = good.analysis.targets.length;
+    caption = `${n} target${n === 1 ? "" : "s"}`;
+  }
+  return {
+    title: meta?.title ?? instance.block,
+    category: meta?.category ?? "transform",
+    status,
+    thumbnail: good?.view?.magnitude_png ?? good?.analysis?.targets.find((t) => t.chip_png)?.chip_png ?? null,
+    caption,
+    isSource: instance.block === "raw_data",
+    isSink: meta?.sink ?? false,
+    inGroup,
+  };
+}
+
+export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[] {
+  const nodes: FlowNode[] = [];
+  for (const node of graph.nodes) {
+    const size = nodeSize(node);
+    const common = {
+      id: node.id,
+      position: state.dragged[node.id] ?? node.position,
+      width: size.width,
+      height: size.height,
+      measured: state.measured[node.id],
+      selected: node.id === state.selectedId,
+    };
+    if (node.kind === "block") {
+      nodes.push({
+        ...common,
+        type: "block",
+        deletable: node.id !== SOURCE_ID,
+        data: blockData(node.instance, node.id, false, state),
+      });
+      continue;
+    }
+    const inner = node.blocks.map((b, i) => blockData(b, childId(node.id, i), true, state));
+    const failed = inner.find((d) => d.status === "error");
+    nodes.push({
+      ...common,
+      type: "algorithm",
+      data: {
+        title: node.title,
+        custom: node.custom,
+        expanded: node.expanded,
+        count: node.blocks.length,
+        status: aggregateStatus(inner.map((d) => d.status)),
+        thumbnail: inner[inner.length - 1].thumbnail,
+        caption: failed ? `${failed.title}: ${failed.caption}` : `${node.blocks.length} blocks`,
+      },
+    });
+    if (!node.expanded) continue;
+    node.blocks.forEach((_, i) => {
+      const id = childId(node.id, i);
+      nodes.push({
+        id,
+        type: "block",
+        parentId: node.id,
+        extent: "parent",
+        position: childPosition(i),
+        width: BLOCK_W,
+        height: BLOCK_H,
+        measured: state.measured[id],
+        selected: id === state.selectedId,
+        draggable: false,
+        deletable: false,
+        connectable: false,
+        data: inner[i],
+      });
+    });
+  }
+  return nodes;
+}
+
+export function toFlowEdges(graph: ProcessingGraph, selectedEdgeId: string | null): Edge[] {
+  const edges: Edge[] = [];
+  for (const node of graph.nodes) {
+    if (node.input !== null) {
+      const id = `e:${node.input}:${node.id}`;
+      edges.push({ id, source: node.input, target: node.id, selected: id === selectedEdgeId });
+    }
+  }
+  for (const node of graph.nodes) {
+    if (node.kind !== "group" || !node.expanded) continue;
+    for (let i = 1; i < node.blocks.length; i++) {
+      const source = childId(node.id, i - 1);
+      const target = childId(node.id, i);
+      edges.push({
+        id: `e:${source}:${target}`,
+        source,
+        target,
+        deletable: false,
+        selectable: false,
+        focusable: false,
+      });
+    }
+  }
+  return edges;
+}

@@ -11,9 +11,20 @@ export type SceneGeometryParams = components["schemas"]["SceneGeometryParams"];
 export type SceneGeometryOut = components["schemas"]["SceneGeometryOut"];
 export type AntennaPatternParams = components["schemas"]["AntennaPatternParams"];
 export type AntennaPatternOut = components["schemas"]["AntennaPatternOut"];
-export type RawDataRequest = components["schemas"]["RawDataRequest"];
-export type RawDataOut = components["schemas"]["RawDataOut"];
-export type RawDataView = components["schemas"]["RawDataView"];
+export type RawDataParams = components["schemas"]["RawDataParams"];
+export type RawTargetOut = components["schemas"]["RawTargetOut"];
+export type ProcessingRequest = components["schemas"]["ProcessingRequest"];
+export type ProcessingNode = ProcessingRequest["nodes"][number];
+export type ProcessingOut = components["schemas"]["ProcessingOut"];
+export type NodeResultOut = components["schemas"]["NodeResultOut"];
+export type NodeView = components["schemas"]["NodeView"];
+export type AxisOut = components["schemas"]["AxisOut"];
+export type DomainsOut = components["schemas"]["DomainsOut"];
+export type PointTargetAnalysisOut = components["schemas"]["PointTargetAnalysisOut"];
+export type TargetQualityOut = components["schemas"]["TargetQualityOut"];
+export type ChipAxisOut = components["schemas"]["ChipAxisOut"];
+export type BlockOut = components["schemas"]["BlockOut"];
+export type PipelineOut = components["schemas"]["PipelineOut"];
 export type PointTarget = components["schemas"]["PointTarget"];
 export type CatalogOut = components["schemas"]["CatalogOut"];
 export type PrimitiveOut = components["schemas"]["PrimitiveOut"];
@@ -69,8 +80,9 @@ export async function runAntennaPattern(body: AntennaPatternParams, signal?: Abo
   return unwrap(await api.POST("/stages/antenna_pattern", { body, signal }));
 }
 
-export async function runRawData(body: RawDataRequest, signal?: AbortSignal) {
-  return unwrap(await api.POST("/stages/raw_data", { body, signal }));
+export async function runProcessing(body: ProcessingRequest, signal?: AbortSignal) {
+  // openapi-fetch types the source node's `input?: null` as `undefined`; the source never sends one.
+  return unwrap(await api.POST("/processing/run", { body: body as never, signal }));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

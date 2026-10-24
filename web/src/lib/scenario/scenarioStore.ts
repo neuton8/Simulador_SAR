@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
 import { BEAM_PATTERNS, DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
 import { DEFAULT_TARGETS, parseTargets, type TargetUi } from "./targets";
@@ -9,16 +10,19 @@ export interface Scenario {
   scene: SceneUiParams;
   /** Point targets placed in Scene and simulated in Processing. */
   targets: TargetUi[];
+  /** Processing graph of the canvas. */
+  graph: ProcessingGraph;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v3";
-/** v2 held `signal` and `scene` only; it is read once when v3 is missing. */
-const LEGACY_KEY = "sar-sim:scenario:v2";
+const STORAGE_KEY = "sar-sim:scenario:v4";
+/** v3 had no graph and v2 no targets; the newest one present is read once when v4 is missing. */
+const LEGACY_KEYS = ["sar-sim:scenario:v3", "sar-sim:scenario:v2"];
 const DEFAULT_SCENARIO: Scenario = {
   signal: DEFAULT_SIGNAL_PARAMS,
   scene: DEFAULT_SCENE_PARAMS,
   targets: DEFAULT_TARGETS,
+  graph: DEFAULT_GRAPH,
 };
 
 let current: Scenario | null = null;
@@ -39,9 +43,16 @@ function pick<T extends object>(defaults: T, stored: unknown): T {
 
 function load(): Scenario {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
-    if (raw === null) return DEFAULT_SCENARIO;
-    const stored = JSON.parse(raw) as { signal?: unknown; scene?: unknown; targets?: unknown };
+    const raw = [STORAGE_KEY, ...LEGACY_KEYS]
+      .map((key) => localStorage.getItem(key))
+      .find((value) => value !== null);
+    if (raw === undefined) return DEFAULT_SCENARIO;
+    const stored = JSON.parse(raw) as {
+      signal?: unknown;
+      scene?: unknown;
+      targets?: unknown;
+      graph?: unknown;
+    };
     const scene = pick(DEFAULT_SCENE_PARAMS, stored.scene);
     if (!BEAM_PATTERNS.some((pattern) => pattern.value === scene.beamPattern)) {
       scene.beamPattern = DEFAULT_SCENE_PARAMS.beamPattern;
@@ -50,6 +61,7 @@ function load(): Scenario {
       signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal),
       scene,
       targets: parseTargets(stored.targets),
+      graph: parseGraph(stored.graph),
     };
   } catch {
     return DEFAULT_SCENARIO;
@@ -90,6 +102,10 @@ export function setSceneParams(scene: SceneUiParams): void {
 
 export function setTargets(targets: TargetUi[]): void {
   commit({ ...getSnapshot(), targets });
+}
+
+export function setGraph(graph: ProcessingGraph): void {
+  commit({ ...getSnapshot(), graph });
 }
 
 /** The browser scenario; the server and the first client render see the defaults. */

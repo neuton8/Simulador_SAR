@@ -9,17 +9,19 @@ interface NumberFieldProps {
   onChange: (value: number) => void;
   step?: number | "any";
   min?: number;
+  /** Accepted interval; a typed value outside it is flagged and not reported. */
+  range?: [number, number];
 }
 
 /** Keeps the typed text locally; reports only finite numbers so bad input never reaches the API. */
-export function NumberField({ label, unit, value, onChange, step = "any", min }: NumberFieldProps) {
+export function NumberField({ label, unit, value, onChange, step = "any", min, range }: NumberFieldProps) {
   const [text, setText] = useState(String(value));
   const [invalid, setInvalid] = useState(false);
 
   const handle = (raw: string) => {
     setText(raw);
     const parsed = Number(raw);
-    if (raw.trim() === "" || !Number.isFinite(parsed)) {
+    if (raw.trim() === "" || !Number.isFinite(parsed) || (range && (parsed < range[0] || parsed > range[1]))) {
       setInvalid(true);
       return;
     }

@@ -1,0 +1,186 @@
+import type { ProcessingNode } from "@/lib/api/client";
+import type { SignalUiParams } from "@/lib/scenario/signalParams";
+
+export type BlockName = ProcessingNode["block"];
+type NodeOf<B extends BlockName> = Extract<ProcessingNode, { block: B }>;
+/** Params of a block as the API takes them, every field required. */
+export type BlockParams<B extends BlockName> = Required<Omit<NodeOf<B>, "id" | "block" | "input">>;
+export type ParamValue = number | string | boolean;
+
+export const SOURCE_BLOCK: BlockName = "raw_data";
+export const SINK_BLOCKS: readonly BlockName[] = ["point_target_analysis_2d"];
+
+/** Defaults of every block's params; the compiler checks them against the generated API schema. */
+export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
+  raw_data: {},
+  range_fft: { zero_padding: true },
+  range_ifft: {},
+  azimuth_fft: { zero_padding: true },
+  azimuth_ifft: {},
+  range_compression: {
+    window: "kaiser",
+    kaiser_beta: 2.5,
+    taylor_nbar: 4,
+    taylor_sidelobe_level: 30,
+    filter_design: "replica",
+  },
+  rcmc: { reference_range: "per_bin" },
+  azimuth_compression: {
+    window: "kaiser",
+    kaiser_beta: 2.5,
+    taylor_nbar: 4,
+    taylor_sidelobe_level: 30,
+    reference_range: "per_bin",
+  },
+  point_target_analysis_2d: { chip_size: 32, upsample_factor: 16, main_lobe_factor: 2.8 },
+};
+
+interface FieldBase {
+  key: string;
+  label: string;
+  when?: { key: string; equals: ParamValue };
+}
+export type FieldSpec =
+  | (FieldBase & {
+      kind: "number";
+      range: [number, number];
+      integer?: boolean;
+      unit?: string;
+    })
+  | (FieldBase & {
+      kind: "select";
+      options: readonly (string | number)[];
+      labels?: Record<string, string>;
+    })
+  | (FieldBase & { kind: "toggle" });
+
+const WINDOW_FIELDS: FieldSpec[] = [
+  {
+    key: "window",
+    label: "Window",
+    kind: "select",
+    options: ["rectangular", "kaiser", "hamming", "hann", "taylor"],
+  },
+  {
+    key: "kaiser_beta",
+    label: "Kaiser roll-off β",
+    kind: "number",
+    range: [0, 20],
+    when: { key: "window", equals: "kaiser" },
+  },
+  {
+    key: "taylor_nbar",
+    label: "Taylor n̄",
+    kind: "number",
+    range: [1, 20],
+    integer: true,
+    when: { key: "window", equals: "taylor" },
+  },
+  {
+    key: "taylor_sidelobe_level",
+    label: "Taylor sidelobe level",
+    kind: "number",
+    range: [1, 120],
+    unit: "dB",
+    when: { key: "window", equals: "taylor" },
+  },
+];
+const ZERO_PADDING: FieldSpec = {
+  key: "zero_padding",
+  label: "Zero-pad to N ≥ 2n (off shows the circular wrap)",
+  kind: "toggle",
+};
+const REFERENCE_RANGE: FieldSpec = {
+  key: "reference_range",
+  label: "Reference range R₀",
+  kind: "select",
+  options: ["per_bin", "scene_centre"],
+  labels: { per_bin: "Per range bin", scene_centre: "Scene centre only" },
+};
+
+/** Form fields of each block's parameter panel, in display order. */
+export const FIELDS: Record<BlockName, FieldSpec[]> = {
+  raw_data: [],
+  range_fft: [ZERO_PADDING],
+  range_ifft: [],
+  azimuth_fft: [ZERO_PADDING],
+  azimuth_ifft: [],
+  range_compression: [
+    ...WINDOW_FIELDS,
+    { key: "filter_design", label: "Matched filter design", kind: "select", options: ["replica", "analytic"] },
+  ],
+  rcmc: [REFERENCE_RANGE],
+  azimuth_compression: [...WINDOW_FIELDS, REFERENCE_RANGE],
+  point_target_analysis_2d: [
+    { key: "chip_size", label: "Chip size (samples)", kind: "select", options: [16, 32, 64] },
+    { key: "upsample_factor", label: "Interpolation factor", kind: "select", options: [4, 8, 16] },
+    { key: "main_lobe_factor", label: "Main-lobe width α (× IRW, for ISLR)", kind: "number", range: [0.1, 10] },
+  ],
+};
+
+/** Params that follow the Signal workspace while a block's 'Same as Signal' switch is on. */
+export const SIGNAL_LINKED: Partial<Record<BlockName, readonly string[]>> = {
+  range_compression: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level", "filter_design"],
+  azimuth_compression: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
+};
+
+/** One block in the graph: its params as the user set them and its 'Same as Signal' switch. */
+export interface BlockInstance {
+  block: BlockName;
+  params: Record<string, ParamValue>;
+  /** Only used by blocks in SIGNAL_LINKED. */
+  followSignal: boolean;
+}
+
+export function newInstance(block: BlockName): BlockInstance {
+  return { block, params: { ...DEFAULT_PARAMS[block] }, followSignal: block in SIGNAL_LINKED };
+}
+
+export function signalValues(signal: SignalUiParams): Record<string, ParamValue> {
+  return {
+    window: signal.window,
+    kaiser_beta: signal.kaiserBeta,
+    taylor_nbar: signal.taylorNbar,
+    taylor_sidelobe_level: signal.taylorSidelobeLevel,
+    filter_design: signal.filterDesign,
+  };
+}
+
+/** The Signal values a block follows; empty for a block with no 'Same as Signal' switch. */
+export function linkedValues(block: BlockName, signal: SignalUiParams): Record<string, ParamValue> {
+  const keys = SIGNAL_LINKED[block];
+  if (!keys) return {};
+  const values = signalValues(signal);
+  return Object.fromEntries(keys.map((key) => [key, values[key]]));
+}
+
+/** The params sent to the API: the block's own, with the Signal values over them while following. */
+export function resolveParams(instance: BlockInstance, signal: SignalUiParams): Record<string, ParamValue> {
+  return instance.followSignal && instance.block in SIGNAL_LINKED
+    ? { ...instance.params, ...linkedValues(instance.block, signal) }
+    : instance.params;
+}
+
+/** True when `value` has the type of the block's default for `key` and passes its field limits. */
+export function isValidParam(block: BlockName, key: string, value: unknown): value is ParamValue {
+  const defaults = DEFAULT_PARAMS[block] as Record<string, ParamValue>;
+  if (!(key in defaults)) return false;
+  if (typeof value !== typeof defaults[key]) return false;
+  if (typeof value === "number" && !Number.isFinite(value)) return false;
+  const field = FIELDS[block].find((spec) => spec.key === key);
+  if (field?.kind === "select") return field.options.includes(value as string | number);
+  if (field?.kind === "number") {
+    const number = value as number;
+    if (number < field.range[0] || number > field.range[1]) return false;
+    if (field.integer && !Number.isInteger(number)) return false;
+  }
+  return true;
+}
+
+export function isSink(block: BlockName): boolean {
+  return SINK_BLOCKS.includes(block);
+}
+
+export function isVisible(field: FieldSpec, params: Record<string, ParamValue>): boolean {
+  return !field.when || params[field.when.key] === field.when.equals;
+}
