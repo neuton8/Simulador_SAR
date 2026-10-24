@@ -5,7 +5,7 @@
 | Processing algorithm (Range-Doppler, Chirp Scaling, Omega-K, Back-projection) | Undecided | Range compression primitives exist; the 2D algorithm is undecided. Pipelines are pluggable, so nothing blocks Milestone 1. |
 | Presets / default parameters | Defaults only | No preset list. Signal and Scene default to the airborne X-band column of the handout's Table 2 (squint 1 deg). |
 | Deployment | Deferred | Local-only now; may become an app sent to the advisor. Would add hosting, CORS, persistence decisions. |
-| Fidelity beyond point targets | Deferred | Distributed scenes, noise, motion errors, antenna pattern. |
+| Fidelity beyond point targets | Deferred | Distributed scenes, noise, motion errors. The antenna pattern is covered (sinc2 main lobe in azimuth and elevation); sidelobes and other patterns are deferred. |
 | Frontend tests (Vitest/Playwright) | Not planned | pytest only; user validates visually. |
 | Matched filter design | Decided | Both `replica` (default) and `analytic`, selected by `filter_design`. |
 | Smoothing windows | Decided | Rectangular, Kaiser (default, beta = 2.5), Hamming, Hann, Taylor. |
@@ -24,7 +24,15 @@
 | Scene geometry model | Decided | Flat Earth, straight track, airborne, rectilinear model with V_s = V_g = V_r (handout 5.8); curved-Earth equations 5.1-5.9 are not used. |
 | Scene 3D view | Decided | Schematic by default (the true-scale figure was unreadable): azimuth stretched (auto, 1-50, true scale on demand), small squints drawn at 6 deg, oversized marks, "Not to scale" badge. Values and "?" live in a side legend with hover highlight; the scene shows symbol tags only. three.js via `@react-three/fiber` 9.8.1 and `@react-three/drei` 10.7.9 (`three` 0.186.1), loaded with `next/dynamic` (`ssr: false`). Exception to "Canvas + D3", which is for plots. |
 | Scene pointing and beam | Decided | Look angle `theta_l` (off-nadir) points the beam; the elevation beamwidth is `0.886 lambda/W_a`, by analogy with (5.26) because the handout has no elevation formula. |
-| Scene targets | Decided | One reference target at the beam centre; the editable list of point targets comes with the raw-echo plan. |
+| Scene targets | Decided | Up to 16 point targets as offsets `(Delta x, Delta y)` from the scene centre `(0, G)` with a real amplitude. Placed on a true-scale top-view map (drag, double-click to add, Delete to remove, synced table); the cross-track bound is the footprint near/far 3 dB edges of the current Scene (a target outside is rejected); along-track is unbounded. The elevation weight is applied inside the footprint. |
 | Range resolution in Scene | Decided | Uses the `gamma_w` measured by Signal's point-target analysis, so Scene inherits the window as well as T, K and f_s. |
-| Scenario storage | Decided | One scenario (`signal` + `scene`) in `localStorage` under `sar-sim:scenario:v2`; bump the suffix when its shape changes. |
+| Scenario storage | Decided | One scenario (`signal` + `scene` + `targets`) in `localStorage` under `sar-sim:scenario:v3`; `v2` is read once when `v3` is missing; bump the suffix when its shape changes. |
 | Handout notes | Recorded | Table 2 gives `T_a` in microseconds but the values are seconds. (5.38) `T_a` and (5.51) `L_s` differ by `1/cos theta_rc` for nonzero squint; both are implemented as printed. |
+| Beam pattern | Decided | Selected by name (`beam_pattern`, `sinc2` now). One-way `sinc(0.886 theta/theta_bw)` in its main lobe, zero from the first null `theta_bw/0.886`, in azimuth (5.26) and in elevation by analogy; two-way weight `w = p_az^2 p_el^2` (5.27). Adding a pattern is a primitive pair plus one branch and one schema value. |
+| Beam angles | Decided | `theta_az = arctan((x - V_r eta')/sqrt(H^2 + y^2)) - theta_rc`, `theta_el = arctan(y/H) - theta_l`; (5.30) is its small-angle form. The 3D views and the echo use the same primitive. |
+| Beam pattern display | Decided | Scene shows the pattern as a ground heat map in the 3D view (from P1, 0 to -40 dB, toggle) and as a rotatable lobe surface with azimuth/elevation cuts (dB or linear); grids are 101 x 101 JSON. |
+| Raw data model | Decided | Handout (5.41) with stop-and-go, flat Earth, straight track, one squint for all targets, `eta = eta' - eta_ca` per target, carrier phase `exp(-j 4 pi f_0 R/c)`, delayed chirp at the exact sample times, no noise. Stop-and-go error for the defaults: about 2.5 cm constant azimuth shift. |
+| Raw data grids | Decided | Pulses at `n/PRF` over the targets' azimuth main-lobe intervals; range samples at `m/f_s`, gate fitted to the targets (earliest to latest echo, including the pulse length). |
+| Raw data limits | Decided | At most 16 targets, 2^24 raw samples, gate within the receive window `N_max`; a target outside the footprint or not illuminated is rejected (422). |
+| Raw data display | Decided | Processing step 0, read-only: four grayscale PNG views (magnitude by block maximum, others subsampled) of at most 1024 pixels per axis, drag-to-zoom re-render of a sample window at full resolution, targets table, step-by-step "?" from catalog `steps`. |
+| Stage steps | Decided | Stages can declare ordered `Step`s next to the function; `/catalog` serves them and `StepsButton` renders them with KaTeX. |
