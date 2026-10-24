@@ -4,12 +4,14 @@ import pytest
 from sar_sim.primitives.processing.matched_filter import (
     analytic_matched_filter,
     pulse_compression,
+    quadratic_phase_error,
+    quadratic_phase_error_filter,
     replica_matched_filter,
 )
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
 from sar_sim.primitives.signal.chirp import chirp
 from sar_sim.primitives.signal.spectrum import fourier_transform
-from sar_sim.primitives.signal.window import kaiser_window
+from sar_sim.primitives.signal.window import kaiser_window, rectangular_window
 
 T = 10e-6
 K = 2e12
@@ -73,6 +75,59 @@ class TestAnalyticMatchedFilter:
         _check_metadata(analytic_matched_filter)
 
 
+class TestQuadraticPhaseError:
+    def test_hand_value(self):
+        # pi * 2e10 * (5e-6)^2 = pi * 2e10 * 2.5e-11 = 0.5 pi.
+        assert quadratic_phase_error(2e10, T) == pytest.approx(0.5 * np.pi, rel=1e-12)
+
+    def test_negative(self):
+        assert quadratic_phase_error(-2e10, T) == pytest.approx(-0.5 * np.pi, rel=1e-12)
+
+    def test_zero(self):
+        assert quadratic_phase_error(0.0, T) == 0.0
+
+    def test_returns_float(self):
+        assert isinstance(quadratic_phase_error(2e10, T), float)
+
+    def test_metadata(self):
+        _check_metadata(quadratic_phase_error)
+
+
+class TestQuadraticPhaseErrorFilter:
+    def test_hand_value(self):
+        # f = -1, 0, 1 with B = 2: (2f/B)^2 = 1, 0, 1 -> exp(-j pi/2) = -j at the edges.
+        out = quadratic_phase_error_filter(np.array([-1.0, 0.0, 1.0]), np.ones(3), 2.0, np.pi / 2)
+        np.testing.assert_allclose(out, [-1j, 1, -1j], atol=1e-12)
+
+    def test_zero_qpe_is_identity(self):
+        h = np.array([1 + 2j, 3 - 1j, 0.5j])
+        out = quadratic_phase_error_filter(np.array([-1.0, 0.0, 1.0]), h, 2.0, 0.0)
+        np.testing.assert_allclose(out, h, atol=1e-12)
+        assert out.dtype == np.complex128
+
+    def test_magnitude_preserved(self):
+        rng = np.random.default_rng(0)
+        h = rng.standard_normal(64) + 1j * rng.standard_normal(64)
+        out = quadratic_phase_error_filter(np.linspace(-1, 1, 64), h, 2.0, 1.3)
+        np.testing.assert_allclose(np.abs(out), np.abs(h), atol=1e-12)
+
+    def test_matches_mismatched_analytic_filter(self):
+        f = frequency_axis(N, FS)
+        w = rectangular_window(f, K * T)
+        dk = 2e10
+        eroded = quadratic_phase_error_filter(
+            f, analytic_matched_filter(f, K, w), K * T, quadratic_phase_error(dk, T)
+        )
+        reference = analytic_matched_filter(f, K + dk, w)
+        band = w > 0
+        residual = np.angle(eroded[band] * np.conj(reference[band]))
+        # Second-order residual: QPE * dK / K ~ 0.016 rad.
+        assert np.max(np.abs(residual)) < 0.02
+
+    def test_metadata(self):
+        _check_metadata(quadratic_phase_error_filter)
+
+
 class TestValidation:
     def test_replica_shape_mismatch(self):
         with pytest.raises(ValueError, match="share one shape"):
@@ -109,3 +164,23 @@ class TestValidation:
     def test_compression_sampling_rate(self):
         with pytest.raises(ValueError, match="sampling_rate"):
             pulse_compression(np.ones(4), np.ones(4), 0.0)
+
+    def test_qpe_error_not_finite(self):
+        with pytest.raises(ValueError, match="chirp_rate_error"):
+            quadratic_phase_error(np.inf, T)
+
+    def test_qpe_pulse_duration(self):
+        with pytest.raises(ValueError, match="pulse_duration"):
+            quadratic_phase_error(1e10, 0.0)
+
+    def test_qpe_filter_shape_mismatch(self):
+        with pytest.raises(ValueError, match="share one shape"):
+            quadratic_phase_error_filter(np.zeros(4), np.ones(5), 1.0, 0.1)
+
+    def test_qpe_filter_bandwidth(self):
+        with pytest.raises(ValueError, match="bandwidth"):
+            quadratic_phase_error_filter(np.zeros(4), np.ones(4), 0.0, 0.1)
+
+    def test_qpe_filter_qpe_not_finite(self):
+        with pytest.raises(ValueError, match="qpe"):
+            quadratic_phase_error_filter(np.zeros(4), np.ones(4), 1.0, np.nan)

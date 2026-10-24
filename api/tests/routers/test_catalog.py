@@ -7,8 +7,12 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 37
-    assert {s["name"] for s in data["stages"]} == {"signal_design", "point_target_analysis"}
+    assert len(data["primitives"]) == 40
+    assert {s["name"] for s in data["stages"]} == {
+        "signal_design",
+        "point_target_analysis",
+        "phase_error_analysis",
+    }
 
 
 def test_chirp_has_equation_and_symbols():

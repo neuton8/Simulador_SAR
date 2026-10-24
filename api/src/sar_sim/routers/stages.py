@@ -11,11 +11,14 @@ from sar_sim.render.profiles import (
     wrapped_phase,
 )
 from sar_sim.schemas.signal import (
+    PhaseErrorOut,
+    PhaseErrorParams,
     PointTargetOut,
     PointTargetParams,
     SignalDesignOut,
     SignalDesignParams,
 )
+from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
 from sar_sim.stages.signal_design import signal_design
 
@@ -72,6 +75,26 @@ def _run_point_target(params: PointTargetParams) -> PointTargetOut:
     )
 
 
+def _run_phase_error(params: PhaseErrorParams) -> PhaseErrorOut:
+    r = phase_error_analysis(**params.model_dump())
+    return PhaseErrorOut(
+        chirp_rate_error=params.chirp_rate_error,
+        qpe=r["qpe"],
+        ideal_chip_time=to_list(r["ideal_chip_time"]),
+        ideal_chip_db=magnitude_db(r["ideal_chip"]),
+        chip_time=to_list(r["chip_time"]),
+        chip_db=magnitude_db(r["chip"], reference=float(np.abs(r["ideal_chip"]).max())),
+        irw=r["irw"],
+        irw_broadening_percent=r["irw_broadening_percent"],
+        pslr=r["pslr"],
+        islr=r["islr"],
+        sweep_qpe=to_list(r["sweep_qpe"]),
+        sweep_irw_broadening_percent=r["sweep_irw_broadening_percent"],
+        sweep_pslr=r["sweep_pslr"],
+        sweep_islr=r["sweep_islr"],
+    )
+
+
 @router.post("/signal_design", operation_id="run_signal_design", response_model=SignalDesignOut)
 def run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
     """Design the chirp and return its time and frequency profiles."""
@@ -87,4 +110,16 @@ def run_point_target_analysis(params: PointTargetParams) -> PointTargetOut:
     """Compress a point-target echo and return the quality parameters."""
     return STAGE_CACHE.get_or_compute(
         "point_target_analysis", params, lambda: _run_point_target(params)
+    )
+
+
+@router.post(
+    "/phase_error_analysis",
+    operation_id="run_phase_error_analysis",
+    response_model=PhaseErrorOut,
+)
+def run_phase_error_analysis(params: PhaseErrorParams) -> PhaseErrorOut:
+    """Measure point-target quality under a quadratic phase error and sweep it."""
+    return STAGE_CACHE.get_or_compute(
+        "phase_error_analysis", params, lambda: _run_phase_error(params)
     )

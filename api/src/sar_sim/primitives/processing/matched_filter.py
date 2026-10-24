@@ -1,5 +1,7 @@
 """Matched filter design and pulse compression."""
 
+import math
+
 import numpy as np
 
 from sar_sim.core.registry import Param, primitive
@@ -160,3 +162,100 @@ def pulse_compression(
     filter_spectrum = np.asarray(filter_spectrum)
     _check_same_shape(signal_spectrum=signal_spectrum, filter_spectrum=filter_spectrum)
     return inverse_fourier_transform(signal_spectrum * filter_spectrum, sampling_rate)
+
+
+@primitive(
+    name="quadratic_phase_error",
+    group="processing",
+    equation=r"\mathrm{QPE} = \pi\,\Delta K\left(\frac{T}{2}\right)^{2}",
+    symbols={
+        "\\mathrm{QPE}": "quadratic phase error at the band edge (rad)",
+        "\\Delta K": "matched-filter chirp-rate error (Hz/s)",
+        "T": "pulse duration (s)",
+    },
+    params=[
+        Param("chirp_rate_error", unit="Hz/s", symbol="\\Delta K"),
+        Param("pulse_duration", unit="s", symbol="T"),
+    ],
+)
+def quadratic_phase_error(chirp_rate_error: float, pulse_duration: float) -> float:
+    """Phase error at the band edge caused by a matched-filter chirp-rate error.
+
+    A filter designed with K + dK leaves a residual quadratic phase whose value at
+    |f| = B/2 is the QPE; it is signed like dK.
+
+    Parameters
+    ----------
+    chirp_rate_error : float
+        Chirp-rate error dK of the filter in Hz/s, finite.
+    pulse_duration : float
+        Pulse duration T in seconds, > 0.
+
+    Returns
+    -------
+    float
+        QPE in radians.
+
+    Raises
+    ------
+    ValueError
+        If ``chirp_rate_error`` is not finite or ``pulse_duration <= 0``.
+    """
+    if not math.isfinite(chirp_rate_error):
+        raise ValueError(f"chirp_rate_error must be finite, got {chirp_rate_error}.")
+    if pulse_duration <= 0:
+        raise ValueError(f"pulse_duration must be > 0, got {pulse_duration}.")
+    return math.pi * chirp_rate_error * (pulse_duration / 2) ** 2
+
+
+@primitive(
+    name="quadratic_phase_error_filter",
+    group="processing",
+    equation=r"H_e(f) = H(f)\exp\left\{-j\,\mathrm{QPE}\left(\frac{2f}{B}\right)^{2}\right\}",
+    symbols={
+        "H_e": "matched filter with phase error",
+        "H": "matched filter",
+        "f": "frequency (Hz)",
+        "\\mathrm{QPE}": "quadratic phase error at the band edge (rad)",
+        "B": "chirp bandwidth (Hz)",
+    },
+    params=[Param("qpe", unit="rad", symbol="\\mathrm{QPE}")],
+)
+def quadratic_phase_error_filter(
+    f: np.ndarray, filter_spectrum: np.ndarray, bandwidth: float, qpe: float
+) -> np.ndarray:
+    """Matched filter with a pure quadratic phase error across the band.
+
+    First-order model of a filter designed with chirp rate K + dK; the magnitude is
+    unchanged.
+
+    Parameters
+    ----------
+    f : array_like
+        Frequency axis in Hz.
+    filter_spectrum : array_like
+        1D centered matched filter on ``f``, same shape as ``f``.
+    bandwidth : float
+        Chirp bandwidth B in Hz, > 0.
+    qpe : float
+        Quadratic phase error at |f| = B/2 in radians, finite.
+
+    Returns
+    -------
+    numpy.ndarray
+        Same shape as ``f``, complex128.
+
+    Raises
+    ------
+    ValueError
+        If shapes differ, inputs are not 1D or are empty, ``bandwidth <= 0`` or ``qpe``
+        is not finite.
+    """
+    f = np.asarray(f, dtype=float)
+    filter_spectrum = np.asarray(filter_spectrum)
+    _check_same_shape(f=f, filter_spectrum=filter_spectrum)
+    if bandwidth <= 0:
+        raise ValueError(f"bandwidth must be > 0, got {bandwidth}.")
+    if not math.isfinite(qpe):
+        raise ValueError(f"qpe must be finite, got {qpe}.")
+    return (filter_spectrum * np.exp(-1j * qpe * (2 * f / bandwidth) ** 2)).astype(complex)

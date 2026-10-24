@@ -28,6 +28,8 @@ EXPECTED_PRIMITIVES = {
     "replica_matched_filter",
     "analytic_matched_filter",
     "pulse_compression",
+    "quadratic_phase_error",
+    "quadratic_phase_error_filter",
     # quality
     "peak_index",
     "interpolated_chip",
@@ -41,6 +43,7 @@ EXPECTED_PRIMITIVES = {
     "peak_sidelobe_ratio",
     "integrated_sidelobe_ratio",
     "irw_broadening",
+    "relative_irw_broadening",
     "samples_per_resolution",
     "integrated_sidelobe_ratio_2d",
     "separable_islr_2d",
@@ -48,18 +51,22 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 12
+    assert len(MODULES) == 13
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 37
+    assert len(EXPECTED_PRIMITIVES) == 40
 
 
 def test_stage_names():
     load_catalog()
-    assert {m.name for m in list_stages()} == {"signal_design", "point_target_analysis"}
+    assert {m.name for m in list_stages()} == {
+        "signal_design",
+        "point_target_analysis",
+        "phase_error_analysis",
+    }
 
 
 def test_param_names_are_function_arguments():

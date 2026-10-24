@@ -6,6 +6,7 @@ from sar_sim.primitives.quality.metrics import (
     integrated_sidelobe_ratio,
     irw_broadening,
     peak_sidelobe_ratio,
+    relative_irw_broadening,
     samples_per_resolution,
 )
 
@@ -81,6 +82,17 @@ class TestDerived:
         _check_metadata(samples_per_resolution)
 
 
+class TestRelativeIrwBroadening:
+    def test_ten_percent(self):
+        assert relative_irw_broadening(1.1, 1.0) == pytest.approx(10.0)
+
+    def test_equal_is_zero(self):
+        assert relative_irw_broadening(2.0, 2.0) == 0.0
+
+    def test_metadata(self):
+        _check_metadata(relative_irw_broadening)
+
+
 class TestValidation:
     def test_irw_length_mismatch(self):
         with pytest.raises(ValueError, match="equal length"):
@@ -145,3 +157,11 @@ class TestValidation:
     def test_samples_sampling_rate(self):
         with pytest.raises(ValueError, match="sampling_rate"):
             samples_per_resolution(1.0, 0.0)
+
+    def test_relative_irw(self):
+        with pytest.raises(ValueError, match="irw must"):
+            relative_irw_broadening(0.0, 1.0)
+
+    def test_relative_reference_irw(self):
+        with pytest.raises(ValueError, match="reference_irw"):
+            relative_irw_broadening(1.0, 0.0)

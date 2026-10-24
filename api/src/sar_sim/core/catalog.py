@@ -15,6 +15,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.quality.metrics_2d",
     "sar_sim.stages.signal_design",
     "sar_sim.stages.point_target_analysis",
+    "sar_sim.stages.phase_error_analysis",
 )
 
 

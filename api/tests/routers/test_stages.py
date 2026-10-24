@@ -43,6 +43,38 @@ class TestPointTargetAnalysis:
         assert data["main_lobe_factor"] == 2.8
 
 
+class TestPhaseErrorAnalysis:
+    def test_operating_point(self):
+        body = {**SMALL, "window": "kaiser", "chirp_rate_error": 2e10}
+        response = client.post("/stages/phase_error_analysis", json=body)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["qpe"] == pytest.approx(0.5 * 3.141592653589793, rel=1e-9)
+        assert len(data["sweep_qpe"]) == 41
+        assert max(data["ideal_chip_db"]) == pytest.approx(0.0)
+        assert max(data["chip_db"]) == pytest.approx(-0.727, abs=0.05)
+        assert data["chirp_rate_error"] == 2e10
+        assert data["irw_broadening_percent"] == pytest.approx(8.46, abs=0.2)
+
+    def test_qpe_limit(self):
+        body = {**SMALL, "chirp_rate_error": 1e11}
+        response = client.post("/stages/phase_error_analysis", json=body)
+        assert response.status_code == 422
+        assert "limit is 2 pi" in str(response.json())
+
+    def test_unmeasurable_metric_is_null(self):
+        body = {
+            **SMALL,
+            "sampling_rate": 80e6,
+            "window": "hamming",
+            "chip_size": 16,
+            "chirp_rate_error": 2e10,
+        }
+        response = client.post("/stages/phase_error_analysis", json=body)
+        assert response.status_code == 200
+        assert response.json()["pslr"] is None
+
+
 class TestErrors:
     def test_zero_chirp_rate(self):
         response = client.post("/stages/signal_design", json={**RADARSAT, "chirp_rate": 0})

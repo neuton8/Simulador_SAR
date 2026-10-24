@@ -1,13 +1,17 @@
 """Request and response models of the signal stages."""
 
+import math
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
+
+from sar_sim.primitives.processing.matched_filter import quadratic_phase_error
 
 WindowName = Literal["rectangular", "kaiser", "hamming", "hann", "taylor"]
 FilterDesign = Literal["replica", "analytic"]
 
 MAX_PULSE_SAMPLES = 16384
+MAX_QPE = 2 * math.pi
 
 
 class SignalDesignParams(BaseModel, frozen=True):
@@ -40,6 +44,21 @@ class PointTargetParams(SignalDesignParams):
     chip_size: int = Field(32, ge=8, le=128)
     upsample_factor: int = Field(16, ge=1, le=64)
     main_lobe_factor: float = Field(2.8, gt=0, le=10, allow_inf_nan=False)
+
+
+class PhaseErrorParams(PointTargetParams):
+    """Parameters of the ``phase_error_analysis`` stage (SI units)."""
+
+    chirp_rate_error: float = Field(0.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _limit_qpe(self) -> "PhaseErrorParams":
+        qpe = abs(quadratic_phase_error(self.chirp_rate_error, self.pulse_duration))
+        if qpe > MAX_QPE:
+            raise ValueError(
+                f"chirp_rate_error gives |QPE| = {qpe / math.pi:.2f} pi rad; the limit is 2 pi rad."
+            )
+        return self
 
 
 class SignalDesignOut(BaseModel):
@@ -85,3 +104,22 @@ class PointTargetOut(BaseModel):
     time_bandwidth_product: float
     main_lobe_factor: float
     fft_length: int
+
+
+class PhaseErrorOut(BaseModel):
+    """Point-target quality under a quadratic phase error and its sweep (SI units, dB, %)."""
+
+    chirp_rate_error: float
+    qpe: float
+    ideal_chip_time: list[float]
+    ideal_chip_db: list[float]
+    chip_time: list[float]
+    chip_db: list[float]
+    irw: float | None
+    irw_broadening_percent: float | None
+    pslr: float | None
+    islr: float | None
+    sweep_qpe: list[float]
+    sweep_irw_broadening_percent: list[float | None]
+    sweep_pslr: list[float | None]
+    sweep_islr: list[float | None]

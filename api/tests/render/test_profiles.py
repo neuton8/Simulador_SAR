@@ -21,6 +21,18 @@ class TestMagnitudeDb:
         assert magnitude_db([0.0, 0.0], floor_db=-90.0) == [-90.0, -90.0]
 
 
+class TestMagnitudeDbReference:
+    def test_reference(self):
+        # 20 log10(0.5) = -6.0206, 20 log10(0.05) = -26.0206.
+        np.testing.assert_allclose(
+            magnitude_db([0.5, 0.05], reference=1.0), [-6.0206, -26.0206], atol=1e-3
+        )
+
+    def test_reference_must_be_positive(self):
+        with pytest.raises(ValueError, match="reference"):
+            magnitude_db([1.0], reference=0.0)
+
+
 class TestMaskedUnwrappedPhase:
     def test_linear_phase_and_none_outside(self):
         n = np.arange(6)

@@ -255,6 +255,43 @@ def irw_broadening(irw: float, pulse_duration: float, chirp_rate: float) -> floa
 
 
 @primitive(
+    name="relative_irw_broadening",
+    group="quality",
+    equation=r"\Delta_{\mathrm{IRW}} = 100\left(\frac{\mathrm{IRW}}{\mathrm{IRW}_0} - 1\right)",
+    symbols={
+        "\\Delta_{\\mathrm{IRW}}": "IRW broadening relative to the reference (%)",
+        "\\mathrm{IRW}": "impulse response width (s)",
+        "\\mathrm{IRW}_0": "reference IRW without phase error (s)",
+    },
+)
+def relative_irw_broadening(irw: float, reference_irw: float) -> float:
+    """IRW broadening in percent relative to a reference IRW.
+
+    Parameters
+    ----------
+    irw : float
+        Measured impulse response width in seconds, > 0.
+    reference_irw : float
+        Reference impulse response width in seconds, > 0.
+
+    Returns
+    -------
+    float
+        Broadening in percent (0 when equal to the reference).
+
+    Raises
+    ------
+    ValueError
+        If ``irw <= 0`` or ``reference_irw <= 0``.
+    """
+    if irw <= 0:
+        raise ValueError(f"irw must be > 0, got {irw}.")
+    if reference_irw <= 0:
+        raise ValueError(f"reference_irw must be > 0, got {reference_irw}.")
+    return float(100 * (irw / reference_irw - 1))
+
+
+@primitive(
     name="samples_per_resolution",
     group="quality",
     equation=r"\frac{\rho}{\Delta t} = \rho\, f_s",
