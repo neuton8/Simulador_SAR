@@ -1,0 +1,48 @@
+import pytest
+
+from sar_sim.core.cache import ParamsCache
+from sar_sim.schemas.signal import SignalDesignParams
+
+
+def _params(**kwargs):
+    base = {"pulse_duration": 1e-5, "chirp_rate": 1e12, "sampling_rate": 1e7}
+    return SignalDesignParams(**{**base, **kwargs})
+
+
+class TestParamsCache:
+    def test_hit_on_equal_params(self):
+        cache = ParamsCache(4)
+        calls = []
+        for _ in range(2):
+            cache.get_or_compute("s", _params(), lambda: calls.append(1) or "value")
+        assert len(calls) == 1
+        assert (cache.hits, cache.misses) == (1, 1)
+
+    def test_miss_on_different_params(self):
+        cache = ParamsCache(4)
+        cache.get_or_compute("s", _params(), lambda: 1)
+        cache.get_or_compute("s", _params(kaiser_beta=3.0), lambda: 2)
+        assert (cache.hits, cache.misses) == (0, 2)
+
+    def test_stage_name_is_part_of_key(self):
+        assert ParamsCache.key("a", _params()) != ParamsCache.key("b", _params())
+
+    def test_eviction_past_maxsize(self):
+        cache = ParamsCache(2)
+        for beta in (1.0, 2.0, 3.0):
+            cache.get_or_compute("s", _params(kaiser_beta=beta), lambda: 0)
+        assert len(cache) == 2
+        cache.get_or_compute("s", _params(kaiser_beta=1.0), lambda: 99)
+        assert cache.misses == 4  # the oldest entry was evicted
+
+    def test_clear(self):
+        cache = ParamsCache(2)
+        cache.get_or_compute("s", _params(), lambda: 1)
+        cache.clear()
+        assert (len(cache), cache.hits, cache.misses) == (0, 0, 0)
+
+
+class TestValidation:
+    def test_maxsize(self):
+        with pytest.raises(ValueError, match="maxsize"):
+            ParamsCache(0)
