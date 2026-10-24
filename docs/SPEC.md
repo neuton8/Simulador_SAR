@@ -23,7 +23,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 
 ## API and state
 - Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`, `POST /stages/phase_error_analysis` (|QPE| > 2π is rejected with 422), `POST /stages/scene_geometry` (beam including the nadir or rising above the horizon, or a pulse that leaves no receive window, is rejected with 422), `POST /stages/antenna_pattern` (two-way beam pattern versus angle and on the ground; unknown `beam_pattern` is 422) and `POST /stages/raw_data` (a target outside the footprint near/far edges, a target no pulse illuminates, echoes wider than the receive window, more than 16 targets or an unknown `beam_pattern` is rejected with 422; the optional `view` sample window is clamped to the matrix). Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
-- `POST /processing/run` takes `{scenario, nodes}` (the raw data model and a graph; node kinds are a discriminated union on `block`) and returns one result per node (`done` with its views, `error` with a message when the block raised, `blocked` when a parent failed) plus the raw data grid and the simulated targets. A scenario error (footprint, 16 targets) or a graph error (cycle, unknown input, two sources, wrong domain, more than 32 nodes) is rejected with 422. `GET /catalog` also lists the `blocks` with the domains they accept and produce.
+- `POST /processing/run` takes `{scenario, nodes}` (the raw data model and a graph; node kinds are a discriminated union on `block`) and returns one result per node (`done` with its views, `error` with a message when the block raised, `blocked` when a parent failed) plus the raw data grid and the simulated targets. A scenario error (footprint, 16 targets) or a graph error (cycle, unknown input, two sources, wrong domain, more than 32 nodes) is rejected with 422. An analysis block (a sink) returns `analysis` (per target: chip PNG, dB cuts, IRW/PSLR/ISLR, position error) instead of `view`; a node that reads it is rejected with 422. `GET /catalog` also lists the `blocks` with the domains they accept and produce (sink blocks are marked with `sink`) and the `pipelines` (blocks in order, accepted and produced domains).
 - CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
 - Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
@@ -56,7 +56,7 @@ Three tiers (primitive groups: `signal | geometry | echo | processing | quality`
 - Primitives: one pure function, one equation (e.g. `chirp`, `fft`, `matched_filter`, `phase_ramp`). Each is individually unit-tested.
 - Stages: declarative compositions of primitives (e.g. `range_compression`).
 - Pipelines: ordered stages; a pipeline is an "algorithm".
-- Blocks: stages registered with `@block` (`core/blocks.py`) that take and return processing data, a complex64 matrix (rows azimuth, columns range) plus the sampling of its axes (`AxisState`). Each block declares, per axis, the domain (time or frequency) it accepts and produces; categories are source, transform, range, azimuth and analysis. A group is a pipeline of blocks.
+- Blocks: stages registered with `@block` (`core/blocks.py`) that take and return processing data, a complex64 matrix (rows azimuth, columns range) plus the sampling of its axes (`AxisState`). Each block declares, per axis, the domain (time or frequency) it accepts and produces; categories are source, transform, range, azimuth and analysis. Analysis blocks are sinks: they return a report, not processing data, and nothing reads them. Pipelines are registered linear chains of blocks (`core/pipelines.py`, defined in `pipelines/`), checked for domains at registration; the browser expands a group into its blocks. A group is a pipeline of blocks.
 
 The stepper UI is generated from the selected pipeline and can drill from a stage down into its primitives. Equation control is the point of the atomicity: every function's math and output must be inspectable.
 
@@ -71,7 +71,7 @@ Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate
 
 Derived values: bandwidth `B = |K|T`, time-bandwidth product `TBP = |K|T^2`, oversampling ratio `alpha_os = f_s/(|K|T)`, pulse samples `N_p`, FFT length `N_FFT`, rectangular 3 dB resolution `0.886/(|K|T)`.
 
-Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). the `phase_error_analysis` stage (`QPE = πΔK(T/2)^2`, chip with QPE versus the ideal chip, IRW broadening % relative to QPE = 0, PSLR, ISLR, and their sweep over |QPE| ∈ [0, max(0.8π, |QPE|)] in 41 points signed like the QPE; Cumming & Wong Fig. 3.14). 2D metrics exist as primitives only.
+Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). the `phase_error_analysis` stage (`QPE = πΔK(T/2)^2`, chip with QPE versus the ideal chip, IRW broadening % relative to QPE = 0, PSLR, ISLR, and their sweep over |QPE| ∈ [0, max(0.8π, |QPE|)] in 41 points signed like the QPE; Cumming & Wong Fig. 3.14). The 2D metrics are used by the Point-target analysis block of the Processing canvas.
 
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
 
@@ -125,6 +125,7 @@ Design (grilling session, see DECISIONS.md): the Processing workspace is a block
 - Persistence: the graph is part of the scenario (`v4`), default Raw data -> RDA -> Point-target analysis.
 - Motion compensation is deferred; the tilt of the raw data is nominal range cell migration, corrected by RCMC.
 - Implemented (T1): `range_fft`, `range_ifft`, `azimuth_fft`, `azimuth_ifft`, `range_compression` and the `raw_data` source. Range FFT length 2464 and azimuth FFT length 9216 for the default scene; the azimuth FFT is centred on `k_c = 4203` (`f_etac = 273.61 Hz`, Doppler axis from -26.4 Hz to 573.6 Hz); the beam-centre row 2296 compresses at range column 604 (604.20 expected), with peak 0.955 T (rectangular window) or 0.711 T (Kaiser 2.5).
+- Implemented (T2): `rcmc`, `azimuth_compression`, `point_target_analysis_2d` and the `rda` pipeline. In the default scene the range-Doppler migration is 4.56 m at `f_etac` and 14.94 m at the upper 3 dB Doppler edge (range cell 1.249 m); over the 3 dB band the range peak spans columns 601 to 613 before RCMC and sits in column 601 (600.55 expected) after it. The focused centre target peaks at row 3551, column 601. Rectangular windows: IRW_r 1.330 m (rho_r 1.328 m), IRW_a 0.552 m (rho_a 0.5 m, widened by the two-way antenna taper), PSLR -13.24 / -16.2 dB, ISLR -10.57 / -15.3 dB; Kaiser 2.5 in both axes (block defaults): IRW_r 1.562 m, IRW_a 0.648 m, PSLR -20.9 / -24.9 dB. Position error +0.13 m in azimuth (the parabolic filter fits K_a at `f_etac`) and +0.02 m in range. Without RCMC the peak drops 3.8 times and IRW_r grows to 2.24 m; with the scene-centre reference a target 1000 m farther in ground range defocuses (peak / 6) and shifts about 10 m in azimuth. A full RDA run of the default scene takes about 10 s through the API; downstream edits reuse cached matrices.
 
 ## Numerical conventions
 - `rect(u) = 1` for `-1/2 <= u < 1/2`, else 0. Every window and the chirp use the mask `(x >= -L/2) & (x < L/2)`.
@@ -133,6 +134,9 @@ Design (grilling session, see DECISIONS.md): the Processing workspace is a block
 - `replica` matched filter: `H = conj(FT{w s})`, centered replica, target registers at its delay, peak phase 0.
 - `analytic` matched filter: `H = W(f, |K|T) exp(j pi f^2/K)`; peak phase is `+pi/4 sgn(K)` because the stationary-phase constant is not in `H`.
 - Axis transforms: `fourier_transform_axis` pads with zeros at the end of the axis, puts `t = 0` at index `floor(N/2)` of the padded line and rolls the output by `-k_c` so bin `k_c` sits at the middle; `inverse_fourier_transform_axis` undoes the roll and keeps the first `n` samples. Frequency bin `k` is at `(k + k_c - floor(N/2)) f_s/N`.
+- RCMC: `Delta R = lambda^2 R_0 f_eta^2/(8 V_r^2)` (C&W 6.25) on the absolute Doppler axis, shift `2 Delta R f_s/c` samples, 8-tap sinc kernel tapered by a Kaiser window (beta = 2.5), normalised to unit gain and tabulated every 1/256 sample; samples outside the gate are zero.
+- Azimuth compression: `H = W_a(f_eta) exp(-j pi f_eta^2/K_a(R_0))`, K_a of (5.39) per range bin (or at the scene centre), window over `f_etac +/- Delta f_dop/2`.
+- 2D point-target analysis: peak searched within +/-32 samples of `(eta_ca, 2R_0/c)`; the chip is demodulated by `exp(-j 2 pi f_etac eta)` before the FFT interpolation; chip axes in metres (`x = V_r eta`, `R = c tau/2`).
 - Phase error: `H_e = H exp{-j QPE (2f/B)^2}`, a first-order model of a filter with chirp rate K+ΔK; metrics not measurable inside the chip are null.
 - Point-target analysis: 32-sample chip around the coarse peak, FFT zero-padding interpolation by 16. PSLR main lobe is bounded by the first nulls. ISLR main lobe is `|t - t_p| <= 2.8 IRW / 2`; the 2D main lobe is the rectangle with the same rule per axis.
 
@@ -156,10 +160,10 @@ Simulador_SAR/
 │   ├── pyproject.toml
 │   ├── src/sar_sim/
 │   │   ├── main.py
-│   │   ├── core/              # registry, blocks, graph, metadata decorators, param schemas, hash caches
+│   │   ├── core/              # registry, blocks, graph, pipelines, metadata decorators, param schemas, hash caches
 │   │   ├── primitives/        # signal/ geometry/ (acquisition, beam, swath, azimuth, targets) echo/ (antenna, sampling, raw_data) processing/ quality/
 │   │   ├── stages/
-│   │   ├── pipelines/
+│   │   ├── pipelines/         # registered block chains (rda)
 │   │   ├── render/            # array -> JSON profiles (dB, wrapped/unwrapped phase); raster.py: grayscale PNG views
 │   │   ├── routers/           # catalog, stages, processing (scenarios later)
 │   │   └── schemas/           # Pydantic models

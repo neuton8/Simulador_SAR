@@ -12,7 +12,7 @@
 | ISLR main lobe | Decided | `alpha = 2.8` times the IRW; a rectangle in 2D. |
 | Point-target interpolation | Decided | 32-sample chip, FFT zero padding by 16. |
 | Chirp parameterisation | Decided | Pulse duration `T`, signed chirp rate `K`, sampling rate `f_s`; bandwidth is derived. |
-| 2D quality metrics | Decided | Primitives only until a 2D image exists. |
+| 2D quality metrics | Decided | Used by the Point-target analysis block of the Processing canvas on the focused image. |
 | Glass library | Decided | `@avenra/liquid-glass` 1.2.0. `liquid-glass-react` reads `navigator` during render (breaks SSR) and positions itself with `top/left 50%` + `translate(-50%,-50%)`, so it cannot be an in-flow panel. |
 | Pulse size limit | Decided | 16384 samples per request (`pulse_duration * sampling_rate`). |
 | Web toolchain | Decided | Node 24 (nvm), pnpm via corepack, TypeScript 5.9.3 pinned because `openapi-typescript` 7.13.0 needs TypeScript 5. |
@@ -49,3 +49,8 @@
 | Processing result | Decided | A Point-target analysis sink block, attachable to any output. Per target: interpolated chip, range and azimuth cuts, IRW/PSLR/ISLR in both axes against rho_r and rho_a, and the peak position error. Static PNGs and numbers. |
 | Azimuth reference range | Decided | The Doppler centroid comes from the geometry. R_0 is taken per range bin by default, with a block option to use the scene centre only (to show the misregistration of one reference). Doppler centroid estimation and autofocus come later. |
 | Motion compensation | Deferred | Needs a trajectory-error model in the raw data first (cross-track and vertical deviations plus a measured track). The tilt of the raw data is the nominal range cell migration (range walk from the squint plus curvature, about 36 m or 29 cells in the default scene), corrected by RCMC, not by motion compensation. |
+| RCMC interpolator | Decided | 8-tap sinc, Kaiser beta 2.5, unit gain, tabulated every 1/256 sample, zero outside the gate. The shift comes from C&W 6.25 on the absolute Doppler axis; R_0 is taken per range bin or at the scene centre. |
+| Azimuth matched filter | Decided | `W_a exp(-j pi f^2/K_a(R_0))` with K_a from (5.39) per range bin (or the scene centre) and a window over `f_etac +/- Delta f_dop/2` that takes the range-compression window params. The parabolic phase fits the curvature at `f_etac`; the residual leaves a +0.13 m azimuth shift in the default scene. An exact hyperbolic filter is a possible later option. |
+| Point-target analysis (2D) | Decided | A sink on a time/time image. Per scenario target: peak within +/-32 samples of `(eta_ca, 2R_0/c)`, Doppler centroid removed before the FFT interpolation, axes in metres, IRW/PSLR/ISLR per axis and the 2D ISLR, position error, compared with the unweighted rho_r and rho_a. Unmeasurable metrics are null; a chip outside the image is a per-target error. |
+| Analysis blocks | Decided | Blocks of category `analysis` are sinks: no node may read them (422), and the API returns `analysis` instead of `view` for them. |
+| Pipelines | Decided | Registered linear chains of non-source, non-analysis blocks with declared accepted and produced domains, checked at registration and served by `/catalog`; the browser expands a group into its blocks. RDA: range FFT, range compression, range IFFT, azimuth FFT, RCMC, azimuth compression, azimuth IFFT. |
