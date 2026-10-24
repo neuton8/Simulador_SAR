@@ -1,4 +1,6 @@
+import base64
 import inspect
+import struct
 import typing
 
 import pytest
@@ -59,6 +61,12 @@ def _by_id(response):
     return {n["id"]: n for n in response.json()["nodes"]}
 
 
+def _phase(node, nodes=CHAIN, scenario=SCENARIO):
+    return client.post(
+        "/processing/phase", json={"scenario": scenario, "nodes": nodes, "node": node}
+    )
+
+
 class TestChain:
     def test_every_node_is_done(self):
         response = _run(CHAIN)
@@ -80,7 +88,7 @@ class TestChain:
         assert rf["num_cols"] == 2464
         assert rf["image_width"] == 822
         assert raw["magnitude_png"].startswith("data:image/png;base64,")
-        assert raw["phase_png"].startswith("data:image/png;base64,")
+        assert "phase_png" not in raw
         assert 0.5 * T < ri["peak_magnitude"] <= T
         assert raw["range_axis"]["domain"] == "time"
         assert raw["range_axis"]["start"] == pytest.approx(23382 / 120e6)
@@ -193,6 +201,44 @@ class TestCache:
         misses = MATRIX_CACHE.misses
         _run(CHAIN, {**SCENARIO, "squint": 0.02})
         assert MATRIX_CACHE.misses - misses == 4
+
+
+class TestPhase:
+    def test_phase_of_a_node(self):
+        response = _phase("ri")
+        assert response.status_code == 200
+        assert response.json()["phase_png"].startswith("data:image/png;base64,")
+
+    def test_size_matches_the_magnitude_view(self):
+        png = base64.b64decode(_phase("raw").json()["phase_png"].split(",", 1)[1])
+        width, height = struct.unpack(">II", png[16:24])
+        assert (width, height) == (616, 919)
+
+    def test_reuses_the_matrices_of_the_run(self):
+        _run(CHAIN)
+        misses = MATRIX_CACHE.misses
+        assert _phase("ri").status_code == 200
+        assert MATRIX_CACHE.misses == misses
+
+    def test_repeat_request_hits_the_view_cache(self):
+        first = _phase("rf").json()
+        hits = NODE_VIEW_CACHE.hits
+        assert _phase("rf").json() == first
+        assert NODE_VIEW_CACHE.hits == hits + 1
+
+    def test_unknown_node(self):
+        response = _phase("nope")
+        assert response.status_code == 422
+        assert "Unknown node" in response.json()["detail"]
+
+    def test_analysis_node_has_no_phase(self):
+        response = _phase("pta", RDA)
+        assert response.status_code == 422
+        assert "analysis" in response.json()["detail"]
+
+    def test_graph_error(self):
+        response = _phase("rf", [*CHAIN, {"id": "raw2", "block": "raw_data"}])
+        assert response.status_code == 422
 
 
 class TestFanOut:

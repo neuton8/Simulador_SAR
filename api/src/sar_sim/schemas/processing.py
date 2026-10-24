@@ -122,6 +122,18 @@ class ProcessingRequest(BaseModel, frozen=True):
     nodes: list[ProcessingNode] = Field(min_length=1, max_length=32)
 
 
+class PhaseRequest(ProcessingRequest, frozen=True):
+    """A processing request plus the id of the node whose phase image is wanted."""
+
+    node: NodeId
+
+
+class PhaseOut(BaseModel):
+    """Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view."""
+
+    phase_png: str
+
+
 class AxisOut(BaseModel):
     """Axis of a node's matrix: ``count`` samples from ``start`` every ``step`` (s or Hz)."""
 
@@ -132,7 +144,7 @@ class AxisOut(BaseModel):
 
 
 class NodeView(BaseModel):
-    """Static PNG views (data URLs) of a node's matrix and the sampling of its axes."""
+    """Static dB-magnitude PNG (data URL) of a node's matrix and the sampling of its axes."""
 
     domains: DomainsOut
     num_rows: int
@@ -146,7 +158,6 @@ class NodeView(BaseModel):
     peak_magnitude: float
     dynamic_range_db: float
     magnitude_png: str
-    phase_png: str
 
 
 class ChipAxisOut(BaseModel):

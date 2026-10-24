@@ -9,12 +9,15 @@ export interface ProcessingRun {
   error: string | undefined;
   /** A change is waiting for the debounce or its request is in flight. */
   running: boolean;
+  /** Request (JSON) whose result is `out`; node phases are fetched for it. */
+  outKey: string | undefined;
   /** Latest `done` result of every node id run so far: the last good image while running or on error. */
   lastGood: Record<string, NodeResultOut>;
 }
 
 interface RunState {
   key: string | null;
+  outKey?: string;
   out?: ProcessingOut;
   error?: string;
   lastGood: Record<string, NodeResultOut>;
@@ -33,6 +36,7 @@ export function useProcessingRun(request: ProcessingRequest | null): ProcessingR
       .then((out) =>
         setState((previous) => ({
           key: debounced,
+          outKey: debounced,
           out,
           lastGood: {
             ...previous.lastGood,
@@ -50,6 +54,7 @@ export function useProcessingRun(request: ProcessingRequest | null): ProcessingR
 
   return {
     out: state.out,
+    outKey: state.outKey,
     error: state.error,
     running: key !== null && state.key !== key,
     lastGood: state.lastGood,

@@ -541,7 +541,7 @@
         "type": "object"
       },
       "NodeView": {
-        "description": "Static PNG views (data URLs) of a node's matrix and the sampling of its axes.",
+        "description": "Static dB-magnitude PNG (data URL) of a node's matrix and the sampling of its axes.",
         "properties": {
           "azimuth_axis": {
             "$ref": "#/components/schemas/AxisOut"
@@ -581,10 +581,6 @@
             "title": "Peak Magnitude",
             "type": "number"
           },
-          "phase_png": {
-            "title": "Phase Png",
-            "type": "string"
-          },
           "range_axis": {
             "$ref": "#/components/schemas/AxisOut"
           },
@@ -605,8 +601,7 @@
           "image_height",
           "peak_magnitude",
           "dynamic_range_db",
-          "magnitude_png",
-          "phase_png"
+          "magnitude_png"
         ],
         "title": "NodeView",
         "type": "object"
@@ -891,6 +886,91 @@
           "sampling_rate"
         ],
         "title": "PhaseErrorParams",
+        "type": "object"
+      },
+      "PhaseOut": {
+        "description": "Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view.",
+        "properties": {
+          "phase_png": {
+            "title": "Phase Png",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase_png"
+        ],
+        "title": "PhaseOut",
+        "type": "object"
+      },
+      "PhaseRequest": {
+        "description": "A processing request plus the id of the node whose phase image is wanted.",
+        "properties": {
+          "node": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Node",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "azimuth_compression": "#/components/schemas/AzimuthCompressionNode",
+                  "azimuth_fft": "#/components/schemas/AzimuthFftNode",
+                  "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
+                  "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
+                  "range_compression": "#/components/schemas/RangeCompressionNode",
+                  "range_fft": "#/components/schemas/RangeFftNode",
+                  "range_ifft": "#/components/schemas/RangeIfftNode",
+                  "raw_data": "#/components/schemas/RawDataNode",
+                  "rcmc": "#/components/schemas/RcmcNode"
+                },
+                "propertyName": "block"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RawDataNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RcmcNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
+                }
+              ]
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/RawDataParams"
+          }
+        },
+        "required": [
+          "scenario",
+          "nodes",
+          "node"
+        ],
+        "title": "PhaseRequest",
         "type": "object"
       },
       "PipelineOut": {
@@ -2711,6 +2791,48 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/processing/phase": {
+      "post": {
+        "description": "Phase PNG of one node, from the matrix the run cached (computed again if evicted).",
+        "operationId": "node_phase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Node Phase",
+        "tags": [
+          "processing"
         ]
       }
     },

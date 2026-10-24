@@ -19,6 +19,7 @@ import {
 import { isConnected } from "@/lib/processing/request";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue } from "@/lib/units";
+import { useNodePhase } from "@/lib/useNodePhase";
 import { currentResult, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
@@ -50,6 +51,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
   const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {} };
   const statuses = group.blocks.map((_, i) => nodeStatus(run, childId(group.id, i), isConnected(connected, group.id)));
   const lastId = childId(group.id, group.blocks.length - 1);
+  const phase = useNodePhase(run.outKey, lastId, !run.running && Boolean(currentResult(run, lastId)?.view));
   const last = run.lastGood[lastId]?.view;
   const lastStage = catalog?.blocks.get(group.blocks[group.blocks.length - 1].block)?.stage;
   return (
@@ -106,7 +108,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
           rewire.
         </p>
       </GlassPanel>
-      {last && <NodeViews view={last} primitives={lastStage ? (stages?.get(lastStage)?.primitives ?? []) : []} />}
+      {last && <NodeViews view={last} phase={phase} primitives={lastStage ? (stages?.get(lastStage)?.primitives ?? []) : []} />}
     </div>
   );
 }
@@ -115,6 +117,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
 export function NodeDetails(props: NodeDetailsProps) {
   const { flowId, graph, scenario, catalog, run, connected, onGraphChange } = props;
   const stages = useStageCatalog();
+  const phase = useNodePhase(run.outKey, flowId, !run.running && Boolean(currentResult(run, flowId)?.view));
   const ref = instanceRef(graph, flowId);
   if (!ref) return null;
   if (ref.node.kind === "group" && ref.index === null) return <GroupDetails {...props} group={ref.node} />;
@@ -242,7 +245,7 @@ export function NodeDetails(props: NodeDetailsProps) {
           {good?.analysis ? (
             <AnalysisView analysis={good.analysis} primitives={stage?.primitives ?? []} />
           ) : view ? (
-            <NodeViews view={view} primitives={stage?.primitives ?? []} />
+            <NodeViews view={view} phase={phase} primitives={stage?.primitives ?? []} />
           ) : (
             <p className="text-sm text-[var(--color-muted)]">{run.running ? "Computing…" : "No result yet."}</p>
           )}

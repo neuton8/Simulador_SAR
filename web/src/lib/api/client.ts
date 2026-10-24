@@ -16,6 +16,8 @@ export type RawTargetOut = components["schemas"]["RawTargetOut"];
 export type ProcessingRequest = components["schemas"]["ProcessingRequest"];
 export type ProcessingNode = ProcessingRequest["nodes"][number];
 export type ProcessingOut = components["schemas"]["ProcessingOut"];
+export type PhaseRequest = components["schemas"]["PhaseRequest"];
+export type PhaseOut = components["schemas"]["PhaseOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
 export type NodeView = components["schemas"]["NodeView"];
 export type AxisOut = components["schemas"]["AxisOut"];
@@ -83,6 +85,11 @@ export async function runAntennaPattern(body: AntennaPatternParams, signal?: Abo
 export async function runProcessing(body: ProcessingRequest, signal?: AbortSignal) {
   // openapi-fetch types the source node's `input?: null` as `undefined`; the source never sends one.
   return unwrap(await api.POST("/processing/run", { body: body as never, signal }));
+}
+
+export async function runNodePhase(body: PhaseRequest, signal?: AbortSignal) {
+  // Same cast as runProcessing: the source node's `input?: null`.
+  return unwrap(await api.POST("/processing/phase", { body: body as never, signal }));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

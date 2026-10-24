@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/processing/phase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Node Phase
+         * @description Phase PNG of one node, from the matrix the run cached (computed again if evicted).
+         */
+        post: operations["node_phase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/processing/run": {
         parameters: {
             query?: never;
@@ -374,7 +394,7 @@ export interface components {
         };
         /**
          * NodeView
-         * @description Static PNG views (data URLs) of a node's matrix and the sampling of its axes.
+         * @description Static dB-magnitude PNG (data URL) of a node's matrix and the sampling of its axes.
          */
         NodeView: {
             azimuth_axis: components["schemas"]["AxisOut"];
@@ -395,8 +415,6 @@ export interface components {
             num_rows: number;
             /** Peak Magnitude */
             peak_magnitude: number;
-            /** Phase Png */
-            phase_png: string;
             range_axis: components["schemas"]["AxisOut"];
             /** Row Stride */
             row_stride: number;
@@ -512,6 +530,25 @@ export interface components {
              * @enum {string}
              */
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
+         * PhaseOut
+         * @description Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view.
+         */
+        PhaseOut: {
+            /** Phase Png */
+            phase_png: string;
+        };
+        /**
+         * PhaseRequest
+         * @description A processing request plus the id of the node whose phase image is wanted.
+         */
+        PhaseRequest: {
+            /** Node */
+            node: string;
+            /** Nodes */
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            scenario: components["schemas"]["RawDataParams"];
         };
         /**
          * PipelineOut
@@ -1240,6 +1277,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    node_phase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
