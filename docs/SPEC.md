@@ -21,9 +21,9 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 - The API returns colormapped PNGs plus small JSON profiles (spectra, cuts), not raw arrays. An optional binary endpoint can be added later.
 
 ## API and state
-- Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`. Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
+- Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`, `POST /stages/phase_error_analysis` (|QPE| > 2π is rejected with 422). Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
 - CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
-- Run: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
+- Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
 - The API caches intermediates keyed by a hash of the params.
@@ -57,11 +57,11 @@ The stepper UI is generated from the selected pipeline and can drill from a stag
 - The frontend renders it with KaTeX behind a small "?" button so the user can check that the math makes sense. Code and equation cannot drift apart because they live together.
 
 ## Signal workspace
-Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate `f_s` (Hz), smoothing window (rectangular, Kaiser with roll-off beta, Hamming, Hann, Taylor), matched-filter design (`replica` or `analytic`), target delay, chip size and upsampling factor.
+Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate `f_s` (Hz), smoothing window (rectangular, Kaiser with roll-off beta, Hamming, Hann, Taylor), matched-filter design (`replica` or `analytic`), target delay, chip size, upsampling factor and the matched-filter chirp-rate error `ΔK/K` (%).
 
 Derived values: bandwidth `B = |K|T`, time-bandwidth product `TBP = |K|T^2`, oversampling ratio `alpha_os = f_s/(|K|T)`, pulse samples `N_p`, FFT length `N_FFT`, rectangular 3 dB resolution `0.886/(|K|T)`.
 
-Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). 2D metrics exist as primitives only.
+Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). the `phase_error_analysis` stage (`QPE = πΔK(T/2)^2`, chip with QPE versus the ideal chip, IRW broadening % relative to QPE = 0, PSLR, ISLR, and their sweep over |QPE| ∈ [0, max(0.8π, |QPE|)] in 41 points signed like the QPE; Cumming & Wong Fig. 3.14). 2D metrics exist as primitives only.
 
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
 
@@ -71,6 +71,7 @@ UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os betw
 - Fourier transforms use continuous scaling: `G = (1/f_s) fftshift(fft(ifftshift(g)))`, and the inverse multiplies by `f_s`. Replica-filter compression then equals the continuous convolution (peak = T for a rectangular window).
 - `replica` matched filter: `H = conj(FT{w s})`, centered replica, target registers at its delay, peak phase 0.
 - `analytic` matched filter: `H = W(f, |K|T) exp(j pi f^2/K)`; peak phase is `+pi/4 sgn(K)` because the stationary-phase constant is not in `H`.
+- Phase error: `H_e = H exp{-j QPE (2f/B)^2}`, a first-order model of a filter with chirp rate K+ΔK; metrics not measurable inside the chip are null.
 - Point-target analysis: 32-sample chip around the coarse peak, FFT zero-padding interpolation by 16. PSLR main lobe is bounded by the first nulls. ISLR main lobe is `|t - t_p| <= 2.8 IRW / 2`; the 2D main lobe is the rectangle with the same rule per axis.
 
 ## Testing
@@ -87,6 +88,7 @@ UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os betw
 ```
 Simulador_SAR/
 ├── CLAUDE.md
+├── dev.sh                     # starts API + web together
 ├── docs/                      # SPEC.md, DECISIONS.md, PLANNING_TEMPLATE.md
 ├── api/                       # Python / FastAPI (uv project)
 │   ├── pyproject.toml

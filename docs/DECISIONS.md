@@ -18,3 +18,5 @@
 | Web toolchain | Decided | Node 24 (nvm), pnpm via corepack, TypeScript 5.9.3 pinned because `openapi-typescript` 7.13.0 needs TypeScript 5. |
 | Web typecheck | Decided | `pnpm typecheck` runs `next typegen` first because Next 16 generates the global `LayoutProps` type; bare `tsc` fails on a clean checkout. |
 | Signal workspace UI | Decided for the frontend plan | Sidebar + plot grid layout; live recompute debounced 300 ms, last good plots kept on invalid input; inputs in engineering units (us, MHz, MHz/us) converted to SI client-side. |
+| Quadratic phase error model | Decided | Pure quadratic error on the matched filter, QPE = πΔK(T/2)^2; input ΔK/K in %; sweep of 41 points to max(0.8π, abs(QPE)) with the sign of QPE; abs(QPE) <= 2π; unmeasurable metrics are null. |
+| Dev launcher | Decided | `./dev.sh` loads Node from nvm (`web/.nvmrc`), runs uvicorn `--reload --reload-dir src` and `next dev`, prefixes logs `[api]`/`[web]`, stops both on Ctrl+C or when either exits. |
