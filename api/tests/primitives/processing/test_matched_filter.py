@@ -1,0 +1,111 @@
+import numpy as np
+import pytest
+
+from sar_sim.primitives.processing.matched_filter import (
+    analytic_matched_filter,
+    pulse_compression,
+    replica_matched_filter,
+)
+from sar_sim.primitives.signal.axes import frequency_axis, time_axis
+from sar_sim.primitives.signal.chirp import chirp
+from sar_sim.primitives.signal.spectrum import fourier_transform
+from sar_sim.primitives.signal.window import kaiser_window
+
+T = 10e-6
+K = 2e12
+FS = 24e6
+N = 512
+
+
+def _check_metadata(fn):
+    meta = fn.__primitive__
+    assert meta.equation.strip()
+    assert meta.symbols
+    for p in meta.params:
+        if p.symbol:
+            assert p.symbol in meta.symbols
+
+
+class TestPulseCompression:
+    def test_unit_filter_is_identity(self):
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal(64) + 1j * rng.standard_normal(64)
+        out = pulse_compression(fourier_transform(x, FS), np.ones(64), FS)
+        np.testing.assert_allclose(out, x, atol=1e-9)
+
+    def test_rect_chirp_compression(self):
+        t = time_axis(N, FS)
+        s = chirp(t, T, K)
+        ones = np.ones(N)
+        h = replica_matched_filter(s, ones, FS)
+        y = pulse_compression(fourier_transform(s, FS), h, FS)
+        # Peak at the center index, value T (integral of |s|^2), zero phase.
+        assert np.argmax(np.abs(y)) == N // 2
+        assert np.abs(y[N // 2]) == pytest.approx(T, rel=1e-9)
+        assert np.angle(y[N // 2]) == pytest.approx(0.0, abs=1e-9)
+
+    def test_metadata(self):
+        _check_metadata(pulse_compression)
+
+
+class TestReplicaMatchedFilter:
+    def test_centered_delta_with_unit_window(self):
+        delta = np.zeros(N, dtype=complex)
+        delta[N // 2] = 1.0
+        # FT of a centered delta is the constant 1/fs, real, so the conjugate is unchanged.
+        np.testing.assert_allclose(
+            replica_matched_filter(delta, np.ones(N), FS), np.full(N, 1 / FS), atol=1e-15
+        )
+
+    def test_metadata(self):
+        _check_metadata(replica_matched_filter)
+
+
+class TestAnalyticMatchedFilter:
+    def test_magnitude_is_window_and_center_value(self):
+        f = frequency_axis(N, FS)
+        w = kaiser_window(f, K * T, 2.5)
+        h = analytic_matched_filter(f, K, w)
+        np.testing.assert_allclose(np.abs(h), w, atol=1e-15)
+        assert h[N // 2] == pytest.approx(w[N // 2])
+
+    def test_metadata(self):
+        _check_metadata(analytic_matched_filter)
+
+
+class TestValidation:
+    def test_replica_shape_mismatch(self):
+        with pytest.raises(ValueError, match="share one shape"):
+            replica_matched_filter(np.ones(4), np.ones(5), FS)
+
+    def test_replica_not_1d(self):
+        with pytest.raises(ValueError, match="1D"):
+            replica_matched_filter(np.ones((2, 2)), np.ones((2, 2)), FS)
+
+    def test_replica_empty(self):
+        with pytest.raises(ValueError, match="empty"):
+            replica_matched_filter(np.ones(0), np.ones(0), FS)
+
+    def test_compression_not_1d(self):
+        with pytest.raises(ValueError, match="1D"):
+            pulse_compression(np.ones((2, 2)), np.ones((2, 2)), FS)
+
+    def test_replica_sampling_rate(self):
+        with pytest.raises(ValueError, match="sampling_rate"):
+            replica_matched_filter(np.ones(4), np.ones(4), 0.0)
+
+    def test_analytic_rate(self):
+        with pytest.raises(ValueError, match="chirp_rate"):
+            analytic_matched_filter(np.zeros(4), 0.0, np.ones(4))
+
+    def test_analytic_shape_mismatch(self):
+        with pytest.raises(ValueError, match="share one shape"):
+            analytic_matched_filter(np.zeros(4), K, np.ones(5))
+
+    def test_compression_shape_mismatch(self):
+        with pytest.raises(ValueError, match="share one shape"):
+            pulse_compression(np.ones(4), np.ones(5), FS)
+
+    def test_compression_sampling_rate(self):
+        with pytest.raises(ValueError, match="sampling_rate"):
+            pulse_compression(np.ones(4), np.ones(4), 0.0)
