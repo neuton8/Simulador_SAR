@@ -12,14 +12,19 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 
 ## Look and feel
 - Dark only, with an ambient gradient background.
-- Glass panels (navigation, stepper, parameter panels, cards) use `liquid-glass-react`. Verify `'use client'`/SSR compatibility when scaffolding. Refraction is Chromium-only; Safari/Firefox degrade to blur.
+- Glass panels (navigation, stepper, parameter panels, cards) use `GlassPanel`, which runs `@avenra/liquid-glass` on an empty background layer (refraction in Chromium via `backdrop-filter: url()`; blur + saturate fallback elsewhere). The library is loaded with a dynamic import inside an effect, so SSR never touches the DOM.
 - Plot canvases are opaque dark surfaces, never glass, so image contrast stays accurate.
 
 ## Plots and data transport
+- 1D stages return JSON profiles: complex data is split into real/imaginary parts, magnitude in dB or phase (radians, None outside the band).
 - Custom Canvas + D3 (axes, zoom, overlays).
 - The API returns colormapped PNGs plus small JSON profiles (spectra, cuts), not raw arrays. An optional binary endpoint can be added later.
 
 ## API and state
+- Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`. Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
+- CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
+- Run: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
+- `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
 - The API caches intermediates keyed by a hash of the params.
 - Scenarios are saved/loaded as JSON files (`api/scenarios/`).
@@ -91,8 +96,8 @@ Simulador_SAR/
 │   │   ├── primitives/        # signal/ geometry/ echo/ processing/ quality/
 │   │   ├── stages/
 │   │   ├── pipelines/
-│   │   ├── render/            # array -> colormapped PNG, profiles, downsampling
-│   │   ├── routers/           # catalog, run-stage, scenarios
+│   │   ├── render/            # array -> JSON profiles (dB, wrapped/unwrapped phase); later PNG
+│   │   ├── routers/           # catalog, stages (scenarios later)
 │   │   └── schemas/           # Pydantic models
 │   ├── scenarios/
 │   └── tests/                 # mirrors primitives/ and stages/
