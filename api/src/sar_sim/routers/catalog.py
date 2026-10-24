@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from sar_sim.core.registry import Param, list_primitives, list_stages
-from sar_sim.schemas.catalog import CatalogOut, ParamOut, PrimitiveOut, StageOut
+from sar_sim.schemas.catalog import CatalogOut, ParamOut, PrimitiveOut, StageOut, StepOut
 
 router = APIRouter(tags=["catalog"])
 
@@ -34,6 +34,15 @@ def get_catalog() -> CatalogOut:
                 summary=m.summary,
                 params=[_param(p) for p in m.params],
                 primitives=list(m.primitives),
+                steps=[
+                    StepOut(
+                        title=step.title,
+                        text=step.text,
+                        equation=step.equation,
+                        primitives=list(step.primitives),
+                    )
+                    for step in m.steps
+                ],
             )
             for m in list_stages()
         ],

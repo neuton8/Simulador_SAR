@@ -23,14 +23,24 @@ class PrimitiveOut(BaseModel):
     summary: str
 
 
+class StepOut(BaseModel):
+    """One step of a stage's explanation (``$...$`` in ``text`` is inline LaTeX)."""
+
+    title: str
+    text: str
+    equation: str
+    primitives: list[str]
+
+
 class StageOut(BaseModel):
-    """A stage and the primitives it composes."""
+    """A stage, the primitives it composes and its step-by-step explanation."""
 
     name: str
     title: str
     summary: str
     params: list[ParamOut]
     primitives: list[str]
+    steps: list[StepOut]
 
 
 class CatalogOut(BaseModel):

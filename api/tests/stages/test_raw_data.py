@@ -1,0 +1,133 @@
+import cmath
+import math
+
+import numpy as np
+import pytest
+
+from sar_sim.stages.raw_data import raw_data
+
+C = 299_792_458.0
+# Airborne X-band example (handout Table 2, aircraft column) with the aircraft chirp
+AIRCRAFT = dict(
+    altitude=10e3,
+    look_angle=math.radians(70.5),
+    squint=math.radians(1.0),
+    velocity=250.0,
+    carrier_frequency=9.4e9,
+    antenna_length=1.0,
+    antenna_height=0.24,
+    prf=600.0,
+    pulse_duration=10e-6,
+    chirp_rate=10e12,
+    sampling_rate=120e6,
+)
+CENTRE = [(0.0, 0.0, 1.0)]
+
+
+class TestRawData:
+    def test_single_target_grid(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        assert r["first_pulse"] == -3551
+        assert r["num_pulses"] == 4591
+        assert r["first_sample"] == 23382
+        assert r["num_samples"] == 1231
+        assert r["max_samples"] == 198800
+        assert r["data"].shape == (4591, 1231)
+        assert r["data"].dtype == np.complex64
+        assert r["slow_time"].shape == (4591,)
+        assert r["fast_time"].shape == (1231,)
+
+    def test_single_target_geometry(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        assert r["target_closest_range"][0] == pytest.approx(29957.443, rel=1e-8)
+        assert r["target_beam_center_time"][0] == pytest.approx(-2.09164, rel=1e-5)
+        assert r["target_elevation_weight"][0] == pytest.approx(1.0, abs=1e-9)
+        assert r["scene_ground_range"] == pytest.approx(28239.13, rel=1e-6)
+
+    def test_energy_peaks_at_the_beam_centre_crossing(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        row = int(np.argmax(np.abs(r["data"]).sum(axis=1)))
+        # eta_c = -2.09164 s -> pulse -1255 -> row -1255 - first_pulse = 2296
+        assert abs(row - 2296) <= 1
+
+    def test_sample_matches_the_equation(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        row = 2296
+        eta = r["slow_time"][row]
+        # target at x = 0: eta = eta', R = sqrt(R0^2 + (V eta)^2)
+        r0 = r["target_closest_range"][0]
+        rng = math.hypot(r0, 250.0 * eta)
+        delay = 2 * rng / C
+        col = int(np.argmax(np.abs(r["data"][row])))
+        tau = r["fast_time"][col]
+        assert abs(tau - delay) < 5e-6
+        # beam weight at this pulse: azimuth angle from the exact frame
+        theta_az = math.atan((0.0 - 250.0 * eta) / math.hypot(10e3, r["target_ground_range"][0]))
+        theta_az -= math.radians(1.0)
+        u = 0.886 * theta_az / (0.886 * C / 9.4e9 / 1.0)
+        weight = (np.sinc(u) ** 2) * 1.0
+        expected = (
+            weight
+            * cmath.exp(-1j * 4 * math.pi * 9.4e9 * rng / C)
+            * cmath.exp(1j * math.pi * 10e12 * (tau - delay) ** 2)
+        )
+        assert r["data"][row, col] == pytest.approx(expected, rel=1e-4, abs=1e-5)
+
+    def test_superposition(self):
+        one = raw_data(**AIRCRAFT, targets=CENTRE)["data"]
+        two = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (0.0, 0.0, 2.0)])["data"]
+        np.testing.assert_allclose(two, 3 * one, atol=1e-5)
+
+    def test_two_targets_widen_the_gate(self):
+        r = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (200.0, 1000.0, 1.0)])
+        assert r["num_samples"] > 1231
+        assert r["target_zero_doppler_time"][1] == pytest.approx(0.8)
+        rows = np.abs(r["data"]).sum(axis=1)
+        # two separate energy bumps in azimuth: the second target is 0.8 s later
+        assert np.count_nonzero(rows) > 4591
+
+    def test_elevation_weight_inside_the_footprint(self):
+        # p_el^2 = sinc(0.886 theta_el / theta_bw_el)^2 at dy = 1000 m
+        r = raw_data(**AIRCRAFT, targets=[(0.0, 1000.0, 1.0)])
+        theta_el = math.atan((10e3 * math.tan(math.radians(70.5)) + 1000.0) / 10e3)
+        theta_el -= math.radians(70.5)
+        bw_el = 0.886 * C / 9.4e9 / 0.24
+        expected = np.sinc(0.886 * theta_el / bw_el) ** 2
+        assert expected == pytest.approx(0.978449, rel=1e-5)
+        assert r["target_elevation_weight"][0] == pytest.approx(expected, rel=1e-9)
+        assert np.abs(r["data"]).max() == pytest.approx(expected, rel=1e-3)
+
+    def test_footprint_edges_are_accepted(self):
+        for dy in (-4534.0, 6345.0):
+            r = raw_data(**AIRCRAFT, targets=[(0.0, dy, 1.0)])
+            assert r["target_elevation_weight"][0] == pytest.approx(0.5, abs=1e-3)
+
+
+class TestErrors:
+    def test_beyond_the_far_edge(self):
+        with pytest.raises(ValueError, match="outside the footprint"):
+            raw_data(**AIRCRAFT, targets=[(0.0, 7000.0, 1.0)])
+
+    def test_before_the_near_edge(self):
+        with pytest.raises(ValueError, match="outside the footprint"):
+            raw_data(**AIRCRAFT, targets=[(0.0, -5000.0, 1.0)])
+
+    def test_too_many_samples(self):
+        with pytest.raises(ValueError, match="the limit is 16777216"):
+            raw_data(**AIRCRAFT, targets=[(-20000.0, 0.0, 1.0), (20000.0, 0.0, 1.0)])
+
+    def test_gate_wider_than_the_receive_window(self):
+        with pytest.raises(ValueError, match="receive window holds only"):
+            raw_data(**{**AIRCRAFT, "prf": 50e3}, targets=CENTRE)
+
+    def test_no_targets(self):
+        with pytest.raises(ValueError, match="At least one target"):
+            raw_data(**AIRCRAFT, targets=[])
+
+    def test_too_many_targets(self):
+        with pytest.raises(ValueError, match="At most 16"):
+            raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0)] * 17)
+
+    def test_unknown_beam_pattern(self):
+        with pytest.raises(ValueError, match="beam_pattern"):
+            raw_data(**AIRCRAFT, targets=CENTRE, beam_pattern="rect")

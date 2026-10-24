@@ -51,3 +51,7 @@ class ParamsCache:
 
 
 STAGE_CACHE = ParamsCache(64)
+# Raw data matrices are up to 2**24 complex64 samples (128 MiB), so keep few.
+RAW_DATA_CACHE = ParamsCache(2)
+# Rendered views (four PNGs of at most 1024 x 1024 pixels).
+RAW_VIEW_CACHE = ParamsCache(8)

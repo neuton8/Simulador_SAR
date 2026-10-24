@@ -1,12 +1,15 @@
 """Request and response models of the scene geometry stage."""
 
 import math
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
+BeamPatternName = Literal["sinc2"]
 
-class SceneGeometryParams(BaseModel, frozen=True):
-    """Parameters of the ``scene_geometry`` stage (SI units, angles in rad)."""
+
+class PlatformAntennaParams(BaseModel, frozen=True):
+    """Platform, pointing and antenna parameters (SI units, angles in rad)."""
 
     altitude: float = Field(gt=0, le=1e6, allow_inf_nan=False)
     look_angle: float = Field(gt=0, lt=math.pi / 2, allow_inf_nan=False)
@@ -15,10 +18,20 @@ class SceneGeometryParams(BaseModel, frozen=True):
     carrier_frequency: float = Field(gt=0, le=1e11, allow_inf_nan=False)
     antenna_length: float = Field(gt=0, le=100, allow_inf_nan=False)
     antenna_height: float = Field(gt=0, le=100, allow_inf_nan=False)
+
+
+class AcquisitionParams(PlatformAntennaParams, frozen=True):
+    """Platform, antenna, PRF and transmitted chirp."""
+
     prf: float = Field(gt=0, le=1e5, allow_inf_nan=False)
     pulse_duration: float = Field(gt=0, le=1e-3, allow_inf_nan=False)
     chirp_rate: float = Field(allow_inf_nan=False)
     sampling_rate: float = Field(gt=0, le=1e10, allow_inf_nan=False)
+
+
+class SceneGeometryParams(AcquisitionParams, frozen=True):
+    """Parameters of the ``scene_geometry`` stage (SI units, angles in rad)."""
+
     broadening_factor: float = Field(1.0, gt=0, le=5, allow_inf_nan=False)
 
 

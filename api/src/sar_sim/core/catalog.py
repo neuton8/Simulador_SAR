@@ -7,11 +7,15 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.geometry.beam",
     "sar_sim.primitives.geometry.swath",
     "sar_sim.primitives.geometry.azimuth",
+    "sar_sim.primitives.geometry.targets",
     "sar_sim.primitives.signal.axes",
     "sar_sim.primitives.signal.parameters",
     "sar_sim.primitives.signal.chirp",
     "sar_sim.primitives.signal.window",
     "sar_sim.primitives.signal.spectrum",
+    "sar_sim.primitives.echo.antenna",
+    "sar_sim.primitives.echo.sampling",
+    "sar_sim.primitives.echo.raw_data",
     "sar_sim.primitives.processing.matched_filter",
     "sar_sim.primitives.quality.chip",
     "sar_sim.primitives.quality.peak",
@@ -21,6 +25,8 @@ MODULES: tuple[str, ...] = (
     "sar_sim.stages.point_target_analysis",
     "sar_sim.stages.phase_error_analysis",
     "sar_sim.stages.scene_geometry",
+    "sar_sim.stages.antenna_pattern",
+    "sar_sim.stages.raw_data",
 )
 
 

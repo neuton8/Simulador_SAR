@@ -36,6 +36,26 @@ class PrimitiveMeta:
 
 
 @dataclass(frozen=True)
+class Step:
+    """One step of a stage's explanation; inline math in ``text`` goes between ``$`` signs."""
+
+    title: str
+    text: str
+    equation: str = ""
+    primitives: tuple[Callable[..., Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class StepMeta:
+    """A stage step as served by the catalog (primitives by name)."""
+
+    title: str
+    text: str
+    equation: str
+    primitives: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class StageMeta:
     """Metadata declared next to a stage function."""
 
@@ -46,6 +66,7 @@ class StageMeta:
     summary: str
     module: str
     function: Callable[..., Any] = field(repr=False, compare=False)
+    steps: tuple[StepMeta, ...] = ()
 
 
 _PRIMITIVES: dict[str, PrimitiveMeta] = {}
@@ -138,6 +159,7 @@ def stage(
     title: str,
     primitives: Sequence[Callable[..., Any]],
     params: Sequence[Param] = (),
+    steps: Sequence[Step] = (),
 ) -> Callable[[F], F]:
     """Register a function as a stage composed of the given primitives.
 
@@ -151,6 +173,9 @@ def stage(
         Registered primitive functions the stage calls.
     params : sequence of Param, default ()
         User-settable arguments.
+    steps : sequence of Step, default ()
+        Ordered step-by-step explanation of the stage; each step may cite primitives of the
+        stage.
 
     Returns
     -------
@@ -161,7 +186,8 @@ def stage(
     ------
     ValueError
         If the name is empty or taken, the title is empty, ``primitives`` is empty or holds
-        a non-primitive, or param names repeat.
+        a non-primitive, param names repeat, a step has no title or text, or a step lists a
+        primitive that is not one of the stage primitives.
     """
     if not name:
         raise ValueError("Stage name must not be empty.")
@@ -176,6 +202,19 @@ def stage(
             raise ValueError(f"Stage {name!r} lists {p!r}, which is not a registered primitive.")
     _check_unique_params(params)
     primitive_names = tuple(p.__primitive__.name for p in primitives)
+    step_metas = []
+    for step in steps:
+        if not step.title or not step.text:
+            raise ValueError(f"Stage {name!r} has a step without a title or text.")
+        step_names = []
+        for p in step.primitives:
+            if not hasattr(p, "__primitive__") or p.__primitive__.name not in primitive_names:
+                raise ValueError(
+                    f"Stage {name!r} step {step.title!r} lists {p!r}, "
+                    "which is not one of the stage primitives."
+                )
+            step_names.append(p.__primitive__.name)
+        step_metas.append(StepMeta(step.title, step.text, step.equation, tuple(step_names)))
 
     def decorator(fn: F) -> F:
         meta = StageMeta(
@@ -186,6 +225,7 @@ def stage(
             summary=_summary(fn),
             module=fn.__module__,
             function=fn,
+            steps=tuple(step_metas),
         )
         _STAGES[name] = meta
         fn.__stage__ = meta  # type: ignore[attr-defined]

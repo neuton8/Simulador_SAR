@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from sar_sim.core.cache import STAGE_CACHE
+from sar_sim.core.cache import RAW_DATA_CACHE, RAW_VIEW_CACHE, STAGE_CACHE
 from sar_sim.main import app
 
 client = TestClient(app)
@@ -26,6 +26,8 @@ SMALL = {"pulse_duration": 10e-6, "chirp_rate": 2e12, "sampling_rate": 24e6}
 @pytest.fixture(autouse=True)
 def clear_cache():
     STAGE_CACHE.clear()
+    RAW_DATA_CACHE.clear()
+    RAW_VIEW_CACHE.clear()
 
 
 class TestSignalDesign:
@@ -141,3 +143,101 @@ class TestSceneGeometry:
     def test_look_angle_out_of_schema_range(self):
         response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "look_angle": 1.6})
         assert response.status_code == 422
+
+
+PATTERN = {
+    k: AIRCRAFT[k]
+    for k in (
+        "altitude",
+        "look_angle",
+        "squint",
+        "velocity",
+        "carrier_frequency",
+        "antenna_length",
+        "antenna_height",
+    )
+}
+RAW = {**AIRCRAFT, "targets": [{"along_track": 0, "cross_track": 0, "amplitude": 1}]}
+PNG = "data:image/png;base64,"
+
+
+class TestAntennaPattern:
+    def test_aircraft(self):
+        response = client.post("/stages/antenna_pattern", json=PATTERN)
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data["pattern"]) == 101
+        assert len(data["pattern"][0]) == 101
+        assert len(data["ground_pattern"]) == len(data["ground_pattern"][0]) == 101
+        assert len(data["azimuth_angles"]) == len(data["ground_x"]) == 101
+        assert data["pattern"][50][50] == 1.0
+        assert data["elevation_support"] == pytest.approx(0.1328867, rel=1e-5)
+
+    def test_unknown_pattern(self):
+        response = client.post("/stages/antenna_pattern", json={**PATTERN, "beam_pattern": "rect"})
+        assert response.status_code == 422
+
+
+class TestRawData:
+    def test_overview(self):
+        response = client.post("/stages/raw_data", json=RAW)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["num_pulses"] == 4591
+        assert data["num_samples"] == 1231
+        assert data["azimuth_stride"] == 5
+        assert data["range_stride"] == 2
+        # ceil(4591 / 5) = 919 and ceil(1231 / 2) = 616
+        assert data["image_height"] == 919
+        assert data["image_width"] == 616
+        for key in ("magnitude_png", "phase_png", "real_png", "imag_png"):
+            assert data[key].startswith(PNG)
+        assert data["peak_magnitude"] == pytest.approx(1.0, rel=1e-3)
+        assert len(data["targets"]) == 1
+        assert data["targets"][0]["elevation_weight"] == pytest.approx(1.0, abs=1e-9)
+
+    def test_zoom_window_is_full_resolution_and_reuses_the_matrix(self):
+        client.post("/stages/raw_data", json=RAW)
+        view = {"azimuth_start": 2200, "azimuth_count": 200, "range_start": 0, "range_count": 300}
+        response = client.post("/stages/raw_data", json={**RAW, "view": view})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["azimuth_stride"] == data["range_stride"] == 1
+        assert (data["image_height"], data["image_width"]) == (200, 300)
+        assert data["view"] == view
+        assert RAW_DATA_CACHE.hits == 1
+        assert RAW_DATA_CACHE.misses == 1
+
+    def test_same_request_hits_the_view_cache(self):
+        client.post("/stages/raw_data", json=RAW)
+        client.post("/stages/raw_data", json=RAW)
+        assert RAW_VIEW_CACHE.hits == 1
+
+    def test_view_is_clamped(self):
+        view = {
+            "azimuth_start": 4500,
+            "azimuth_count": 999,
+            "range_start": 1200,
+            "range_count": 999,
+        }
+        response = client.post("/stages/raw_data", json={**RAW, "view": view})
+        assert response.status_code == 200
+        assert response.json()["view"] == {
+            "azimuth_start": 4500,
+            "azimuth_count": 91,
+            "range_start": 1200,
+            "range_count": 31,
+        }
+
+    def test_outside_the_footprint(self):
+        body = {**RAW, "targets": [{"along_track": 0, "cross_track": 7000, "amplitude": 1}]}
+        response = client.post("/stages/raw_data", json=body)
+        assert response.status_code == 422
+        assert "outside the footprint" in response.json()["detail"]
+
+    def test_too_many_targets(self):
+        body = {**RAW, "targets": [{"along_track": 0, "cross_track": 0}] * 17}
+        assert client.post("/stages/raw_data", json=body).status_code == 422
+
+    def test_no_targets(self):
+        assert client.post("/stages/raw_data", json={**RAW, "targets": []}).status_code == 422

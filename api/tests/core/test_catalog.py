@@ -55,6 +55,22 @@ EXPECTED_PRIMITIVES = {
     "synthetic_aperture_endpoints",
     "azimuth_resolution",
     "azimuth_samples",
+    "target_position",
+    "target_closest_range",
+    "zero_doppler_time",
+    "relative_slow_time",
+    # echo
+    "beam_angles",
+    "sinc_beam_pattern",
+    "two_way_pattern",
+    "sinc_support_angle",
+    "main_lobe_interval",
+    "ground_grid",
+    "pulse_window",
+    "range_gate",
+    "sample_times",
+    "pulse_support",
+    "point_target_echo",
     # processing
     "replica_matched_filter",
     "analytic_matched_filter",
@@ -82,13 +98,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 18
+    assert len(MODULES) == 24
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 70
+    assert len(EXPECTED_PRIMITIVES) == 85
 
 
 def test_stage_names():
@@ -98,6 +114,8 @@ def test_stage_names():
         "point_target_analysis",
         "phase_error_analysis",
         "scene_geometry",
+        "antenna_pattern",
+        "raw_data",
     }
 
 

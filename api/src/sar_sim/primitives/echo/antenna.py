@@ -1,0 +1,450 @@
+"""Antenna beam pattern: angles of a ground point, one-way and two-way patterns, illumination."""
+
+import math
+
+import numpy as np
+
+from sar_sim.core.registry import Param, primitive
+from sar_sim.primitives.geometry.acquisition import (
+    _check_look_angle,
+    _check_positive,
+    _check_squint,
+)
+
+BEAM_PATTERNS: tuple[str, ...] = ("sinc2",)
+
+_ALTITUDE = Param("altitude", unit="m", symbol="H")
+_VELOCITY = Param("velocity", unit="m/s", symbol="V_r")
+_LOOK = Param("look_angle", unit="rad", symbol="\\theta_l")
+_SQUINT = Param("squint", unit="rad", symbol="\\theta_{r,c}")
+_BEAMWIDTH = Param("beamwidth", unit="rad", symbol="\\theta_{bw}")
+
+
+def _check_finite(name: str, value: float) -> None:
+    """Raise ValueError unless ``value`` is finite."""
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite, got {value}.")
+
+
+@primitive(
+    name="beam_angles",
+    group="echo",
+    equation=(
+        r"\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{H^{2} + y^{2}}} - \theta_{r,c}, "
+        r"\qquad \theta_{el} = \arctan\frac{y}{H} - \theta_l"
+    ),
+    symbols={
+        "\\theta_{az}": "azimuth angle of the point from the beam centre (rad)",
+        "\\theta_{el}": "elevation angle of the point from the beam centre (rad)",
+        "x, y": "ground coordinates of the point (m)",
+        "\\eta'": "absolute slow time (s)",
+        "V_r": "platform velocity (m/s)",
+        "H": "platform altitude (m)",
+        "\\theta_{r,c}": "squint angle at the beam centre (rad)",
+        "\\theta_l": "look (off-nadir) angle (rad)",
+    },
+    params=[
+        Param("slow_time", unit="s", symbol="\\eta'"),
+        _VELOCITY,
+        _ALTITUDE,
+        _LOOK,
+        _SQUINT,
+    ],
+)
+def beam_angles(
+    x: np.ndarray | float,
+    y: np.ndarray | float,
+    slow_time: np.ndarray | float,
+    velocity: float,
+    altitude: float,
+    look_angle: float,
+    squint: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Azimuth and elevation angles of ground points from the beam centre.
+
+    Same angular frame as the footprint of the Scene: the platform flies along
+    ``(V_r eta', 0, H)`` and the beam centre points at the look angle and squint. The handout's
+    eq. (5.30), ``theta = arctan(V_r (eta - eta_c) / R_0)``, is the small-angle form of
+    ``theta_az``.
+
+    Parameters
+    ----------
+    x, y : array_like of float
+        Ground coordinates in meters (z = 0); ``y >= 0``. Broadcast with ``slow_time``.
+    slow_time : array_like of float
+        Absolute azimuth time eta' in seconds.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    altitude : float
+        Platform altitude H in meters, > 0.
+    look_angle : float
+        Look angle theta_l in radians, in (0, pi/2).
+    squint : float
+        Squint angle theta_{r,c} in radians, abs(squint) < pi/2.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(theta_az, theta_el)`` in radians, float64, each of the broadcast shape.
+
+    Raises
+    ------
+    ValueError
+        If ``velocity <= 0``, ``altitude <= 0``, ``look_angle`` is outside (0, pi/2),
+        ``abs(squint) >= pi/2`` or any ``y < 0``.
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    eta = np.asarray(slow_time, dtype=float)
+    _check_positive("velocity", velocity)
+    _check_positive("altitude", altitude)
+    _check_look_angle(look_angle)
+    _check_squint(squint)
+    if np.any(y < 0):
+        raise ValueError("y must be >= 0 (ground range on the right-looking side).")
+    x, y, eta = np.broadcast_arrays(x, y, eta)
+    slant = np.hypot(altitude, y)
+    theta_az = np.arctan((x - velocity * eta) / slant) - squint
+    theta_el = np.arctan(y / altitude) - look_angle
+    return theta_az, theta_el
+
+
+@primitive(
+    name="sinc_beam_pattern",
+    group="echo",
+    equation=(
+        r"p(\theta) = \begin{cases} \mathrm{sinc}\left(\frac{0.886\,\theta}{\theta_{bw}}\right) "
+        r"& \left|\frac{0.886\,\theta}{\theta_{bw}}\right| < 1 \\ 0 & \text{otherwise} "
+        r"\end{cases}"
+    ),
+    symbols={
+        "p": "one-way beam pattern (amplitude)",
+        "\\theta": "angle from the beam centre (rad)",
+        "\\theta_{bw}": "half-power beamwidth in that plane (rad)",
+        "\\mathrm{sinc}": "sin(pi u) / (pi u)",
+    },
+    params=[_BEAMWIDTH],
+)
+def sinc_beam_pattern(angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
+    """One-way pattern of a uniformly illuminated aperture, main lobe only (handout eq. 5.26).
+
+    Parameters
+    ----------
+    angle : array_like of float
+        Angle theta from the beam centre in radians, any shape.
+    beamwidth : float
+        Half-power beamwidth theta_bw in radians, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Pattern amplitude in [0, 1], same shape as ``angle``, float64. Zero from the first
+        null (``|theta| = theta_bw / 0.886``) outwards.
+
+    Raises
+    ------
+    ValueError
+        If ``beamwidth <= 0``.
+    """
+    angle = np.asarray(angle, dtype=float)
+    _check_positive("beamwidth", beamwidth)
+    u = 0.886 * angle / beamwidth
+    return np.where(np.abs(u) < 1, np.sinc(u), 0.0)
+
+
+@primitive(
+    name="two_way_pattern",
+    group="echo",
+    equation=r"w(\theta_{az}, \theta_{el}) = p_{az}^{2}(\theta_{az})\,p_{el}^{2}(\theta_{el})",
+    symbols={
+        "w": "two-way weight on the echo amplitude",
+        "p_{az}": "one-way azimuth pattern",
+        "p_{el}": "one-way elevation pattern",
+        "\\theta_{az}": "azimuth angle from the beam centre (rad)",
+        "\\theta_{el}": "elevation angle from the beam centre (rad)",
+    },
+    params=[],
+)
+def two_way_pattern(
+    azimuth_pattern: np.ndarray | float, elevation_pattern: np.ndarray | float
+) -> np.ndarray:
+    """Two-way weight of a separable (rectangular) aperture (handout eq. 5.27 per plane).
+
+    Parameters
+    ----------
+    azimuth_pattern : array_like of float
+        One-way azimuth pattern values, >= 0.
+    elevation_pattern : array_like of float
+        One-way elevation pattern values, >= 0; broadcast with ``azimuth_pattern``.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``p_az**2 * p_el**2`` of the broadcast shape, float64.
+
+    Raises
+    ------
+    ValueError
+        If a value is negative or not finite.
+    """
+    p_az = np.asarray(azimuth_pattern, dtype=float)
+    p_el = np.asarray(elevation_pattern, dtype=float)
+    for name, p in (("azimuth_pattern", p_az), ("elevation_pattern", p_el)):
+        if not np.all(np.isfinite(p)):
+            raise ValueError(f"{name} must be finite.")
+        if np.any(p < 0):
+            raise ValueError(f"{name} must be >= 0.")
+    return p_az**2 * p_el**2
+
+
+@primitive(
+    name="sinc_support_angle",
+    group="echo",
+    equation=r"\theta_s = \frac{\theta_{bw}}{0.886}",
+    symbols={
+        "\\theta_s": "first-null angle of the sinc pattern (rad)",
+        "\\theta_{bw}": "half-power beamwidth (rad)",
+    },
+    params=[_BEAMWIDTH],
+)
+def sinc_support_angle(beamwidth: float) -> float:
+    """First null of ``sinc_beam_pattern``: the half width of the simulated main lobe.
+
+    Parameters
+    ----------
+    beamwidth : float
+        Half-power beamwidth theta_bw in radians, > 0.
+
+    Returns
+    -------
+    float
+        theta_s in radians.
+
+    Raises
+    ------
+    ValueError
+        If ``beamwidth <= 0``.
+    """
+    _check_positive("beamwidth", beamwidth)
+    return beamwidth / 0.886
+
+
+@primitive(
+    name="main_lobe_interval",
+    group="echo",
+    equation=(
+        r"\eta'_{a,b} = \eta_{ca} - \frac{R_0}{V_r}\tan\left(\theta_{r,c} \pm \theta_{s}\right)"
+    ),
+    symbols={
+        "\\eta'_{a,b}": "absolute start and end of the main-lobe illumination (s)",
+        "\\eta_{ca}": "zero-Doppler time of the target (s)",
+        "R_0": "slant range at closest approach (m)",
+        "V_r": "platform velocity (m/s)",
+        "\\theta_{r,c}": "squint angle at the beam centre (rad)",
+        "\\theta_s": "first-null angle of the azimuth pattern (rad)",
+    },
+    params=[
+        Param("zero_doppler_time", unit="s", symbol="\\eta_{ca}"),
+        Param("closest_range", unit="m", symbol="R_0"),
+        _VELOCITY,
+        _SQUINT,
+        Param("support_angle", unit="rad", symbol="\\theta_s"),
+    ],
+)
+def main_lobe_interval(
+    zero_doppler_time: float,
+    closest_range: float,
+    velocity: float,
+    squint: float,
+    support_angle: float,
+) -> tuple[float, float]:
+    """Time interval during which a target is inside the azimuth main lobe.
+
+    The target is on the beam edge when ``theta_az = +/- theta_s``; with the exact angle of
+    ``beam_angles`` that happens at ``V_r (eta' - eta_ca) = -R_0 tan(theta_rc +/- theta_s)``.
+
+    Parameters
+    ----------
+    zero_doppler_time : float
+        Target zero-Doppler time eta_ca in seconds, finite.
+    closest_range : float
+        R_0 in meters, > 0.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    squint : float
+        Squint angle theta_{r,c} in radians.
+    support_angle : float
+        First-null angle theta_s in radians, > 0.
+
+    Returns
+    -------
+    tuple of float
+        ``(start, end)`` in seconds, ``start < end``.
+
+    Raises
+    ------
+    ValueError
+        If ``zero_doppler_time`` is not finite, ``closest_range <= 0``, ``velocity <= 0``,
+        ``support_angle <= 0`` or ``abs(squint) + support_angle >= pi/2``.
+    """
+    _check_finite("zero_doppler_time", zero_doppler_time)
+    _check_positive("closest_range", closest_range)
+    _check_positive("velocity", velocity)
+    _check_positive("support_angle", support_angle)
+    if abs(squint) + support_angle >= math.pi / 2:
+        raise ValueError(
+            f"abs(squint) + support_angle must be < pi/2 rad, got {abs(squint) + support_angle}."
+        )
+    scale = closest_range / velocity
+    start = zero_doppler_time - scale * math.tan(squint + support_angle)
+    end = zero_doppler_time - scale * math.tan(squint - support_angle)
+    return start, end
+
+
+@primitive(
+    name="ground_grid",
+    group="echo",
+    equation=(
+        r"y \in \left[H\tan\theta_-,\ H\tan\theta_+\right],\ \theta_\pm = \theta_l \pm m\,"
+        r"\theta_{s,el};\quad x \in x_P + \sqrt{H^{2} + y_{max}^{2}}\left[\tan(\theta_{r,c} - "
+        r"m\,\theta_{s,az}),\ \tan(\theta_{r,c} + m\,\theta_{s,az})\right]"
+    ),
+    symbols={
+        "x, y": "ground coordinates of the grid (m)",
+        "H": "platform altitude (m)",
+        "\\theta_l": "look angle (rad)",
+        "\\theta_{r,c}": "squint angle at the beam centre (rad)",
+        "\\theta_{s,az}": "azimuth first-null angle (rad)",
+        "\\theta_{s,el}": "elevation first-null angle (rad)",
+        "m": "margin factor around the main lobe",
+        "x_P": "azimuth position of the platform (m)",
+    },
+    params=[
+        _ALTITUDE,
+        _LOOK,
+        _SQUINT,
+        Param("platform_azimuth", unit="m", symbol="x_P"),
+        Param("azimuth_support", unit="rad", symbol="\\theta_{s,az}"),
+        Param("elevation_support", unit="rad", symbol="\\theta_{s,el}"),
+        Param("num_points", unit="", description="points per axis"),
+        Param("margin", unit="", symbol="m"),
+    ],
+)
+def ground_grid(
+    altitude: float,
+    look_angle: float,
+    squint: float,
+    platform_azimuth: float,
+    azimuth_support: float,
+    elevation_support: float,
+    num_points: int,
+    margin: float = 1.25,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ground axes that cover the beam main lobe, to sample the illumination on the ground.
+
+    The elevation angle theta_- is clipped to >= 0 and theta_+ to <= 85 degrees.
+
+    Parameters
+    ----------
+    altitude : float
+        Platform altitude H in meters, > 0.
+    look_angle : float
+        Look angle theta_l in radians, in (0, pi/2).
+    squint : float
+        Squint angle theta_{r,c} in radians, abs(squint) < pi/2.
+    platform_azimuth : float
+        Azimuth position x_P of the platform in meters, finite.
+    azimuth_support : float
+        Azimuth first-null angle in radians, > 0.
+    elevation_support : float
+        Elevation first-null angle in radians, > 0.
+    num_points : int
+        Samples per axis, >= 2.
+    margin : float, default 1.25
+        Factor applied to the first-null angles, > 0.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(x, y)``, each shape (num_points,), float64, increasing, in meters.
+
+    Raises
+    ------
+    ValueError
+        If an argument is out of range, ``num_points < 2``, ``margin <= 0`` or
+        ``abs(squint) + margin * azimuth_support >= pi/2``.
+    """
+    _check_positive("altitude", altitude)
+    _check_look_angle(look_angle)
+    _check_squint(squint)
+    _check_finite("platform_azimuth", platform_azimuth)
+    _check_positive("azimuth_support", azimuth_support)
+    _check_positive("elevation_support", elevation_support)
+    if num_points < 2:
+        raise ValueError(f"num_points must be >= 2, got {num_points}.")
+    _check_positive("margin", margin)
+    if abs(squint) + margin * azimuth_support >= math.pi / 2:
+        raise ValueError(
+            "abs(squint) + margin * azimuth_support must be < pi/2 rad, got "
+            f"{abs(squint) + margin * azimuth_support}."
+        )
+    theta_low = max(look_angle - margin * elevation_support, 0.0)
+    theta_high = min(look_angle + margin * elevation_support, math.radians(85.0))
+    y_min = altitude * math.tan(theta_low)
+    y_max = altitude * math.tan(theta_high)
+    slant_max = math.hypot(altitude, y_max)
+    x_min = platform_azimuth + slant_max * math.tan(squint - margin * azimuth_support)
+    x_max = platform_azimuth + slant_max * math.tan(squint + margin * azimuth_support)
+    return np.linspace(x_min, x_max, num_points), np.linspace(y_min, y_max, num_points)
+
+
+def evaluate_beam_pattern(name: str, angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
+    """Evaluate a one-way beam pattern by name; helper, not a primitive.
+
+    Parameters
+    ----------
+    name : str
+        One of ``BEAM_PATTERNS``.
+    angle : array_like of float
+        Angle from the beam centre in radians.
+    beamwidth : float
+        Half-power beamwidth in radians, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Pattern amplitude, same shape as ``angle``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` is not in ``BEAM_PATTERNS`` or ``beamwidth <= 0``.
+    """
+    if name == "sinc2":
+        return sinc_beam_pattern(angle, beamwidth)
+    raise ValueError(f"beam_pattern must be one of {BEAM_PATTERNS}, got {name!r}.")
+
+
+def beam_support_angle(name: str, beamwidth: float) -> float:
+    """First-null (support) angle of a named pattern; helper, not a primitive.
+
+    Parameters
+    ----------
+    name : str
+        One of ``BEAM_PATTERNS``.
+    beamwidth : float
+        Half-power beamwidth in radians, > 0.
+
+    Returns
+    -------
+    float
+        Half width of the simulated main lobe in radians.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` is not in ``BEAM_PATTERNS`` or ``beamwidth <= 0``.
+    """
+    if name == "sinc2":
+        return sinc_support_angle(beamwidth)
+    raise ValueError(f"beam_pattern must be one of {BEAM_PATTERNS}, got {name!r}.")

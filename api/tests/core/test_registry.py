@@ -3,6 +3,7 @@ import pytest
 from sar_sim.core import registry
 from sar_sim.core.registry import (
     Param,
+    Step,
     get_primitive,
     get_stage,
     list_primitives,
@@ -123,3 +124,47 @@ class TestStageDecorator:
             stage(name="st3", title="", primitives=[p])
         with pytest.raises(ValueError, match="name"):
             stage(name="", title="Stage", primitives=[p])
+
+    def test_steps_are_stored_with_primitive_names(self):
+        p = _register()
+
+        @stage(
+            name="st",
+            title="Stage",
+            primitives=[p],
+            steps=[
+                Step("First", "Do $x$.", equation="y = x", primitives=(p,)),
+                Step("Second", "Done."),
+            ],
+        )
+        def run():
+            """Run it."""
+
+        steps = get_stage("st").steps
+        assert [s.title for s in steps] == ["First", "Second"]
+        assert steps[0].primitives == ("dummy",)
+        assert steps[0].equation == "y = x"
+        assert steps[1].primitives == ()
+
+    def test_stage_without_steps(self):
+        p = _register()
+        stage(name="st", title="Stage", primitives=[p])(lambda: 1)
+        assert get_stage("st").steps == ()
+
+    def test_step_primitive_must_belong_to_the_stage(self):
+        p = _register()
+        other = _register(name="other")
+        with pytest.raises(ValueError, match="not one of the stage primitives"):
+            stage(
+                name="st",
+                title="Stage",
+                primitives=[p],
+                steps=[Step("First", "Text", primitives=(other,))],
+            )
+
+    def test_step_needs_title_and_text(self):
+        p = _register()
+        with pytest.raises(ValueError, match="without a title or text"):
+            stage(name="st", title="Stage", primitives=[p], steps=[Step("", "Text")])
+        with pytest.raises(ValueError, match="without a title or text"):
+            stage(name="st", title="Stage", primitives=[p], steps=[Step("Title", "")])
