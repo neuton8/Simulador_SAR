@@ -23,6 +23,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 
 ## API and state
 - Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`, `POST /stages/phase_error_analysis` (|QPE| > 2π is rejected with 422), `POST /stages/scene_geometry` (beam including the nadir or rising above the horizon, or a pulse that leaves no receive window, is rejected with 422), `POST /stages/antenna_pattern` (two-way beam pattern versus angle and on the ground; unknown `beam_pattern` is 422) and `POST /stages/raw_data` (a target outside the footprint near/far edges, a target no pulse illuminates, echoes wider than the receive window, more than 16 targets or an unknown `beam_pattern` is rejected with 422; the optional `view` sample window is clamped to the matrix). Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
+- `POST /processing/run` takes `{scenario, nodes}` (the raw data model and a graph; node kinds are a discriminated union on `block`) and returns one result per node (`done` with its views, `error` with a message when the block raised, `blocked` when a parent failed) plus the raw data grid and the simulated targets. A scenario error (footprint, 16 targets) or a graph error (cycle, unknown input, two sources, wrong domain, more than 32 nodes) is rejected with 422. `GET /catalog` also lists the `blocks` with the domains they accept and produce.
 - CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
 - Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
@@ -37,12 +38,15 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 Three workspaces:
 1. Signal: waveform/chirp design.
 2. Scene: imaging area, geometry, targets.
-3. Processing: the stepper chain that produces the final image.
+3. Processing: the block-diagram canvas of the processing chain (Milestone 2; the stepper until it lands).
 
 Workspaces form a chain: each one designs its part of the one browser scenario, and later workspaces use it read-only with a link back to edit it.
 
 ## Milestone 1
 Signal + Scene + raw echo generation, plus the registry, catalog and "?" equation system. The Signal workspace also covers range compression of the designed chirp and the 1D point-target analysis. The Processing workspace has its first step, "Raw data" (the unprocessed echo of the point targets); the later steps are placeholders because the 2D processing algorithm is undecided.
+
+## Milestone 2
+The Processing canvas, in three tasks. T1, the API engine: block registry, graph runner with a matrix cache, Range/Azimuth FFT and IFFT blocks, range compression, the Raw data source block, `POST /processing/run` and the catalog `blocks`. T2: RCMC, azimuth compression, the RDA group (pipeline) and the Point-target analysis block. T3: the web canvas, the removal of the old Raw data zoom view and `POST /stages/raw_data`, and scenario `v4`.
 
 ## Fidelity
 Point targets, ideal chirp, stop-and-go model. Architecture must allow later extension to distributed scenes, noise and motion errors.
@@ -52,6 +56,7 @@ Three tiers (primitive groups: `signal | geometry | echo | processing | quality`
 - Primitives: one pure function, one equation (e.g. `chirp`, `fft`, `matched_filter`, `phase_ramp`). Each is individually unit-tested.
 - Stages: declarative compositions of primitives (e.g. `range_compression`).
 - Pipelines: ordered stages; a pipeline is an "algorithm".
+- Blocks: stages registered with `@block` (`core/blocks.py`) that take and return processing data, a complex64 matrix (rows azimuth, columns range) plus the sampling of its axes (`AxisState`). Each block declares, per axis, the domain (time or frequency) it accepts and produces; categories are source, transform, range, azimuth and analysis. A group is a pipeline of blocks.
 
 The stepper UI is generated from the selected pipeline and can drill from a stage down into its primitives. Equation control is the point of the atomicity: every function's math and output must be inspectable.
 
@@ -109,12 +114,25 @@ The unprocessed, demodulated baseband echo `s_0(tau, eta)` of the point targets 
 - Limits: a target outside the footprint near/far ground range, a target no pulse illuminates, a gate wider than the receive window (`N_max`) or more than 16 targets is rejected with 422. The `2^24`-sample cap (128 MiB complex64) applies only to a full matrix requested in one piece (future processing), never to the views. No noise yet.
 - Rendering: two stages. `raw_data_grid` sizes the matrix and runs the checks without computing any sample (each target's illumination is evaluated on its own pulses); `raw_data` evaluates any sub-grid of pulses and range columns (`start + stride j`), the whole matrix by default. Each view is computed directly on its displayed grid, at most 1024 pulses x 1024 samples, so a scene of any size is shown; the full matrix is never built for display. Views are grayscale PNG data URLs: magnitude linear from 0 to the peak, real/imaginary from `-peak` to `+peak`, phase from `-pi` to `+pi`, all subsampled when decimated (interference fringes and phase can alias). The API caches rendered views (8 entries) by params hash. Dragging a rectangle on a plot sends a sample window (`view`) and the API renders that window at full resolution. A numeric table lists each target's ground range, `R_0`, `eta_ca`, `eta_c` and elevation weight.
 
+## Processing canvas
+Design (grilling session, see DECISIONS.md): the Processing workspace is a block-diagram canvas that replaces the stepper.
+- Topology: a DAG with fan-out only. Raw data is the one source; every other block has exactly one data input; no cycles; at most 32 nodes.
+- Blocks are stages. Range and azimuth FFT/IFFT are blocks, so intermediates such as the range-Doppler image are visible. A wire joining incompatible domains is refused with a hint (and rejected by the API).
+- Groups: a complete algorithm (RDA first: range FFT, range compression, range IFFT, azimuth FFT, RCMC, azimuth compression, azimuth IFFT; sinc RCMC, no SRC) is a collapsible group node defined by a backend pipeline. Expanding it shows its blocks inline in a frame.
+- Display: static PNGs with no zoom for every node, including Raw data: dB magnitude (0 to -50 dB from the node's peak, block-maximum decimation to at most 1024 pixels per axis) and phase (subsampled). A Point-target analysis sink block gives the final result: chips, cuts, IRW/PSLR/ISLR against rho_r and rho_a.
+- Parameters are per block, with 'Same as Signal' for window, beta and filter design. The graph reruns 300 ms after any change.
+- Server: full matrices in an LRU keyed by the hash of the node's upstream (1 GiB); views cached; one graph at a time.
+- Persistence: the graph is part of the scenario (`v4`), default Raw data -> RDA -> Point-target analysis.
+- Motion compensation is deferred; the tilt of the raw data is nominal range cell migration, corrected by RCMC.
+- Implemented (T1): `range_fft`, `range_ifft`, `azimuth_fft`, `azimuth_ifft`, `range_compression` and the `raw_data` source. Range FFT length 2464 and azimuth FFT length 9216 for the default scene; the azimuth FFT is centred on `k_c = 4203` (`f_etac = 273.61 Hz`, Doppler axis from -26.4 Hz to 573.6 Hz); the beam-centre row 2296 compresses at range column 604 (604.20 expected), with peak 0.955 T (rectangular window) or 0.711 T (Kaiser 2.5).
+
 ## Numerical conventions
 - `rect(u) = 1` for `-1/2 <= u < 1/2`, else 0. Every window and the chirp use the mask `(x >= -L/2) & (x < L/2)`.
 - Centered axes: `t_n = (n - N//2)/f_s`, `f_k = (k - N//2) f_s/N`; spectra are stored in fftshift order.
 - Fourier transforms use continuous scaling: `G = (1/f_s) fftshift(fft(ifftshift(g)))`, and the inverse multiplies by `f_s`. Replica-filter compression then equals the continuous convolution (peak = T for a rectangular window).
 - `replica` matched filter: `H = conj(FT{w s})`, centered replica, target registers at its delay, peak phase 0.
 - `analytic` matched filter: `H = W(f, |K|T) exp(j pi f^2/K)`; peak phase is `+pi/4 sgn(K)` because the stationary-phase constant is not in `H`.
+- Axis transforms: `fourier_transform_axis` pads with zeros at the end of the axis, puts `t = 0` at index `floor(N/2)` of the padded line and rolls the output by `-k_c` so bin `k_c` sits at the middle; `inverse_fourier_transform_axis` undoes the roll and keeps the first `n` samples. Frequency bin `k` is at `(k + k_c - floor(N/2)) f_s/N`.
 - Phase error: `H_e = H exp{-j QPE (2f/B)^2}`, a first-order model of a filter with chirp rate K+ΔK; metrics not measurable inside the chip are null.
 - Point-target analysis: 32-sample chip around the coarse peak, FFT zero-padding interpolation by 16. PSLR main lobe is bounded by the first nulls. ISLR main lobe is `|t - t_p| <= 2.8 IRW / 2`; the 2D main lobe is the rectangle with the same rule per axis.
 
@@ -138,12 +156,12 @@ Simulador_SAR/
 │   ├── pyproject.toml
 │   ├── src/sar_sim/
 │   │   ├── main.py
-│   │   ├── core/              # registry, metadata decorators, param schemas, hash cache
+│   │   ├── core/              # registry, blocks, graph, metadata decorators, param schemas, hash caches
 │   │   ├── primitives/        # signal/ geometry/ (acquisition, beam, swath, azimuth, targets) echo/ (antenna, sampling, raw_data) processing/ quality/
 │   │   ├── stages/
 │   │   ├── pipelines/
 │   │   ├── render/            # array -> JSON profiles (dB, wrapped/unwrapped phase); raster.py: grayscale PNG views
-│   │   ├── routers/           # catalog, stages (scenarios later)
+│   │   ├── routers/           # catalog, stages, processing (scenarios later)
 │   │   └── schemas/           # Pydantic models
 │   ├── scenarios/
 │   └── tests/                 # mirrors primitives/ and stages/
