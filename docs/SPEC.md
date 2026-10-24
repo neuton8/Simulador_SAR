@@ -13,7 +13,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 ## Look and feel
 - Dark only, with an ambient gradient background.
 - Glass panels (navigation, stepper, parameter panels, cards) use `GlassPanel`, which runs `@avenra/liquid-glass` on an empty background layer (refraction in Chromium via `backdrop-filter: url()`; blur + saturate fallback elsewhere). The library is loaded with a dynamic import inside an effect, so SSR never touches the DOM.
-- Plot canvases are opaque dark surfaces, never glass, so image contrast stays accurate.
+- Plot canvases are opaque dark surfaces, never glass, so image contrast stays accurate. The Scene 3D view is an opaque canvas too (three.js through `@react-three/fiber` and `@react-three/drei`); its label chips are small dark pills.
 
 ## Plots and data transport
 - 1D stages return JSON profiles: complex data is split into real/imaginary parts, magnitude in dB or phase (radians, None outside the band).
@@ -21,12 +21,12 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 - The API returns colormapped PNGs plus small JSON profiles (spectra, cuts), not raw arrays. An optional binary endpoint can be added later.
 
 ## API and state
-- Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`, `POST /stages/phase_error_analysis` (|QPE| > 2π is rejected with 422). Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
+- Endpoints: `GET /catalog` (primitives with equation + symbols, stages), `POST /stages/signal_design`, `POST /stages/point_target_analysis`, `POST /stages/phase_error_analysis` (|QPE| > 2π is rejected with 422), `POST /stages/scene_geometry` (beam including the nadir or rising above the horizon, or a pulse that leaves no receive window, is rejected with 422). Bodies are SI; a pulse longer than 16384 samples is rejected (422). Domain `ValueError`s also return 422 with `{"detail": str}`.
 - CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
 - Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
-- The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`), persisted in `localStorage` under `sar-sim:scenario:v1` (bump the suffix whenever `Scenario` changes shape). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
+- The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`), persisted in `localStorage` under `sar-sim:scenario:v2` (bump the suffix whenever `Scenario` changes shape). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
 - The API caches intermediates keyed by a hash of the params.
 - Scenarios are saved/loaded as JSON files (`api/scenarios/`).
 - Frontend API types are generated from the FastAPI OpenAPI schema (openapi-typescript), not hand-written.
@@ -69,7 +69,25 @@ Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, windo
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
 
 ## Scene workspace
-Today it shows the transmitted pulse inherited from Signal (T, K, f_s, B, TBP, alpha_os, N_p) read-only with an "Edit in Signal" link, plus the unweighted chirp plot. It inherits only T, K and f_s: the smoothing window and matched filter apply on reception, in Processing. Geometry, imaging area and point targets are not built yet.
+Model: flat Earth, straight track, side-looking airborne SAR, rectilinear model with V_s = V_g = V_r (handout chapter 5). One reference target at the beam centre; the editable target list comes with the raw-echo plan. The transmitted pulse is inherited read-only from Signal (T, K, f_s) with an "Edit in Signal" link and the unweighted chirp plot; the smoothing window and matched filter apply on reception, in Processing. The range-resolution broadening `gamma_w` is the `irw_broadening` of Signal's point-target analysis.
+
+Frame (SI): x azimuth (flight direction), y ground range (right-looking), z up, ground at z = 0. Target `T = (0, G, 0)`; P2 (closest approach, eta = 0) `= (0, 0, H)`; P1 (beam-centre crossing) `= (V_r eta_c, 0, H)`. Squint `theta_rc > 0` looks forward, so `eta_c < 0`. Angles are radians in the API and degrees in the UI.
+
+Inputs: altitude `H` (km), velocity `V_r` (m/s), carrier `f_0` (GHz), PRF (Hz), antenna length `L_a` and height `W_a` (m), look angle `theta_l` (off-nadir, in the zero-Doppler plane, deg), squint `theta_rc` (deg). Defaults are the airborne X-band column of the handout's Table 2 with squint 1 deg: `10 km, 250 m/s, 9.4 GHz, 600 Hz, 1 m, 0.24 m, 70.5 deg, 1 deg`. The Signal defaults match (10 us, 10 MHz/us, 120 MHz, B = 100 MHz).
+
+Equations (handout numbers; every one is a `geometry` primitive whose LaTeX the "?" buttons show):
+- `lambda = c/f_0`; `theta_bw = 0.886 lambda/L_a` (5.26); elevation `theta_el = 0.886 lambda/W_a` by analogy (the handout has no elevation formula); edge angles `theta_l -/+ theta_el/2`.
+- `R_0 = H/cos theta_l`; `G = H tan theta_l`; `R(eta_c) = R_0/cos theta_rc` (5.15); `eta_c = -R_0 tan theta_rc/V_r` (5.29); `R(eta) = sqrt(R_0^2 + V_r^2 eta^2)` (5.8).
+- Footprint: `theta(phi) = theta_l + (theta_el/2) sin phi`, `theta_sq(phi) = theta_rc + (theta_bw/2) cos phi`, `x = x_P1 + H tan(theta_sq)/cos(theta)`, `y = H tan theta`.
+- Receive window `T_win = 1/PRF - T` and its slant extent `c T_win/2` (p.105); echo of the swath `T_echo = 2(R_far - R_near)/c + T`; samples that fit `N_max = floor(T_win f_s)`; samples needed `N_swath = ceil(T_echo f_s)`; pulses in flight `floor(2 R_near PRF/c)`. The PRF limits the swath width, not the absolute range.
+- Range resolution `rho_r = (c/2) 0.886 gamma_w/(|K| T)` (5.21); on the ground `rho_g = rho_r/sin theta_i` (5.4), with `theta_i = theta_l` on a flat Earth, so it differs at the near, centre and far edges. Only the range resolution depends on the chirp.
+- Azimuth: `f_etac = 2 V_r sin theta_rc/lambda` (5.33); `Delta f_dop = 0.886 * 2 V_r cos theta_rc/L_a` (5.37); `alpha_os,a = PRF/Delta f_dop`; `T_a = 0.886 lambda R(eta_c)/(L_a V_r cos theta_rc)` (5.38); `K_a = 2 V_r^2 cos^3 theta_rc/(lambda R_0)` (5.39); `L_s = R_0 theta_bw/cos theta_rc` (5.51); `rho_a = (L_a/2) gamma_wa` (5.47); `rho'_a = R(eta_c) theta_bw` (5.46); `N_a = ceil(T_a PRF)`. The azimuth resolution does not depend on the chirp.
+
+Handout notes: Table 2 gives `T_a` in microseconds but the values (3.4 s and 0.64 s) are seconds. (5.38) and (5.51) differ by `1/cos theta_rc` when the squint is not zero (`V_r T_a = R(eta_c) theta_bw/cos theta_rc` versus `L_s = R(eta_c) theta_bw`); both are implemented as printed.
+
+Worked values for the defaults: `lambda = 3.18928 cm`, `R_0 = 29 957.4 m`, `G = 28 239.1 m`, `eta_c = -2.0916 s`, edges `67.127 deg` / `73.873 deg`, slant swath `10 275 m`, ground swath `10 880 m`, `T_win = 1656.7 us`, `N_max = 198 800`, `N_swath = 9 426`, `rho_r = 1.328 m`, `rho_g = 1.441 / 1.409 / 1.382 m`, `f_etac = 273.6 Hz`, `Delta f_dop = 442.9 Hz`, `alpha_os,a = 1.355`, `T_a = 3.387 s`, `K_a = 130.8 Hz/s`, `L_s = 846.6 m`, `rho_a = 0.5 m`.
+
+3D view: true-scale figure like Cumming & Wong Fig. 4.1 (sensor path, radar track, P1/P2, nadir, R, R_0, squint and look arcs, plane of zero Doppler, G, X, beam fan, footprint, near/far, swath, synthetic aperture, target). Each element has a label chip with its "?" button (symbolic equation and symbol legend; no substituted values). The chips for range samples (needed versus in the window, with a fits/exceeds badge) and resolutions sit above the footprint. Camera presets: 3/4 view, cross-track, footprint, fit; the camera reframes on load and when the scene size changes more than 3x, otherwise it stays where the user left it. Cards below the figure list the range sampling, range resolution and azimuth values.
 
 ## Numerical conventions
 - `rect(u) = 1` for `-1/2 <= u < 1/2`, else 0. Every window and the chirp use the mask `(x >= -L/2) & (x < L/2)`.
@@ -101,7 +119,7 @@ Simulador_SAR/
 │   ├── src/sar_sim/
 │   │   ├── main.py
 │   │   ├── core/              # registry, metadata decorators, param schemas, hash cache
-│   │   ├── primitives/        # signal/ geometry/ echo/ processing/ quality/
+│   │   ├── primitives/        # signal/ geometry/ (acquisition, beam, swath, azimuth) echo/ processing/ quality/
 │   │   ├── stages/
 │   │   ├── pipelines/
 │   │   ├── render/            # array -> JSON profiles (dB, wrapped/unwrapped phase); later PNG
