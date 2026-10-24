@@ -5,6 +5,8 @@ export type SignalDesignParams = components["schemas"]["SignalDesignParams"];
 export type SignalDesignOut = components["schemas"]["SignalDesignOut"];
 export type PointTargetParams = components["schemas"]["PointTargetParams"];
 export type PointTargetOut = components["schemas"]["PointTargetOut"];
+export type PhaseErrorParams = components["schemas"]["PhaseErrorParams"];
+export type PhaseErrorOut = components["schemas"]["PhaseErrorOut"];
 export type CatalogOut = components["schemas"]["CatalogOut"];
 export type PrimitiveOut = components["schemas"]["PrimitiveOut"];
 export type WindowName = NonNullable<SignalDesignParams["window"]>;
@@ -42,6 +44,10 @@ export async function runSignalDesign(body: SignalDesignParams, signal?: AbortSi
 
 export async function runPointTarget(body: PointTargetParams, signal?: AbortSignal) {
   return unwrap(await api.POST("/stages/point_target_analysis", { body, signal }));
+}
+
+export async function runPhaseError(body: PhaseErrorParams, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/phase_error_analysis", { body, signal }));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

@@ -68,6 +68,259 @@
         "title": "ParamOut",
         "type": "object"
       },
+      "PhaseErrorOut": {
+        "description": "Point-target quality under a quadratic phase error and its sweep (SI units, dB, %).",
+        "properties": {
+          "chip_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chip Db",
+            "type": "array"
+          },
+          "chip_time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chip Time",
+            "type": "array"
+          },
+          "chirp_rate_error": {
+            "title": "Chirp Rate Error",
+            "type": "number"
+          },
+          "ideal_chip_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Ideal Chip Db",
+            "type": "array"
+          },
+          "ideal_chip_time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Ideal Chip Time",
+            "type": "array"
+          },
+          "irw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irw"
+          },
+          "irw_broadening_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irw Broadening Percent"
+          },
+          "islr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Islr"
+          },
+          "pslr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pslr"
+          },
+          "qpe": {
+            "title": "Qpe",
+            "type": "number"
+          },
+          "sweep_irw_broadening_percent": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Sweep Irw Broadening Percent",
+            "type": "array"
+          },
+          "sweep_islr": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Sweep Islr",
+            "type": "array"
+          },
+          "sweep_pslr": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Sweep Pslr",
+            "type": "array"
+          },
+          "sweep_qpe": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Sweep Qpe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chirp_rate_error",
+          "qpe",
+          "ideal_chip_time",
+          "ideal_chip_db",
+          "chip_time",
+          "chip_db",
+          "irw",
+          "irw_broadening_percent",
+          "pslr",
+          "islr",
+          "sweep_qpe",
+          "sweep_irw_broadening_percent",
+          "sweep_pslr",
+          "sweep_islr"
+        ],
+        "title": "PhaseErrorOut",
+        "type": "object"
+      },
+      "PhaseErrorParams": {
+        "description": "Parameters of the ``phase_error_analysis`` stage (SI units).",
+        "properties": {
+          "chip_size": {
+            "default": 32,
+            "maximum": 128.0,
+            "minimum": 8.0,
+            "title": "Chip Size",
+            "type": "integer"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "chirp_rate_error": {
+            "default": 0.0,
+            "title": "Chirp Rate Error",
+            "type": "number"
+          },
+          "filter_design": {
+            "default": "replica",
+            "enum": [
+              "replica",
+              "analytic"
+            ],
+            "title": "Filter Design",
+            "type": "string"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "main_lobe_factor": {
+            "default": 2.8,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10.0,
+            "title": "Main Lobe Factor",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "target_delay": {
+            "default": 0.0,
+            "title": "Target Delay",
+            "type": "number"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "upsample_factor": {
+            "default": 16,
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Upsample Factor",
+            "type": "integer"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate"
+        ],
+        "title": "PhaseErrorParams",
+        "type": "object"
+      },
       "PointTargetOut": {
         "description": "Compression result and image quality parameters (SI units, dB where named).",
         "properties": {
@@ -632,6 +885,48 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/stages/phase_error_analysis": {
+      "post": {
+        "description": "Measure point-target quality under a quadratic phase error and sweep it.",
+        "operationId": "run_phase_error_analysis",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhaseErrorParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseErrorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Phase Error Analysis",
+        "tags": [
+          "stages"
         ]
       }
     },

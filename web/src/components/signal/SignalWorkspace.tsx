@@ -20,7 +20,7 @@ const VIOLET = "#a78bfa";
 export function SignalWorkspace() {
   const [ui, setUi] = useState<SignalUiParams>(DEFAULT_SIGNAL_PARAMS);
   const debounced = useDebouncedValue(ui, 300);
-  const { signal, pointTarget, error, loading } = useSignalWorkspace(debounced);
+  const { signal, pointTarget, phaseError, error, loading } = useSignalWorkspace(debounced);
 
   const plots = useMemo(() => {
     if (!signal) return null;
@@ -64,6 +64,27 @@ export function SignalWorkspace() {
     };
   }, [pointTarget]);
 
+  const qpeView = useMemo(() => {
+    if (!phaseError) return null;
+    const x = phaseError.sweep_qpe.map(Math.abs);
+    return {
+      marker: [{ x: Math.abs(phaseError.qpe), label: "QPE" }],
+      chip: [
+        { label: "QPE = 0", color: GREEN, x: phaseError.ideal_chip_time, y: phaseError.ideal_chip_db } satisfies Series,
+        { label: "with QPE", color: ROSE, x: phaseError.chip_time, y: phaseError.chip_db } satisfies Series,
+      ],
+      broadening: [
+        { label: "ΔIRW", color: VIOLET, x, y: phaseError.sweep_irw_broadening_percent } satisfies Series,
+      ],
+      sidelobes: [
+        { label: "PSLR", color: SKY, x, y: phaseError.sweep_pslr } satisfies Series,
+        { label: "ISLR", color: AMBER, x, y: phaseError.sweep_islr } satisfies Series,
+      ],
+    };
+  }, [phaseError]);
+
+  const orDash = (v: number | null, show: (x: number) => string) => (v === null ? "—" : show(v));
+
   const windowPrimitive = `${ui.window}_window`;
   const filterPrimitive = `${ui.filterDesign}_matched_filter`;
 
@@ -85,7 +106,7 @@ export function SignalWorkspace() {
             )}
           </GlassPanel>
         )}
-        {!signal || !plots || !pointTarget || !point ? (
+        {!signal || !plots || !pointTarget || !point || !phaseError || !qpeView ? (
           !error && <p className="text-sm text-[var(--color-muted)]">Computing…</p>
         ) : (
           <div className="grid gap-6 xl:grid-cols-2">
@@ -191,6 +212,85 @@ export function SignalWorkspace() {
                   </div>
                 ))}
               </dl>
+            </PlotCard>
+            <PlotCard
+              title="Point target with phase error"
+              subtitle={`QPE = ${formatPhase(phaseError.qpe)} at the band edge`}
+              primitives={[
+                "quadratic_phase_error",
+                "quadratic_phase_error_filter",
+                "pulse_compression",
+                "interpolated_chip",
+              ]}
+            >
+              <LinePlot
+                series={qpeView.chip}
+                xLabel="Time (ns)"
+                yLabel="|chip| (dB, ideal peak = 0)"
+                xScale={1e9}
+                yDomain={[-60, 3]}
+                hLines={[{ y: -3.01, label: "−3 dB" }]}
+              />
+            </PlotCard>
+            <PlotCard
+              title="IRW broadening vs |QPE|"
+              subtitle={`${ui.window} window, relative to QPE = 0`}
+              primitives={[
+                "quadratic_phase_error_filter",
+                "impulse_response_width",
+                "relative_irw_broadening",
+              ]}
+            >
+              <LinePlot
+                series={qpeView.broadening}
+                xLabel="|QPE| (π rad)"
+                yLabel="Broadening (%)"
+                xScale={1 / Math.PI}
+                vLines={qpeView.marker}
+              />
+            </PlotCard>
+            <PlotCard
+              title="PSLR and ISLR vs |QPE|"
+              subtitle="PSLR jumps when the first sidelobe merges into the main lobe"
+              primitives={["peak_sidelobe_ratio", "integrated_sidelobe_ratio"]}
+            >
+              <LinePlot
+                series={qpeView.sidelobes}
+                xLabel="|QPE| (π rad)"
+                yLabel="dB"
+                xScale={1 / Math.PI}
+                vLines={qpeView.marker}
+              />
+            </PlotCard>
+            <PlotCard
+              title="Phase error parameters"
+              primitives={[
+                "quadratic_phase_error",
+                "relative_irw_broadening",
+                "peak_sidelobe_ratio",
+                "integrated_sidelobe_ratio",
+              ]}
+            >
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3">
+                {[
+                  ["Filter chirp-rate error ΔK", `${formatValue(phaseError.chirp_rate_error, 1e9)} kHz/µs`],
+                  ["QPE (band edge)", formatPhase(phaseError.qpe)],
+                  ["IRW with QPE", orDash(phaseError.irw, (v) => `${formatValue(v, 1e-9)} ns`)],
+                  ["IRW broadening", orDash(phaseError.irw_broadening_percent, (v) => `${formatValue(v, 1, 3)} %`)],
+                  ["PSLR", orDash(phaseError.pslr, (v) => `${formatValue(v, 1)} dB`)],
+                  ["ISLR", orDash(phaseError.islr, (v) => `${formatValue(v, 1)} dB`)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
+                    <dd className="font-medium tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {[phaseError.irw, phaseError.pslr, phaseError.islr].includes(null) && (
+                <p className="mt-2 text-xs text-[var(--color-muted)]">
+                  — : not measurable inside the chip; increase the chip size.
+                </p>
+              )}
             </PlotCard>
           </div>
         )}

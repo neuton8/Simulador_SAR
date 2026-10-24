@@ -1,5 +1,6 @@
 import type {
   FilterDesign,
+  PhaseErrorParams,
   PointTargetParams,
   SignalDesignParams,
   WindowName,
@@ -20,6 +21,8 @@ export interface SignalUiParams {
   chipSize: number;
   upsampleFactor: number;
   mainLobeFactor: number;
+  /** Matched-filter chirp-rate error dK/K in percent. */
+  chirpRateErrorPercent: number;
 }
 
 /** Initial form state: the RADARSAT medium-resolution example from the course. */
@@ -36,6 +39,8 @@ export const DEFAULT_SIGNAL_PARAMS: SignalUiParams = {
   chipSize: 32,
   upsampleFactor: 16,
   mainLobeFactor: 2.8,
+  // QPE is about 0.5π for the RADARSAT example.
+  chirpRateErrorPercent: 0.28,
 };
 
 export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {
@@ -58,5 +63,12 @@ export function toPointTargetBody(ui: SignalUiParams): PointTargetParams {
     chip_size: ui.chipSize,
     upsample_factor: ui.upsampleFactor,
     main_lobe_factor: ui.mainLobeFactor,
+  };
+}
+
+export function toPhaseErrorBody(ui: SignalUiParams): PhaseErrorParams {
+  return {
+    ...toPointTargetBody(ui),
+    chirp_rate_error: (ui.chirpRateErrorPercent / 100) * toSI("chirp_rate", ui.chirpRateMHzPerUs),
   };
 }

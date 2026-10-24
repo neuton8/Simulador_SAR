@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import {
+  runPhaseError,
   runPointTarget,
   runSignalDesign,
+  type PhaseErrorOut,
   type PointTargetOut,
   type SignalDesignOut,
 } from "@/lib/api/client";
 import {
+  toPhaseErrorBody,
   toPointTargetBody,
   toSignalDesignBody,
   type SignalUiParams,
@@ -15,10 +18,11 @@ interface WorkspaceState {
   key: string | null;
   signal?: SignalDesignOut;
   pointTarget?: PointTargetOut;
+  phaseError?: PhaseErrorOut;
   error?: string;
 }
 
-/** Runs both stages for the given parameters; keeps the last good result when a request fails. */
+/** Runs the three stages for the given parameters; keeps the last good result when a request fails. */
 export function useSignalWorkspace(ui: SignalUiParams) {
   const key = JSON.stringify(ui);
   const [state, setState] = useState<WorkspaceState>({ key: null });
@@ -28,8 +32,11 @@ export function useSignalWorkspace(ui: SignalUiParams) {
     Promise.all([
       runSignalDesign(toSignalDesignBody(ui), controller.signal),
       runPointTarget(toPointTargetBody(ui), controller.signal),
+      runPhaseError(toPhaseErrorBody(ui), controller.signal),
     ])
-      .then(([signal, pointTarget]) => setState({ key, signal, pointTarget }))
+      .then(([signal, pointTarget, phaseError]) =>
+        setState({ key, signal, pointTarget, phaseError }),
+      )
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const message = err instanceof Error ? err.message : "Request failed.";
@@ -43,6 +50,7 @@ export function useSignalWorkspace(ui: SignalUiParams) {
   return {
     signal: state.signal,
     pointTarget: state.pointTarget,
+    phaseError: state.phaseError,
     error: state.error,
     loading: state.key !== key,
   };

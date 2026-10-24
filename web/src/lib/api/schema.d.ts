@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/phase_error_analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Phase Error Analysis
+         * @description Measure point-target quality under a quadratic phase error and sweep it.
+         */
+        post: operations["run_phase_error_analysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/point_target_analysis": {
         parameters: {
             query?: never;
@@ -96,6 +116,104 @@ export interface components {
             symbol: string;
             /** Unit */
             unit: string;
+        };
+        /**
+         * PhaseErrorOut
+         * @description Point-target quality under a quadratic phase error and its sweep (SI units, dB, %).
+         */
+        PhaseErrorOut: {
+            /** Chip Db */
+            chip_db: number[];
+            /** Chip Time */
+            chip_time: number[];
+            /** Chirp Rate Error */
+            chirp_rate_error: number;
+            /** Ideal Chip Db */
+            ideal_chip_db: number[];
+            /** Ideal Chip Time */
+            ideal_chip_time: number[];
+            /** Irw */
+            irw: number | null;
+            /** Irw Broadening Percent */
+            irw_broadening_percent: number | null;
+            /** Islr */
+            islr: number | null;
+            /** Pslr */
+            pslr: number | null;
+            /** Qpe */
+            qpe: number;
+            /** Sweep Irw Broadening Percent */
+            sweep_irw_broadening_percent: (number | null)[];
+            /** Sweep Islr */
+            sweep_islr: (number | null)[];
+            /** Sweep Pslr */
+            sweep_pslr: (number | null)[];
+            /** Sweep Qpe */
+            sweep_qpe: number[];
+        };
+        /**
+         * PhaseErrorParams
+         * @description Parameters of the ``phase_error_analysis`` stage (SI units).
+         */
+        PhaseErrorParams: {
+            /**
+             * Chip Size
+             * @default 32
+             */
+            chip_size: number;
+            /** Chirp Rate */
+            chirp_rate: number;
+            /**
+             * Chirp Rate Error
+             * @default 0
+             */
+            chirp_rate_error: number;
+            /**
+             * Filter Design
+             * @default replica
+             * @enum {string}
+             */
+            filter_design: "replica" | "analytic";
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Main Lobe Factor
+             * @default 2.8
+             */
+            main_lobe_factor: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+            /**
+             * Target Delay
+             * @default 0
+             */
+            target_delay: number;
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Upsample Factor
+             * @default 16
+             */
+            upsample_factor: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
         };
         /**
          * PointTargetOut
@@ -345,6 +463,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    run_phase_error_analysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhaseErrorParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhaseErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -157,6 +157,14 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             min={0}
           />
         </Group>
+        <Group title="Phase error">
+          <NumberField
+            label="Filter chirp-rate error ΔK/K"
+            unit="%"
+            value={value.chirpRateErrorPercent}
+            onChange={(v) => set("chirpRateErrorPercent", v)}
+          />
+        </Group>
       </div>
     </GlassPanel>
   );
