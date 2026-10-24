@@ -1552,7 +1552,7 @@
         "type": "object"
       },
       "RawDataNode": {
-        "description": "The source: the raw data of the scenario.",
+        "description": "The source: the raw data of the scenario, optionally presummed in azimuth.",
         "properties": {
           "block": {
             "const": "raw_data",
@@ -1567,6 +1567,13 @@
           "input": {
             "title": "Input",
             "type": "null"
+          },
+          "presum": {
+            "default": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Presum",
+            "type": "integer"
           }
         },
         "required": [

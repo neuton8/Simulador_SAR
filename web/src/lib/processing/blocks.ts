@@ -12,7 +12,7 @@ export const SINK_BLOCKS: readonly BlockName[] = ["point_target_analysis_2d"];
 
 /** Defaults of every block's params; the compiler checks them against the generated API schema. */
 export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
-  raw_data: {},
+  raw_data: { presum: 1 },
   range_fft: { zero_padding: true },
   range_ifft: {},
   azimuth_fft: { zero_padding: true },
@@ -100,7 +100,7 @@ const REFERENCE_RANGE: FieldSpec = {
 
 /** Form fields of each block's parameter panel, in display order. */
 export const FIELDS: Record<BlockName, FieldSpec[]> = {
-  raw_data: [],
+  raw_data: [{ key: "presum", label: "Azimuth presum factor k", kind: "number", range: [1, 16], integer: true }],
   range_fft: [ZERO_PADDING],
   range_ifft: [],
   azimuth_fft: [ZERO_PADDING],

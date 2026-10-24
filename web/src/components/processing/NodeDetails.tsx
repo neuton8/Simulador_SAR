@@ -41,6 +41,9 @@ interface NodeDetailsProps {
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40 disabled:hover:border-white/15 disabled:hover:text-[var(--color-muted)]";
 
+const PRESUM_TEXT =
+  "Presum k low-pass filters the pulses around the Doppler centroid and keeps every k-th one, so the matrix has k times fewer rows. Use it when the raw data is over the 2^24-sample limit, and keep PRF/k above the Doppler bandwidth (≈ 0.886·2V/Lₐ).";
+
 function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNodeModel }) {
   const { graph, catalog, run, connected, onGraphChange, onSelect } = props;
   const stages = useStageCatalog();
@@ -117,6 +120,7 @@ export function NodeDetails(props: NodeDetailsProps) {
   if (ref.node.kind === "group" && ref.index === null) return <GroupDetails {...props} group={ref.node} />;
   const instance = instanceOf(ref);
   if (!instance) return null;
+  const presum = Number(instance.params.presum ?? 1);
 
   const meta = catalog?.blocks.get(instance.block);
   const stage = meta ? stages?.get(meta.stage) : undefined;
@@ -194,8 +198,9 @@ export function NodeDetails(props: NodeDetailsProps) {
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     {(
                       [
-                        ["Matrix Na × Nr", `${out.num_pulses} × ${out.num_samples}`],
+                        ["Raw grid Na × Nr", `${out.num_pulses} × ${out.num_samples}`],
                         ["PRF", `${formatValue(out.prf, 1)} Hz`],
+                        ["PRF after presum", `${formatValue(out.prf / presum, 1)} Hz`],
                         ["Sampling rate fs", `${formatValue(out.sampling_rate, 1e6)} MHz`],
                         ["Targets", String(out.targets.length)],
                         ["Beam pattern", scenario.scene.beamPattern === "sinc2" ? "sinc²" : scenario.scene.beamPattern],
@@ -208,7 +213,14 @@ export function NodeDetails(props: NodeDetailsProps) {
                     ))}
                   </dl>
                 )}
-                <p className="text-[var(--color-muted)]">Set in Scene and Signal.</p>
+                <p className="text-[var(--color-muted)]">Geometry, targets and pulse are set in Scene and Signal.</p>
+                <BlockParamsForm
+                  instance={instance}
+                  signal={scenario.signal}
+                  onParams={(params) => edit((b) => ({ ...b, params }))}
+                  onFollowSignal={() => undefined}
+                />
+                <p className="text-[var(--color-muted)]">{PRESUM_TEXT}</p>
               </div>
             ) : (
               <BlockParamsForm

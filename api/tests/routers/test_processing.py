@@ -309,4 +309,26 @@ class TestSchemaMatchesRegistry:
     def test_raw_data_scenario_fields(self):
         parameters = set(inspect.signature(list_blocks()[0].function).parameters)
         assert list_blocks()[0].name == "raw_data"
-        assert parameters == set(RAW_DATA_FIELDS)
+        assert parameters == set(RAW_DATA_FIELDS) | {"presum"}
+
+
+class TestPresum:
+    FAST = {**SCENARIO, "prf": 2400.0}
+
+    def test_presummed_chain_runs(self):
+        nodes = _by_id(_run([{**CHAIN[0], "presum": 4}, *CHAIN[1:]], self.FAST))
+        assert all(n["status"] == "done" for n in nodes.values())
+        view = nodes["raw"]["view"]
+        assert (view["num_rows"], view["num_cols"]) == (4590, 1231)
+        assert view["azimuth_axis"]["step"] == pytest.approx(1 / 600)
+        assert view["azimuth_axis"]["start"] == pytest.approx(-3551 / 600)
+
+    def test_oversized_raw_names_the_presum(self):
+        nodes = _by_id(_run(CHAIN, self.FAST))
+        assert nodes["raw"]["status"] == "error"
+        assert "presum factor of the Raw data block to at least 2" in nodes["raw"]["error"]
+        assert [nodes[i]["status"] for i in ("rf", "rc", "ri")] == ["blocked"] * 3
+
+    @pytest.mark.parametrize("presum", [0, 17])
+    def test_presum_out_of_range_is_rejected(self, presum):
+        assert _run([{**CHAIN[0], "presum": presum}, *CHAIN[1:]]).status_code == 422

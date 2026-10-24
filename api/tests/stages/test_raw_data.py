@@ -4,7 +4,14 @@ import math
 import numpy as np
 import pytest
 
-from sar_sim.stages.raw_data import raw_data, raw_data_grid
+import sar_sim.stages.raw_data as raw_data_module
+from sar_sim.core.blocks import AxisState
+from sar_sim.stages.azimuth_compression import azimuth_compression
+from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
+from sar_sim.stages.range_compression import range_compression
+from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source
+from sar_sim.stages.rcmc import rcmc
+from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
 
 C = 299_792_458.0
 # Airborne X-band example (handout Table 2, aircraft column) with the aircraft chirp
@@ -196,3 +203,95 @@ class TestErrors:
             raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(0, 1, 0))
         with pytest.raises(ValueError, match="start"):
             raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(1231, 1, 1))
+
+
+GEOMETRY = {
+    k: AIRCRAFT[k]
+    for k in ("altitude", "look_angle", "squint", "velocity", "carrier_frequency", "antenna_length")
+}
+
+
+@pytest.fixture(scope="module")
+def presummed():
+    return raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=4)
+
+
+def _quality(data):
+    chain = range_compression(range_fft(data), 10e-6, 10e12, 120e6)
+    chain = azimuth_fft(
+        range_ifft(chain), AIRCRAFT["squint"], AIRCRAFT["velocity"], AIRCRAFT["carrier_frequency"]
+    )
+    chain = rcmc(
+        chain,
+        AIRCRAFT["altitude"],
+        AIRCRAFT["look_angle"],
+        AIRCRAFT["velocity"],
+        AIRCRAFT["carrier_frequency"],
+    )
+    image = azimuth_ifft(azimuth_compression(chain, **GEOMETRY))
+    report = point_target_analysis_2d(
+        image, **GEOMETRY, pulse_duration=10e-6, chirp_rate=10e12, targets=CENTRE
+    )
+    return report.targets[0]
+
+
+class TestRawDataSourcePresum:
+    def test_axes_and_shape(self, presummed):
+        assert presummed.data.shape == (4590, 1231)
+        assert presummed.data.dtype == np.complex64
+        assert presummed.azimuth == AxisState("time", 600.0, -3551, 4590, 4590)
+        assert presummed.range == AxisState("time", 120e6, 23382, 1231, 1231)
+
+    def test_presum_one_is_unchanged(self):
+        one = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=1)
+        default = raw_data_source(**AIRCRAFT, targets=CENTRE)
+        assert np.array_equal(one.data, default.data)
+
+    def test_chunks_do_not_change_the_result(self, presummed, monkeypatch):
+        monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**18)
+        small = raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=4)
+        np.testing.assert_allclose(
+            small.data, presummed.data, rtol=0, atol=1e-5 * np.abs(presummed.data).max()
+        )
+
+    def test_focuses_like_the_lower_prf(self, presummed):
+        a = _quality(presummed)
+        b = _quality(raw_data_source(**AIRCRAFT, targets=CENTRE))
+        assert a.irw_azimuth == pytest.approx(b.irw_azimuth, abs=1e-3)
+        assert a.pslr_azimuth == pytest.approx(b.pslr_azimuth, abs=0.05)
+        assert a.islr_azimuth == pytest.approx(b.islr_azimuth, abs=0.05)
+        assert a.azimuth_error == pytest.approx(b.azimuth_error, abs=0.01)
+        assert a.irw_range == pytest.approx(b.irw_range, abs=1e-3)
+        assert a.peak_magnitude == pytest.approx(b.peak_magnitude, rel=1e-3)
+
+    def test_block_stage(self):
+        assert raw_data_source.__block__.stage == "raw_data_source"
+        steps = raw_data_source.__stage__.steps
+        assert len(steps) == 11
+        assert steps[-1].title == "Presum (optional)"
+
+
+class TestRawDataSourceErrors:
+    @pytest.mark.parametrize("presum", [0, 17])
+    def test_presum_out_of_range(self, presum):
+        with pytest.raises(ValueError, match="presum must lie in"):
+            raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum)
+
+    def test_oversized_suggests_a_presum(self):
+        with pytest.raises(
+            ValueError,
+            match="18358 x 1231 samples.*presum factor of the Raw data block to at least 2",
+        ):
+            raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=1)
+
+    def test_oversized_presummed_suggests_a_larger_factor(self):
+        wide = [(-20000.0, 0.0, 1.0), (20000.0, 0.0, 1.0)]
+        with pytest.raises(
+            ValueError, match="presummed raw data would hold 50295 x 1231.*at least 8"
+        ):
+            raw_data_source(**AIRCRAFT, targets=wide, presum=2)
+
+    def test_input_grid_cap(self):
+        wide = [(-25000.0, 0.0, 1.0), (25000.0, 0.0, 1.0)]
+        with pytest.raises(ValueError, match="before presumming"):
+            raw_data_source(**AIRCRAFT, targets=wide, presum=10)

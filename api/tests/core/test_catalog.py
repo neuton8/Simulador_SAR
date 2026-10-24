@@ -110,17 +110,20 @@ EXPECTED_PRIMITIVES = {
     "samples_per_resolution",
     "integrated_sidelobe_ratio_2d",
     "separable_islr_2d",
+    "presum_window",
+    "presum_filter",
+    "presum_lines",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 32
+    assert len(MODULES) == 33
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 101
+    assert len(EXPECTED_PRIMITIVES) == 104
 
 
 def test_stage_names():
@@ -133,6 +136,7 @@ def test_stage_names():
         "antenna_pattern",
         "raw_data",
         "raw_data_grid",
+        "raw_data_source",
         "range_fft",
         "range_ifft",
         "azimuth_fft",

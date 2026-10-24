@@ -7,7 +7,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 101
+    assert len(data["primitives"]) == 104
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -16,6 +16,7 @@ def test_catalog_contents():
         "antenna_pattern",
         "raw_data",
         "raw_data_grid",
+        "raw_data_source",
         "range_fft",
         "range_ifft",
         "azimuth_fft",
@@ -46,6 +47,7 @@ def test_raw_data_steps():
         assert set(step["primitives"]) <= set(stages["raw_data"]["primitives"])
     with_steps = {
         "raw_data",
+        "raw_data_source",
         "range_fft",
         "range_ifft",
         "azimuth_fft",
@@ -84,7 +86,7 @@ def test_blocks():
     assert rc["produces"] == {"range": None, "azimuth": None}
     assert rc["stage"] == "range_compression"
     assert blocks["raw_data"]["accepts"] is None
-    assert blocks["raw_data"]["stage"] == "raw_data"
+    assert blocks["raw_data"]["stage"] == "raw_data_source"
     stage_names = {s["name"] for s in data["stages"]}
     assert all(b["stage"] in stage_names for b in blocks.values())
 
@@ -104,3 +106,13 @@ def test_pipelines():
     ]
     assert rda["accepts"] == rda["produces"] == {"range": "time", "azimuth": "time"}
     assert set(rda["blocks"]) <= {b["name"] for b in data["blocks"]}
+
+
+def test_raw_data_source_steps():
+    stages = {s["name"]: s for s in client.get("/catalog").json()["stages"]}
+    steps = stages["raw_data_source"]["steps"]
+    assert len(steps) == 11
+    assert [s["title"] for s in steps[:10]] == [s["title"] for s in stages["raw_data"]["steps"]]
+    assert steps[10]["title"] == "Presum (optional)"
+    assert steps[10]["equation"].strip()
+    assert set(steps[10]["primitives"]) <= set(stages["raw_data_source"]["primitives"])

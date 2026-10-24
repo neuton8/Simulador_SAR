@@ -13,11 +13,12 @@ ReferenceRange = Literal["per_bin", "scene_centre"]
 
 
 class RawDataNode(BaseModel, frozen=True):
-    """The source: the raw data of the scenario."""
+    """The source: the raw data of the scenario, optionally presummed in azimuth."""
 
     id: NodeId
     block: Literal["raw_data"]
     input: None = None
+    presum: int = Field(1, ge=1, le=16)
 
 
 class RangeFftNode(BaseModel, frozen=True):

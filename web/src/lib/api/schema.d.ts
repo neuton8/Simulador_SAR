@@ -821,7 +821,7 @@ export interface components {
         };
         /**
          * RawDataNode
-         * @description The source: the raw data of the scenario.
+         * @description The source: the raw data of the scenario, optionally presummed in azimuth.
          */
         RawDataNode: {
             /**
@@ -833,6 +833,11 @@ export interface components {
             id: string;
             /** Input */
             input?: null;
+            /**
+             * Presum
+             * @default 1
+             */
+            presum: number;
         };
         /**
          * RawDataParams

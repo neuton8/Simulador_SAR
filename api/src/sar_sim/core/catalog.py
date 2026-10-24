@@ -19,6 +19,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.processing.matched_filter",
     "sar_sim.primitives.processing.transforms",
     "sar_sim.primitives.processing.rcmc",
+    "sar_sim.primitives.processing.presum",
     "sar_sim.primitives.quality.chip",
     "sar_sim.primitives.quality.peak",
     "sar_sim.primitives.quality.metrics",

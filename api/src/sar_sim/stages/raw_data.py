@@ -23,6 +23,7 @@ from sar_sim.primitives.geometry.acquisition import (
     range_equation,
     wavelength,
 )
+from sar_sim.primitives.geometry.azimuth import doppler_centroid
 from sar_sim.primitives.geometry.beam import beam_edge_angles, beamwidth
 from sar_sim.primitives.geometry.swath import receive_window, samples_in_window
 from sar_sim.primitives.geometry.targets import (
@@ -31,10 +32,16 @@ from sar_sim.primitives.geometry.targets import (
     target_position,
     zero_doppler_time,
 )
+from sar_sim.primitives.processing.presum import presum_filter, presum_lines, presum_window
 from sar_sim.primitives.signal.chirp import chirp
 
 MAX_TARGETS = 16
 MAX_RAW_SAMPLES = 2**24
+MAX_PRESUM = 16
+PRESUM_HALF_LENGTH = 16  # D: half length of the presum filter in presummed pulses
+PRESUM_KAISER_BETA = 8.0
+PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
+MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
 
 RAW_DATA_STEPS: tuple[Step, ...] = (
     Step(
@@ -140,8 +147,9 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
             r"The echoes of all targets add up in one complex matrix: rows are pulses (slow "
             r"time $\eta'$), columns are range samples (fast time $\tau$). The range gate "
             r"runs from the earliest to the latest echo. The Raw data block builds the "
-            r"whole matrix (at most $2^{24}$ samples) and the canvas shows it in dB, decimated "
-            r"by block maximum to at most 1024 pixels per axis."
+            r"whole matrix (at most $2^{24}$ samples, counted after the optional presum) and "
+            r"the canvas shows it in dB, decimated by block maximum to at most 1024 pixels per "
+            r"axis."
         ),
         equation=(
             r"s(\tau, \eta') = \sum_i s_{0,i}(\tau,\ \eta' - \eta_{ca,i}), \qquad "
@@ -149,6 +157,26 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
         ),
         primitives=(range_gate, sample_times, pulse_support),
     ),
+)
+
+
+PRESUM_STEP = Step(
+    title="Presum (optional)",
+    text=(
+        r"With a presum factor $k > 1$ the pulses are low-pass filtered in slow time around "
+        r"the Doppler centroid $f_{\eta_c}$ and only every $k$-th one is kept, so the matrix "
+        r"has $k$ times fewer rows and its rate is $\mathrm{PRF}/k$. The filter is a "
+        r"Kaiser-windowed sinc ($D = 16$, $\beta = 8$) with unit gain at $f_{\eta_c}$ and its "
+        r"cut-off at $\mathrm{PRF}/(2k)$: flat over the Doppler band, it removes what would "
+        r"alias. Keep $\mathrm{PRF}/k$ above the Doppler bandwidth "
+        r"($\approx 0.886 \cdot 2V_r/L_a$). The pulses are simulated in chunks, so the "
+        r"full-rate matrix is never stored."
+    ),
+    equation=(
+        r"s_k(\tau, q) = \sum_{m=-Dk}^{Dk} h[m]\, s(\tau, \eta'_{kq-m}), \qquad "
+        r"\eta'_{kq} = \frac{kq}{\mathrm{PRF}}"
+    ),
+    primitives=(doppler_centroid, presum_filter, presum_window, presum_lines),
 )
 
 
@@ -594,13 +622,78 @@ RAW_DATA_FIELDS: tuple[str, ...] = (
 )
 
 
+def _min_presum(first_pulse: int, num_pulses: int, num_samples: int) -> int | None:
+    """Smallest presum factor (2..MAX_PRESUM) whose output fits MAX_RAW_SAMPLES, or None."""
+    for factor in range(2, MAX_PRESUM + 1):
+        count = presum_window(first_pulse, num_pulses, factor)[1]
+        if count >= 1 and count * num_samples <= MAX_RAW_SAMPLES:
+            return factor
+    return None
+
+
+def _cap_hint(factor: int | None, verb: str) -> str:
+    """How to bring an oversized raw matrix under the cap."""
+    if factor is None:
+        return "Lower the PRF or move the targets closer together."
+    return f"{verb} at least {factor}, lower the PRF or move the targets closer together."
+
+
 @block(
     name="raw_data",
     title="Raw data",
     category="source",
     produces=Domains("time", "time"),
     scenario=RAW_DATA_FIELDS,
-    stage=raw_data,
+)
+@stage(
+    name="raw_data_source",
+    title="Raw data",
+    params=[
+        Param("altitude", unit="m", symbol="H"),
+        Param("look_angle", unit="rad", symbol="\\theta_l"),
+        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
+        Param("velocity", unit="m/s", symbol="V_r"),
+        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        Param("antenna_length", unit="m", symbol="L_a"),
+        Param("antenna_height", unit="m", symbol="W_a"),
+        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
+        Param("pulse_duration", unit="s", symbol="T"),
+        Param("chirp_rate", unit="Hz/s", symbol="K"),
+        Param("sampling_rate", unit="Hz", symbol="f_s"),
+        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+        Param("presum", unit="", symbol="k", description="azimuth presum factor (1 = none)"),
+    ],
+    primitives=[
+        wavelength,
+        beamwidth,
+        beam_edge_angles,
+        ground_range,
+        receive_window,
+        samples_in_window,
+        target_position,
+        target_closest_range,
+        zero_doppler_time,
+        beam_center_crossing_time,
+        beam_angles,
+        sinc_beam_pattern,
+        two_way_pattern,
+        sinc_support_angle,
+        main_lobe_interval,
+        pulse_window,
+        sample_times,
+        relative_slow_time,
+        range_equation,
+        range_gate,
+        pulse_support,
+        chirp,
+        point_target_echo,
+        doppler_centroid,
+        presum_window,
+        presum_filter,
+        presum_lines,
+    ],
+    steps=(*RAW_DATA_STEPS, PRESUM_STEP),
 )
 def raw_data_source(
     altitude: float,
@@ -616,24 +709,36 @@ def raw_data_source(
     sampling_rate: float,
     targets: Sequence[tuple[float, float, float]],
     beam_pattern: str = "sinc2",
+    presum: int = 1,
 ) -> ProcessingData:
-    """Full raw matrix of the point targets: the source of the processing graph.
+    """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
+
+    The whole matrix is the source of the processing graph. With ``presum`` k > 1 the pulses
+    are simulated in chunks, low-pass filtered in slow time around the Doppler centroid and
+    every k-th one is kept, so the full-rate matrix is never stored.
 
     Parameters
     ----------
-    See :func:`raw_data` (the whole matrix is computed, so its sample cap applies).
+    See :func:`raw_data` for the scene arguments.
+    presum : int, default 1
+        Azimuth presum factor k, in ``[1, MAX_PRESUM]``; 1 keeps every pulse.
 
     Returns
     -------
     ProcessingData
-        Complex64 matrix, rows = pulses and columns = range samples, both in the time domain.
+        Complex64 matrix, rows = pulses at rate PRF / presum and columns = range samples, both
+        in the time domain.
 
     Raises
     ------
     ValueError
-        For the errors of :func:`raw_data`.
+        For the errors of :func:`raw_data`, a presum outside ``[1, MAX_PRESUM]``, a full-rate
+        grid over ``MAX_PRESUM_INPUT_SAMPLES`` (when presum > 1), a presum that leaves no
+        pulse, or an output over ``MAX_RAW_SAMPLES``.
     """
-    r = raw_data(
+    if not 1 <= presum <= MAX_PRESUM:
+        raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
+    grid = raw_data_grid(
         altitude,
         look_angle,
         squint,
@@ -648,9 +753,87 @@ def raw_data_source(
         targets,
         beam_pattern,
     )
-    num_pulses, num_samples = int(r["num_pulses"]), int(r["num_samples"])
+    first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
+    first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
+    sample_axis = AxisState("time", sampling_rate, first_sample, num_samples, num_samples)
+    if presum == 1:
+        if num_pulses * num_samples > MAX_RAW_SAMPLES:
+            raise ValueError(
+                f"The raw data would hold {num_pulses} x {num_samples} samples; the limit is "
+                f"{MAX_RAW_SAMPLES}. "
+                + _cap_hint(
+                    _min_presum(first_pulse, num_pulses, num_samples),
+                    "Set the presum factor of the Raw data block to",
+                )
+            )
+        r = raw_data(
+            altitude,
+            look_angle,
+            squint,
+            velocity,
+            carrier_frequency,
+            antenna_length,
+            antenna_height,
+            prf,
+            pulse_duration,
+            chirp_rate,
+            sampling_rate,
+            targets,
+            beam_pattern,
+        )
+        return ProcessingData(
+            data=r["data"],
+            azimuth=AxisState("time", prf, first_pulse, num_pulses, num_pulses),
+            range=sample_axis,
+        )
+    if num_pulses * num_samples > MAX_PRESUM_INPUT_SAMPLES:
+        raise ValueError(
+            f"The raw data would hold {num_pulses} x {num_samples} samples before presumming; "
+            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or move the targets closer "
+            "together."
+        )
+    first_out, count = presum_window(first_pulse, num_pulses, presum)
+    if count < 1:
+        raise ValueError(f"The presum factor {presum} leaves no pulse of the {num_pulses}.")
+    if count * num_samples > MAX_RAW_SAMPLES:
+        raise ValueError(
+            f"The presummed raw data would hold {count} x {num_samples} samples; the limit is "
+            f"{MAX_RAW_SAMPLES}. "
+            + _cap_hint(
+                _min_presum(first_pulse, num_pulses, num_samples), "Raise the presum factor to"
+            )
+        )
+    centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    taps = presum_filter(presum, centroid, prf, PRESUM_HALF_LENGTH, PRESUM_KAISER_BETA)
+    half = (taps.size - 1) // 2
+    chunk = max(1, (PRESUM_CHUNK_SAMPLES // num_samples - taps.size) // presum + 1)
+    data = np.zeros((count, num_samples), dtype=np.complex64)
+    for q_start in range(first_out, first_out + count, chunk):
+        q_stop = min(q_start + chunk, first_out + count)
+        # Grid rows of the full-rate pulses the chunk's filters cover; rows off the grid stay zero.
+        rows = np.arange(presum * q_start - half, presum * (q_stop - 1) + half + 1) - first_pulse
+        inside = (rows >= 0) & (rows < num_pulses)
+        lines = np.zeros((rows.size, num_samples), dtype=np.complex64)
+        if inside.any():
+            lines[inside] = raw_data(
+                altitude,
+                look_angle,
+                squint,
+                velocity,
+                carrier_frequency,
+                antenna_length,
+                antenna_height,
+                prf,
+                pulse_duration,
+                chirp_rate,
+                sampling_rate,
+                targets,
+                beam_pattern,
+                pulse_rows=rows[inside],
+            )["data"]
+        data[q_start - first_out : q_stop - first_out] = presum_lines(lines, taps, presum)
     return ProcessingData(
-        data=r["data"],
-        azimuth=AxisState("time", prf, int(r["first_pulse"]), num_pulses, num_pulses),
-        range=AxisState("time", sampling_rate, int(r["first_sample"]), num_samples, num_samples),
+        data=data,
+        azimuth=AxisState("time", prf / presum, first_out, count, count),
+        range=sample_axis,
     )
