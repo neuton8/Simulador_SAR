@@ -1,0 +1,723 @@
+{
+  "components": {
+    "schemas": {
+      "CatalogOut": {
+        "description": "All registered primitives and stages.",
+        "properties": {
+          "primitives": {
+            "items": {
+              "$ref": "#/components/schemas/PrimitiveOut"
+            },
+            "title": "Primitives",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageOut"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "primitives",
+          "stages"
+        ],
+        "title": "CatalogOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ParamOut": {
+        "description": "A user-settable argument.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "description",
+          "symbol"
+        ],
+        "title": "ParamOut",
+        "type": "object"
+      },
+      "PointTargetOut": {
+        "description": "Compression result and image quality parameters (SI units, dB where named).",
+        "properties": {
+          "bandwidth": {
+            "title": "Bandwidth",
+            "type": "number"
+          },
+          "chip_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chip Db",
+            "type": "array"
+          },
+          "chip_phase": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chip Phase",
+            "type": "array"
+          },
+          "chip_time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chip Time",
+            "type": "array"
+          },
+          "compressed_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Compressed Db",
+            "type": "array"
+          },
+          "fft_length": {
+            "title": "Fft Length",
+            "type": "integer"
+          },
+          "irw": {
+            "title": "Irw",
+            "type": "number"
+          },
+          "irw_broadening": {
+            "title": "Irw Broadening",
+            "type": "number"
+          },
+          "irw_samples": {
+            "title": "Irw Samples",
+            "type": "number"
+          },
+          "islr": {
+            "title": "Islr",
+            "type": "number"
+          },
+          "main_lobe_factor": {
+            "title": "Main Lobe Factor",
+            "type": "number"
+          },
+          "oversampling_ratio": {
+            "title": "Oversampling Ratio",
+            "type": "number"
+          },
+          "peak_magnitude": {
+            "title": "Peak Magnitude",
+            "type": "number"
+          },
+          "peak_phase": {
+            "title": "Peak Phase",
+            "type": "number"
+          },
+          "peak_position": {
+            "title": "Peak Position",
+            "type": "number"
+          },
+          "pslr": {
+            "title": "Pslr",
+            "type": "number"
+          },
+          "resolution_3db_rect": {
+            "title": "Resolution 3Db Rect",
+            "type": "number"
+          },
+          "time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Time",
+            "type": "array"
+          },
+          "time_bandwidth_product": {
+            "title": "Time Bandwidth Product",
+            "type": "number"
+          }
+        },
+        "required": [
+          "time",
+          "compressed_db",
+          "chip_time",
+          "chip_db",
+          "chip_phase",
+          "peak_position",
+          "peak_magnitude",
+          "peak_phase",
+          "irw",
+          "irw_samples",
+          "irw_broadening",
+          "pslr",
+          "islr",
+          "resolution_3db_rect",
+          "bandwidth",
+          "oversampling_ratio",
+          "time_bandwidth_product",
+          "main_lobe_factor",
+          "fft_length"
+        ],
+        "title": "PointTargetOut",
+        "type": "object"
+      },
+      "PointTargetParams": {
+        "description": "Parameters of the ``point_target_analysis`` stage (SI units).",
+        "properties": {
+          "chip_size": {
+            "default": 32,
+            "maximum": 128.0,
+            "minimum": 8.0,
+            "title": "Chip Size",
+            "type": "integer"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "filter_design": {
+            "default": "replica",
+            "enum": [
+              "replica",
+              "analytic"
+            ],
+            "title": "Filter Design",
+            "type": "string"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "main_lobe_factor": {
+            "default": 2.8,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10.0,
+            "title": "Main Lobe Factor",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "target_delay": {
+            "default": 0.0,
+            "title": "Target Delay",
+            "type": "number"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "upsample_factor": {
+            "default": 16,
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Upsample Factor",
+            "type": "integer"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate"
+        ],
+        "title": "PointTargetParams",
+        "type": "object"
+      },
+      "PrimitiveOut": {
+        "description": "A primitive with its declared equation and symbol legend.",
+        "properties": {
+          "equation": {
+            "title": "Equation",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/ParamOut"
+            },
+            "title": "Params",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "symbols": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Symbols",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "group",
+          "equation",
+          "symbols",
+          "params",
+          "summary"
+        ],
+        "title": "PrimitiveOut",
+        "type": "object"
+      },
+      "SignalDesignOut": {
+        "description": "Profiles of the designed chirp. Times in s, frequencies in Hz, phases in rad.",
+        "properties": {
+          "bandwidth": {
+            "title": "Bandwidth",
+            "type": "number"
+          },
+          "chirp_imag": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chirp Imag",
+            "type": "array"
+          },
+          "chirp_real": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chirp Real",
+            "type": "array"
+          },
+          "frequency": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Frequency",
+            "type": "array"
+          },
+          "instantaneous_frequency": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Instantaneous Frequency",
+            "type": "array"
+          },
+          "num_samples": {
+            "title": "Num Samples",
+            "type": "integer"
+          },
+          "oversampling_ratio": {
+            "title": "Oversampling Ratio",
+            "type": "number"
+          },
+          "phase": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Phase",
+            "type": "array"
+          },
+          "posp_magnitude": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Posp Magnitude",
+            "type": "array"
+          },
+          "posp_phase": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Posp Phase",
+            "type": "array"
+          },
+          "resolution_3db": {
+            "title": "Resolution 3Db",
+            "type": "number"
+          },
+          "spectrum_magnitude": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Spectrum Magnitude",
+            "type": "array"
+          },
+          "spectrum_phase": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Spectrum Phase",
+            "type": "array"
+          },
+          "time": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Time",
+            "type": "array"
+          },
+          "time_bandwidth_product": {
+            "title": "Time Bandwidth Product",
+            "type": "number"
+          },
+          "window": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Window",
+            "type": "array"
+          }
+        },
+        "required": [
+          "time",
+          "chirp_real",
+          "chirp_imag",
+          "phase",
+          "instantaneous_frequency",
+          "window",
+          "frequency",
+          "spectrum_magnitude",
+          "spectrum_phase",
+          "posp_magnitude",
+          "posp_phase",
+          "bandwidth",
+          "time_bandwidth_product",
+          "oversampling_ratio",
+          "resolution_3db",
+          "num_samples"
+        ],
+        "title": "SignalDesignOut",
+        "type": "object"
+      },
+      "SignalDesignParams": {
+        "description": "Parameters of the ``signal_design`` stage (SI units).",
+        "properties": {
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate"
+        ],
+        "title": "SignalDesignParams",
+        "type": "object"
+      },
+      "StageOut": {
+        "description": "A stage and the primitives it composes.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/ParamOut"
+            },
+            "title": "Params",
+            "type": "array"
+          },
+          "primitives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Primitives",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "summary",
+          "params",
+          "primitives"
+        ],
+        "title": "StageOut",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "SAR Simulator API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/catalog": {
+      "get": {
+        "description": "Return every registered primitive (with equation and symbols) and stage.",
+        "operationId": "get_catalog",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Catalog",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/stages/point_target_analysis": {
+      "post": {
+        "description": "Compress a point-target echo and return the quality parameters.",
+        "operationId": "run_point_target_analysis",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointTargetParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointTargetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Point Target Analysis",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/signal_design": {
+      "post": {
+        "description": "Design the chirp and return its time and frequency profiles.",
+        "operationId": "run_signal_design",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalDesignParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalDesignOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Signal Design",
+        "tags": [
+          "stages"
+        ]
+      }
+    }
+  }
+}
