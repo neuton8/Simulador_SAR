@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { DerivedValues } from "@/components/params/DerivedValues";
 import { ParameterPanel } from "@/components/params/ParameterPanel";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "@/lib/scenario/signalParams";
+import { setSignalParams, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useSignalWorkspace } from "@/lib/useSignalWorkspace";
 import { formatPhase, formatValue } from "@/lib/units";
@@ -18,7 +18,8 @@ const GREEN = "#34d399";
 const VIOLET = "#a78bfa";
 
 export function SignalWorkspace() {
-  const [ui, setUi] = useState<SignalUiParams>(DEFAULT_SIGNAL_PARAMS);
+  const ui = useScenario().signal;
+  const hydrated = useHydrated();
   const debounced = useDebouncedValue(ui, 300);
   const { signal, pointTarget, phaseError, error, loading } = useSignalWorkspace(debounced);
 
@@ -91,7 +92,8 @@ export function SignalWorkspace() {
   return (
     <div className="grid gap-6 px-6 pt-24 pb-10 lg:grid-cols-[320px_1fr]">
       <div className="self-start lg:sticky lg:top-24">
-        <ParameterPanel value={ui} onChange={setUi} />
+        {/* NumberField copies its value into state once; remount after hydration so the stored scenario shows. */}
+        <ParameterPanel key={hydrated ? "stored" : "default"} value={ui} onChange={setSignalParams} />
       </div>
       <div className="min-w-0 space-y-6">
         <DerivedValues signal={signal} pointTarget={pointTarget} />

@@ -26,6 +26,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 - Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
+- The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`), persisted in `localStorage` under `sar-sim:scenario:v1` (bump the suffix whenever `Scenario` changes shape). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
 - The API caches intermediates keyed by a hash of the params.
 - Scenarios are saved/loaded as JSON files (`api/scenarios/`).
 - Frontend API types are generated from the FastAPI OpenAPI schema (openapi-typescript), not hand-written.
@@ -36,6 +37,8 @@ Three workspaces:
 1. Signal: waveform/chirp design.
 2. Scene: imaging area, geometry, targets.
 3. Processing: the stepper chain that produces the final image.
+
+Workspaces form a chain: each one designs its part of the one browser scenario, and later workspaces use it read-only with a link back to edit it.
 
 ## Milestone 1
 Signal + Scene + raw echo generation, plus the registry, catalog and "?" equation system. The Signal workspace also covers range compression of the designed chirp and the 1D point-target analysis. The Processing workspace is scaffolded but empty because the 2D processing algorithm is undecided.
@@ -64,6 +67,9 @@ Derived values: bandwidth `B = |K|T`, time-bandwidth product `TBP = |K|T^2`, ove
 Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). the `phase_error_analysis` stage (`QPE = πΔK(T/2)^2`, chip with QPE versus the ideal chip, IRW broadening % relative to QPE = 0, PSLR, ISLR, and their sweep over |QPE| ∈ [0, max(0.8π, |QPE|)] in 41 points signed like the QPE; Cumming & Wong Fig. 3.14). 2D metrics exist as primitives only.
 
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
+
+## Scene workspace
+Today it shows the transmitted pulse inherited from Signal (T, K, f_s, B, TBP, alpha_os, N_p) read-only with an "Edit in Signal" link, plus the unweighted chirp plot. It inherits only T, K and f_s: the smoothing window and matched filter apply on reception, in Processing. Geometry, imaging area and point targets are not built yet.
 
 ## Numerical conventions
 - `rect(u) = 1` for `-1/2 <= u < 1/2`, else 0. Every window and the chirp use the mask `(x >= -L/2) & (x < L/2)`.
@@ -106,7 +112,7 @@ Simulador_SAR/
 └── web/                       # Next.js (pnpm)
     └── src/
         ├── app/               # signal/ scene/ processing/
-        ├── components/        # glass/ plots/ equation/ stepper/
+        ├── components/        # glass/ params/ plots/ equation/ signal/ scene/ stepper/
         ├── lib/               # api/ (generated types + client), scenario/
         └── styles/            # Tailwind tokens, ambient background
 ```
