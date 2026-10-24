@@ -1,0 +1,24 @@
+"""Import every primitive and stage module so the registry is fully populated."""
+
+import importlib
+
+MODULES: tuple[str, ...] = (
+    "sar_sim.primitives.signal.axes",
+    "sar_sim.primitives.signal.parameters",
+    "sar_sim.primitives.signal.chirp",
+    "sar_sim.primitives.signal.window",
+    "sar_sim.primitives.signal.spectrum",
+    "sar_sim.primitives.processing.matched_filter",
+    "sar_sim.primitives.quality.chip",
+    "sar_sim.primitives.quality.peak",
+    "sar_sim.primitives.quality.metrics",
+    "sar_sim.primitives.quality.metrics_2d",
+    "sar_sim.stages.signal_design",
+    "sar_sim.stages.point_target_analysis",
+)
+
+
+def load_catalog() -> None:
+    """Import all primitive and stage modules."""
+    for module in MODULES:
+        importlib.import_module(module)

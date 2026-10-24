@@ -1,0 +1,85 @@
+import inspect
+
+from sar_sim.core.catalog import MODULES, load_catalog
+from sar_sim.core.registry import get_primitive, list_primitives, list_stages
+
+EXPECTED_PRIMITIVES = {
+    # signal
+    "time_axis",
+    "frequency_axis",
+    "bandwidth",
+    "time_bandwidth_product",
+    "oversampling_ratio",
+    "chirp_num_samples",
+    "fft_length",
+    "resolution_3db",
+    "chirp",
+    "chirp_phase",
+    "instantaneous_frequency",
+    "rectangular_window",
+    "kaiser_window",
+    "hamming_window",
+    "hann_window",
+    "taylor_window",
+    "fourier_transform",
+    "inverse_fourier_transform",
+    "posp_spectrum",
+    # processing
+    "replica_matched_filter",
+    "analytic_matched_filter",
+    "pulse_compression",
+    # quality
+    "peak_index",
+    "interpolated_chip",
+    "interpolated_chip_2d",
+    "peak_position",
+    "peak_position_2d",
+    "peak_magnitude",
+    "peak_phase",
+    "peak_profile",
+    "impulse_response_width",
+    "peak_sidelobe_ratio",
+    "integrated_sidelobe_ratio",
+    "irw_broadening",
+    "samples_per_resolution",
+    "integrated_sidelobe_ratio_2d",
+    "separable_islr_2d",
+}
+
+
+def test_modules_listed():
+    assert len(MODULES) == 12
+
+
+def test_primitive_names():
+    load_catalog()
+    assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
+    assert len(EXPECTED_PRIMITIVES) == 37
+
+
+def test_stage_names():
+    load_catalog()
+    assert {m.name for m in list_stages()} == {"signal_design", "point_target_analysis"}
+
+
+def test_param_names_are_function_arguments():
+    load_catalog()
+    for meta in [*list_primitives(), *list_stages()]:
+        arguments = inspect.signature(meta.function).parameters
+        for param in meta.params:
+            assert param.name in arguments, f"{meta.name}: {param.name}"
+
+
+def test_symbols_cover_param_symbols():
+    load_catalog()
+    for meta in list_primitives():
+        for param in meta.params:
+            if param.symbol:
+                assert param.symbol in meta.symbols, f"{meta.name}: {param.symbol}"
+
+
+def test_stage_primitives_resolve():
+    load_catalog()
+    for stage_meta in list_stages():
+        for name in stage_meta.primitives:
+            get_primitive(name)
