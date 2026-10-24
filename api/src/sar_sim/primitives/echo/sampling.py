@@ -173,21 +173,26 @@ def sample_times(indices: np.ndarray, first_index: int, rate: float) -> np.ndarr
     name="pulse_support",
     group="echo",
     equation=(
-        r"m_k(\eta) = \left\lfloor \left(\frac{2R(\eta)}{c} - \frac{T}{2}\right) f_s "
-        r"\right\rfloor - m_0 + k, \quad k = 0, \dots, \lceil T f_s \rceil + 1"
+        r"m_k(\eta) = m_g + s\left(\left\lceil \frac{\lfloor (2R(\eta)/c - T/2) f_s \rfloor"
+        r" - m_0 - m_g}{s} \right\rceil + k\right), \quad k = 0, \dots, "
+        r"\left\lceil \frac{\lceil T f_s \rceil + 2}{s} \right\rceil - 1"
     ),
     symbols={
-        "m_k": "range-gate column of the k-th sample covering the pulse",
+        "m_k": "range-gate column of the k-th output sample covering the pulse",
         "R(\\eta)": "slant range at each pulse (m)",
         "c": "speed of light (m/s)",
         "T": "pulse duration (s)",
         "f_s": "range sampling rate (Hz)",
         "m_0": "index of the first range sample of the gate",
+        "m_g": "first gate column of the output grid",
+        "s": "stride of the output grid (samples)",
     },
     params=[
         Param("gate_first_index", unit="", symbol="m_0"),
         _PULSE,
         _FS,
+        Param("grid_start", unit="", symbol="m_g"),
+        Param("grid_stride", unit="", symbol="s"),
     ],
 )
 def pulse_support(
@@ -195,8 +200,13 @@ def pulse_support(
     gate_first_index: int,
     pulse_duration: float,
     sampling_rate: float,
+    grid_start: int = 0,
+    grid_stride: int = 1,
 ) -> np.ndarray:
-    """Range-gate columns that cover the delayed pulse of every range line.
+    """Range-gate columns of an output grid that cover the delayed pulse of every range line.
+
+    The output grid holds the gate columns ``grid_start + grid_stride * j``; with the defaults
+    it is every column, so the result is the whole support of the pulse.
 
     Parameters
     ----------
@@ -208,18 +218,22 @@ def pulse_support(
         Pulse duration T in seconds, > 0.
     sampling_rate : float
         Complex sampling rate f_s in Hz, > 0.
+    grid_start : int, default 0
+        Gate column m_g of the first output sample.
+    grid_stride : int, default 1
+        Stride s of the output grid in samples, >= 1.
 
     Returns
     -------
     numpy.ndarray
-        Shape ``(N, ceil(T f_s) + 2)``, int64. Consecutive columns within a row; may fall
-        outside the gate (callers mask them).
+        Shape ``(N, ceil((ceil(T f_s) + 2) / s))``, int64. Gate columns on the output grid, in
+        steps of ``s`` within a row; may fall outside the gate or the grid (callers mask them).
 
     Raises
     ------
     ValueError
         If ``range_history`` is not 1D, is empty or holds a value ``<= 0``, or
-        ``pulse_duration <= 0`` or ``sampling_rate <= 0``.
+        ``pulse_duration <= 0``, ``sampling_rate <= 0`` or ``grid_stride < 1``.
     """
     r = np.asarray(range_history, dtype=float)
     if r.ndim != 1:
@@ -230,6 +244,11 @@ def pulse_support(
         raise ValueError("range_history must be > 0.")
     _check_positive("pulse_duration", pulse_duration)
     _check_positive("sampling_rate", sampling_rate)
+    if grid_stride < 1:
+        raise ValueError(f"grid_stride must be >= 1, got {grid_stride}.")
     first = np.floor((2 * r / SPEED_OF_LIGHT - pulse_duration / 2) * sampling_rate).astype(np.int64)
-    width = math.ceil(pulse_duration * sampling_rate) + 2
-    return (first - gate_first_index)[:, None] + np.arange(width, dtype=np.int64)[None, :]
+    first -= gate_first_index
+    width = math.ceil((math.ceil(pulse_duration * sampling_rate) + 2) / grid_stride)
+    # First grid column at or after the start of the support (ceiling division).
+    j0 = -(-(first - grid_start) // grid_stride)
+    return grid_start + grid_stride * (j0[:, None] + np.arange(width, dtype=np.int64)[None, :])

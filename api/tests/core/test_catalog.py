@@ -116,6 +116,7 @@ def test_stage_names():
         "scene_geometry",
         "antenna_pattern",
         "raw_data",
+        "raw_data_grid",
     }
 
 

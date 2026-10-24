@@ -138,15 +138,227 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
         text=(
             r"The echoes of all targets add up in one complex matrix: rows are pulses (slow "
             r"time $\eta'$), columns are range samples (fast time $\tau$). The range gate "
-            r"runs from the earliest to the latest echo."
+            r"runs from the earliest to the latest echo. Only the samples on the displayed "
+            r"grid are computed (at most 1024 pulses $\times$ 1024 samples per view), so a "
+            r"scene of any size can be shown."
         ),
         equation=(
             r"s(\tau, \eta') = \sum_i s_{0,i}(\tau,\ \eta' - \eta_{ca,i}), \qquad "
             r"m_0 = \left\lfloor\left(\frac{2R_{min}}{c} - \frac{T}{2}\right)f_s\right\rfloor"
         ),
-        primitives=(range_gate, sample_times),
+        primitives=(range_gate, sample_times, pulse_support),
     ),
 )
+
+
+@stage(
+    name="raw_data_grid",
+    title="Raw data grid",
+    params=[
+        Param("altitude", unit="m", symbol="H"),
+        Param("look_angle", unit="rad", symbol="\\theta_l"),
+        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
+        Param("velocity", unit="m/s", symbol="V_r"),
+        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        Param("antenna_length", unit="m", symbol="L_a"),
+        Param("antenna_height", unit="m", symbol="W_a"),
+        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
+        Param("pulse_duration", unit="s", symbol="T"),
+        Param("chirp_rate", unit="Hz/s", symbol="K"),
+        Param("sampling_rate", unit="Hz", symbol="f_s"),
+        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+    ],
+    primitives=[
+        wavelength,
+        beamwidth,
+        beam_edge_angles,
+        ground_range,
+        receive_window,
+        samples_in_window,
+        target_position,
+        target_closest_range,
+        zero_doppler_time,
+        beam_center_crossing_time,
+        beam_angles,
+        sinc_beam_pattern,
+        two_way_pattern,
+        sinc_support_angle,
+        main_lobe_interval,
+        pulse_window,
+        sample_times,
+        relative_slow_time,
+        range_equation,
+        range_gate,
+    ],
+)
+def raw_data_grid(
+    altitude: float,
+    look_angle: float,
+    squint: float,
+    velocity: float,
+    carrier_frequency: float,
+    antenna_length: float,
+    antenna_height: float,
+    prf: float,
+    pulse_duration: float,
+    chirp_rate: float,
+    sampling_rate: float,
+    targets: Sequence[tuple[float, float, float]],
+    beam_pattern: str = "sinc2",
+) -> dict[str, np.ndarray | float | int]:
+    """Size the raw data of point targets and check them, without computing any sample.
+
+    Pulses are at ``n / PRF`` (absolute slow time eta', zero at x = 0) over the union of the
+    targets' azimuth main lobes, and range samples at ``m / f_s`` from the earliest to the
+    latest echo. Each target's illumination is evaluated on its own pulses only.
+
+    Parameters
+    ----------
+    altitude : float
+        Platform altitude H in meters, > 0.
+    look_angle : float
+        Look angle theta_l in radians, in (0, pi/2).
+    squint : float
+        Squint angle theta_{r,c} in radians; positive looks forward.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    carrier_frequency : float
+        Carrier frequency f_0 in Hz, > 0.
+    antenna_length : float
+        Azimuth antenna length L_a in meters, > 0.
+    antenna_height : float
+        Elevation antenna dimension W_a in meters, > 0.
+    prf : float
+        Pulse repetition frequency in Hz, > 0.
+    pulse_duration : float
+        Pulse duration T in seconds, > 0.
+    chirp_rate : float
+        Signed chirp rate K in Hz/s, nonzero.
+    sampling_rate : float
+        Complex range sampling rate f_s in Hz, > 0.
+    targets : sequence of tuple of float
+        ``(along_track_offset, cross_track_offset, amplitude)`` of each target in meters,
+        meters and amplitude > 0, offsets from the scene centre ``(0, G)``. Between 1 and
+        ``MAX_TARGETS`` targets.
+    beam_pattern : str, default "sinc2"
+        Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
+
+    Returns
+    -------
+    dict
+        Integers ``first_pulse``, ``num_pulses``, ``first_sample``, ``num_samples``,
+        ``max_samples`` (samples that fit in the receive window); ``wavelength`` (m),
+        ``scene_ground_range`` (G, m), ``azimuth_beamwidth`` and ``elevation_beamwidth`` (rad);
+        per-target arrays of shape (n_targets,): ``target_along_track`` (x, m),
+        ``target_ground_range`` (y, m), ``target_amplitude``, ``target_closest_range`` (m),
+        ``target_zero_doppler_time`` (s), ``target_beam_center_time`` (eta_c relative to zero
+        Doppler, s), ``target_elevation_angle`` (rad), ``target_elevation_weight`` (p_el
+        squared), ``target_elevation_pattern`` (one-way p_el), and the integers
+        ``target_first_pulse`` and ``target_num_pulses`` of each target's own pulse window.
+
+    Raises
+    ------
+    ValueError
+        If an argument is invalid, ``beam_pattern`` is unknown, there is no target or more
+        than ``MAX_TARGETS``, a target lies outside the near/far edges of the footprint or is
+        not illuminated, or the echoes span more range samples than the receive window holds.
+    """
+    lam = wavelength(carrier_frequency)
+    az_bw = beamwidth(lam, antenna_length)
+    el_bw = beamwidth(lam, antenna_height)
+    az_s = beam_support_angle(beam_pattern, az_bw)
+    near_angle, far_angle = beam_edge_angles(look_angle, el_bw)
+    g0 = ground_range(altitude, look_angle)
+    near_ground = ground_range(altitude, near_angle)
+    far_ground = ground_range(altitude, far_angle)
+    max_samples = samples_in_window(receive_window(prf, pulse_duration), sampling_rate)
+
+    if not targets:
+        raise ValueError("At least one target is required.")
+    if len(targets) > MAX_TARGETS:
+        raise ValueError(f"At most {MAX_TARGETS} targets, got {len(targets)}.")
+
+    rows = []
+    for i, (dx, dy, amplitude) in enumerate(targets, start=1):
+        x, y = (float(v) for v in target_position(dx, dy, g0)[:2])
+        if not near_ground <= y <= far_ground:
+            raise ValueError(
+                f"Target {i} at ground range {y:.1f} m lies outside the footprint "
+                f"[{near_ground:.1f}, {far_ground:.1f}] m."
+            )
+        _, theta_el = beam_angles(x, y, 0.0, velocity, altitude, look_angle, squint)
+        p_el = float(evaluate_beam_pattern(beam_pattern, theta_el, el_bw))
+        r0 = target_closest_range(altitude, y)
+        eta_ca = zero_doppler_time(x, velocity)
+        eta_c = beam_center_crossing_time(r0, squint, velocity)
+        start, end = main_lobe_interval(eta_ca, r0, velocity, squint, az_s)
+        t_first, t_count = pulse_window(start, end, prf)
+        t_slow = sample_times(np.arange(t_count), t_first, prf)
+        theta_az, _ = beam_angles(x, y, t_slow, velocity, altitude, look_angle, squint)
+        weight = two_way_pattern(evaluate_beam_pattern(beam_pattern, theta_az, az_bw), p_el)
+        lit = weight > 0
+        if not lit.any():
+            raise ValueError(f"Target {i} is not illuminated by any pulse.")
+        r = range_equation(r0, velocity, relative_slow_time(t_slow[lit], eta_ca))
+        rows.append(
+            {
+                "along_track": x,
+                "ground_range": y,
+                "amplitude": float(amplitude),
+                "closest_range": r0,
+                "zero_doppler_time": eta_ca,
+                "beam_center_time": eta_c,
+                "elevation_angle": float(theta_el),
+                "elevation_weight": p_el**2,
+                "elevation_pattern": p_el,
+                "first_pulse": t_first,
+                "num_pulses": t_count,
+                "min_range": float(r.min()),
+                "max_range": float(r.max()),
+            }
+        )
+
+    first_pulse = min(row["first_pulse"] for row in rows)
+    last_pulse = max(row["first_pulse"] + row["num_pulses"] for row in rows)
+    first_sample, num_samples = range_gate(
+        min(row["min_range"] for row in rows),
+        max(row["max_range"] for row in rows),
+        pulse_duration,
+        sampling_rate,
+    )
+    if num_samples > max_samples:
+        raise ValueError(
+            f"The echoes span {num_samples} range samples but the receive window holds only "
+            f"{max_samples}."
+        )
+
+    grid: dict[str, np.ndarray | float | int] = {
+        "first_pulse": first_pulse,
+        "num_pulses": last_pulse - first_pulse,
+        "first_sample": first_sample,
+        "num_samples": num_samples,
+        "max_samples": max_samples,
+        "wavelength": lam,
+        "scene_ground_range": g0,
+        "azimuth_beamwidth": az_bw,
+        "elevation_beamwidth": el_bw,
+    }
+    for key in (
+        "along_track",
+        "ground_range",
+        "amplitude",
+        "closest_range",
+        "zero_doppler_time",
+        "beam_center_time",
+        "elevation_angle",
+        "elevation_weight",
+        "elevation_pattern",
+        "first_pulse",
+        "num_pulses",
+    ):
+        grid[f"target_{key}"] = np.array([row[key] for row in rows])
+    return grid
 
 
 @stage(
@@ -166,6 +378,12 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
         Param("sampling_rate", unit="Hz", symbol="f_s"),
         Param("beam_pattern", unit="", description="name of the one-way pattern"),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+        Param("pulse_rows", unit="", description="rows (pulse indices into the grid) to compute"),
+        Param(
+            "sample_grid",
+            unit="",
+            description="(start, stride, count) of the range columns to compute",
+        ),
     ],
     primitives=[
         wavelength,
@@ -208,11 +426,14 @@ def raw_data(
     sampling_rate: float,
     targets: Sequence[tuple[float, float, float]],
     beam_pattern: str = "sinc2",
-) -> dict[str, np.ndarray | float | int]:
+    pulse_rows: np.ndarray | Sequence[int] | None = None,
+    sample_grid: tuple[int, int, int] | None = None,
+) -> dict[str, np.ndarray | float | int | tuple[int, int, int]]:
     """Simulate the demodulated raw data of point targets (stop-and-go, handout eq. 5.41).
 
-    The raw data of the scene is the sum of the echoes of its targets. Pulses are at
-    ``n / PRF`` (absolute slow time eta', zero at x = 0) and range samples at ``m / f_s``.
+    The raw data of the scene is the sum of the echoes of its targets. Only the requested
+    sub-grid is computed: the given pulses (rows of the grid of ``raw_data_grid``) and the
+    range columns ``start + stride * j``; by default, the whole matrix.
 
     Parameters
     ----------
@@ -244,120 +465,112 @@ def raw_data(
         ``MAX_TARGETS`` targets.
     beam_pattern : str, default "sinc2"
         Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
+    pulse_rows : array_like of int or None, default None
+        Rows to compute, as pulse indices into the grid, in ``[0, num_pulses)``; all when None.
+    sample_grid : tuple of int or None, default None
+        ``(start, stride, count)`` of the range columns to compute, with ``stride >= 1``,
+        ``count >= 1`` and ``0 <= start < num_samples``; every column when None.
 
     Returns
     -------
     dict
-        ``data`` complex64 (num_pulses, num_samples), rows = pulses and columns = range
-        samples; ``slow_time`` (num_pulses,) and ``fast_time`` (num_samples,) in s;
-        integers ``first_pulse``, ``num_pulses``, ``first_sample``, ``num_samples``,
-        ``max_samples`` (samples that fit in the receive window); ``wavelength`` (m) and
-        ``scene_ground_range`` (G, m); per-target arrays of shape (n_targets,):
-        ``target_ground_range`` (m), ``target_closest_range`` (m), ``target_zero_doppler_time``
-        (s), ``target_beam_center_time`` (eta_c relative to zero Doppler, s),
-        ``target_elevation_angle`` (rad) and ``target_elevation_weight`` (p_el squared).
+        Every key of ``raw_data_grid`` plus ``data`` complex64 (len(pulse_rows), count), rows =
+        pulses and columns = range samples; ``slow_time`` (rows,) and ``fast_time`` (count,) in
+        s; ``pulse_rows`` (int array) and ``sample_grid`` ``(start, stride, count)``.
 
     Raises
     ------
     ValueError
-        If an argument is invalid, ``beam_pattern`` is unknown, there is no target or more
-        than ``MAX_TARGETS``, a target lies outside the near/far edges of the footprint or is
-        not illuminated, the echoes span more range samples than the receive window holds, or
-        the matrix would exceed ``MAX_RAW_SAMPLES`` samples.
+        For the errors of ``raw_data_grid``, if ``pulse_rows`` or ``sample_grid`` is invalid, or
+        if the requested sub-grid would exceed ``MAX_RAW_SAMPLES`` samples.
     """
-    lam = wavelength(carrier_frequency)
-    az_bw = beamwidth(lam, antenna_length)
-    el_bw = beamwidth(lam, antenna_height)
-    az_s = beam_support_angle(beam_pattern, az_bw)
-    near_angle, far_angle = beam_edge_angles(look_angle, el_bw)
-    g0 = ground_range(altitude, look_angle)
-    near_ground = ground_range(altitude, near_angle)
-    far_ground = ground_range(altitude, far_angle)
-    max_samples = samples_in_window(receive_window(prf, pulse_duration), sampling_rate)
-
-    if not targets:
-        raise ValueError("At least one target is required.")
-    if len(targets) > MAX_TARGETS:
-        raise ValueError(f"At most {MAX_TARGETS} targets, got {len(targets)}.")
-
-    geometry = []
-    for i, (dx, dy, amplitude) in enumerate(targets, start=1):
-        x, y = target_position(dx, dy, g0)[:2]
-        if not near_ground <= y <= far_ground:
-            raise ValueError(
-                f"Target {i} at ground range {y:.1f} m lies outside the footprint "
-                f"[{near_ground:.1f}, {far_ground:.1f}] m."
-            )
-        _, theta_el = beam_angles(x, y, 0.0, velocity, altitude, look_angle, squint)
-        elevation_weight = float(evaluate_beam_pattern(beam_pattern, theta_el, el_bw))
-        r0 = target_closest_range(altitude, float(y))
-        eta_ca = zero_doppler_time(float(x), velocity)
-        eta_c = beam_center_crossing_time(r0, squint, velocity)
-        interval = main_lobe_interval(eta_ca, r0, velocity, squint, az_s)
-        geometry.append(
-            (float(x), float(y), amplitude, float(theta_el), elevation_weight, r0, eta_ca, eta_c)
-            + interval
-        )
-
-    first_pulse, num_pulses = pulse_window(
-        min(g[8] for g in geometry), max(g[9] for g in geometry), prf
-    )
-    slow_time = sample_times(np.arange(num_pulses), first_pulse, prf)
-
-    lit = []
-    for i, (x, y, amplitude, _, p_el, r0, eta_ca, _, _, _) in enumerate(geometry, start=1):
-        theta_az, _ = beam_angles(x, y, slow_time, velocity, altitude, look_angle, squint)
-        weight = two_way_pattern(evaluate_beam_pattern(beam_pattern, theta_az, az_bw), p_el)
-        rows = np.flatnonzero(weight > 0)
-        if rows.size == 0:
-            raise ValueError(f"Target {i} is not illuminated by any pulse.")
-        r = range_equation(r0, velocity, relative_slow_time(slow_time[rows], eta_ca))
-        lit.append((rows, r, weight[rows], amplitude))
-
-    first_sample, num_samples = range_gate(
-        min(float(r.min()) for _, r, _, _ in lit),
-        max(float(r.max()) for _, r, _, _ in lit),
+    grid = raw_data_grid(
+        altitude,
+        look_angle,
+        squint,
+        velocity,
+        carrier_frequency,
+        antenna_length,
+        antenna_height,
+        prf,
         pulse_duration,
+        chirp_rate,
         sampling_rate,
+        targets,
+        beam_pattern,
     )
-    if num_samples > max_samples:
+    first_pulse = int(grid["first_pulse"])
+    num_pulses = int(grid["num_pulses"])
+    first_sample = int(grid["first_sample"])
+    num_samples = int(grid["num_samples"])
+
+    rows = np.arange(num_pulses) if pulse_rows is None else np.asarray(pulse_rows, dtype=np.int64)
+    if rows.ndim != 1 or rows.size < 1:
+        raise ValueError("pulse_rows must be a non-empty 1D array.")
+    if rows.min() < 0 or rows.max() >= num_pulses:
+        raise ValueError(f"pulse_rows must lie in [0, {num_pulses}).")
+    start, stride, count = (0, 1, num_samples) if sample_grid is None else sample_grid
+    if stride < 1:
+        raise ValueError(f"The sample_grid stride must be >= 1, got {stride}.")
+    if count < 1:
+        raise ValueError(f"The sample_grid count must be >= 1, got {count}.")
+    if not 0 <= start < num_samples:
+        raise ValueError(f"The sample_grid start must lie in [0, {num_samples}), got {start}.")
+    if rows.size * count > MAX_RAW_SAMPLES:
         raise ValueError(
-            f"The echoes span {num_samples} range samples but the receive window holds only "
-            f"{max_samples}."
-        )
-    if num_pulses * num_samples > MAX_RAW_SAMPLES:
-        raise ValueError(
-            f"The raw data would hold {num_pulses} x {num_samples} samples; the limit is "
-            f"{MAX_RAW_SAMPLES}. Move the targets closer together."
+            f"The requested raw data would hold {rows.size} x {count} samples; the limit is "
+            f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    data = np.zeros((num_pulses, num_samples), dtype=np.complex64)
-    for rows, r, weight, amplitude in lit:
-        columns = pulse_support(r, first_sample, pulse_duration, sampling_rate)
+    az_bw = float(grid["azimuth_beamwidth"])
+    slow_time = sample_times(rows, first_pulse, prf)
+    data = np.zeros((rows.size, count), dtype=np.complex64)
+    for i in range(len(targets)):
+        lo = int(grid["target_first_pulse"][i]) - first_pulse
+        hi = lo + int(grid["target_num_pulses"][i])
+        idx = np.flatnonzero((rows >= lo) & (rows < hi))
+        if idx.size == 0:
+            continue
+        x = float(grid["target_along_track"][i])
+        y = float(grid["target_ground_range"][i])
+        theta_az, _ = beam_angles(x, y, slow_time[idx], velocity, altitude, look_angle, squint)
+        weight = two_way_pattern(
+            evaluate_beam_pattern(beam_pattern, theta_az, az_bw),
+            float(grid["target_elevation_pattern"][i]),
+        )
+        keep = weight > 0
+        if not keep.any():
+            continue
+        idx, weight = idx[keep], weight[keep]
+        r = range_equation(
+            float(grid["target_closest_range"][i]),
+            velocity,
+            relative_slow_time(slow_time[idx], float(grid["target_zero_doppler_time"][i])),
+        )
+        columns = pulse_support(
+            r, first_sample, pulse_duration, sampling_rate, grid_start=start, grid_stride=stride
+        )
+        j = (columns - start) // stride
+        valid = (j >= 0) & (j < count) & (columns < num_samples)
         fast = sample_times(columns, first_sample, sampling_rate)
         echo = point_target_echo(
-            fast, r, weight, amplitude, pulse_duration, chirp_rate, carrier_frequency
+            fast,
+            r,
+            weight,
+            float(grid["target_amplitude"][i]),
+            pulse_duration,
+            chirp_rate,
+            carrier_frequency,
         )
-        valid = (columns >= 0) & (columns < num_samples)
-        rows2d = np.broadcast_to(rows[:, None], columns.shape)
+        out_rows = np.broadcast_to(idx[:, None], columns.shape)
         # Columns are unique within a row, so fancy-index += adds every sample once.
-        data[rows2d[valid], columns[valid]] += echo[valid]
+        data[out_rows[valid], j[valid]] += echo[valid]
 
     return {
+        **grid,
         "data": data,
         "slow_time": slow_time,
-        "fast_time": sample_times(np.arange(num_samples), first_sample, sampling_rate),
-        "first_pulse": first_pulse,
-        "num_pulses": num_pulses,
-        "first_sample": first_sample,
-        "num_samples": num_samples,
-        "max_samples": max_samples,
-        "wavelength": lam,
-        "scene_ground_range": g0,
-        "target_ground_range": np.array([g[1] for g in geometry]),
-        "target_closest_range": np.array([g[5] for g in geometry]),
-        "target_zero_doppler_time": np.array([g[6] for g in geometry]),
-        "target_beam_center_time": np.array([g[7] for g in geometry]),
-        "target_elevation_angle": np.array([g[3] for g in geometry]),
-        "target_elevation_weight": np.array([g[4] ** 2 for g in geometry]),
+        "fast_time": sample_times(start + stride * np.arange(count), first_sample, sampling_rate),
+        "pulse_rows": rows,
+        "sample_grid": (start, stride, count),
     }

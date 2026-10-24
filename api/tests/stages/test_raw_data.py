@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from sar_sim.stages.raw_data import raw_data
+from sar_sim.stages.raw_data import raw_data, raw_data_grid
 
 C = 299_792_458.0
 # Airborne X-band example (handout Table 2, aircraft column) with the aircraft chirp
@@ -22,6 +22,25 @@ AIRCRAFT = dict(
     sampling_rate=120e6,
 )
 CENTRE = [(0.0, 0.0, 1.0)]
+FAR_APART = [(-2000.0, 0.0, 1.0), (2000.0, 0.0, 1.0)]
+
+
+class TestRawDataGrid:
+    def test_single_target(self):
+        g = raw_data_grid(**AIRCRAFT, targets=CENTRE)
+        assert g["first_pulse"] == -3551
+        assert g["num_pulses"] == 4591
+        assert g["first_sample"] == 23382
+        assert g["num_samples"] == 1231
+        assert "data" not in g
+        assert g["target_num_pulses"][0] == 4591
+        assert g["target_first_pulse"][0] == -3551
+
+    def test_far_apart_targets_need_no_matrix(self):
+        # eta_ca = -8 s and +8 s: 16 s x 600 Hz = 9600 more pulses than one target
+        g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
+        assert g["num_pulses"] > 4591 + 9000
+        assert g["num_pulses"] * g["num_samples"] > 2**24
 
 
 class TestRawData:
@@ -103,6 +122,38 @@ class TestRawData:
             assert r["target_elevation_weight"][0] == pytest.approx(0.5, abs=1e-3)
 
 
+class TestSubGrid:
+    def test_matches_the_subsampled_full_matrix(self):
+        targets = [(0.0, 0.0, 1.0), (0.0, 300.0, 0.5)]
+        full = raw_data(**AIRCRAFT, targets=targets)
+        rows = np.arange(100, full["data"].shape[0], 7)
+        sub = raw_data(**AIRCRAFT, targets=targets, pulse_rows=rows, sample_grid=(5, 3, 400))
+        np.testing.assert_allclose(
+            sub["data"], full["data"][100::7, 5 : 5 + 3 * 400 : 3], atol=1e-6
+        )
+        np.testing.assert_allclose(sub["slow_time"], full["slow_time"][100::7])
+        np.testing.assert_allclose(sub["fast_time"], full["fast_time"][5 : 5 + 3 * 400 : 3])
+        assert sub["sample_grid"] == (5, 3, 400)
+
+    def test_far_apart_targets_render_on_a_coarse_grid(self):
+        with pytest.raises(ValueError, match="the limit is 16777216"):
+            raw_data(**AIRCRAFT, targets=FAR_APART)
+        g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
+        count = math.ceil(g["num_samples"] / 2)
+        r = raw_data(
+            **AIRCRAFT,
+            targets=FAR_APART,
+            pulse_rows=np.arange(0, g["num_pulses"], 16),
+            sample_grid=(0, 2, count),
+        )
+        energy = np.abs(r["data"]).sum(axis=1)
+        for eta_ca in (-8.0, 8.0):
+            # rows near each beam-centre crossing (eta_ca + eta_c) carry the echo
+            crossing = eta_ca - 2.09164
+            row = int(np.argmin(np.abs(r["slow_time"] - crossing)))
+            assert energy[row] > 0
+
+
 class TestErrors:
     def test_beyond_the_far_edge(self):
         with pytest.raises(ValueError, match="outside the footprint"):
@@ -131,3 +182,17 @@ class TestErrors:
     def test_unknown_beam_pattern(self):
         with pytest.raises(ValueError, match="beam_pattern"):
             raw_data(**AIRCRAFT, targets=CENTRE, beam_pattern="rect")
+
+    def test_pulse_rows_out_of_range(self):
+        with pytest.raises(ValueError, match="pulse_rows"):
+            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[-1])
+        with pytest.raises(ValueError, match="pulse_rows"):
+            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[4591])
+
+    def test_bad_sample_grid(self):
+        with pytest.raises(ValueError, match="stride"):
+            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(0, 0, 10))
+        with pytest.raises(ValueError, match="count"):
+            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(0, 1, 0))
+        with pytest.raises(ValueError, match="start"):
+            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(1231, 1, 1))

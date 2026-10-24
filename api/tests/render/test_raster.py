@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from sar_sim.render.raster import (
-    block_max,
     clamp_view,
     decimation_stride,
     encode_png_gray,
@@ -42,25 +41,6 @@ class TestDecimationStride:
             decimation_stride(0)
         with pytest.raises(ValueError, match="max_pixels"):
             decimation_stride(10, 0)
-
-
-class TestBlockMax:
-    def test_known_blocks(self):
-        x = np.arange(25, dtype=float).reshape(5, 5)
-        result = block_max(x, 2, 2)
-        # blocks of 2x2 (zero padded at the end): maxima are the bottom-right values
-        expected = np.array([[6, 8, 9], [16, 18, 19], [21, 23, 24]], dtype=float)
-        np.testing.assert_array_equal(result, expected)
-
-    def test_stride_one_is_identity(self):
-        x = np.random.default_rng(0).random((4, 6))
-        np.testing.assert_array_equal(block_max(x, 1, 1), x)
-
-    def test_validation(self):
-        with pytest.raises(ValueError, match="2D"):
-            block_max(np.zeros(4), 2, 2)
-        with pytest.raises(ValueError, match="strides"):
-            block_max(np.zeros((2, 2)), 0, 1)
 
 
 class TestToGray:

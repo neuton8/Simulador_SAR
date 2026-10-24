@@ -15,6 +15,7 @@ def test_catalog_contents():
         "scene_geometry",
         "antenna_pattern",
         "raw_data",
+        "raw_data_grid",
     }
 
 

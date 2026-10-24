@@ -52,39 +52,6 @@ def decimation_stride(count: int, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
     return math.ceil(count / max_pixels)
 
 
-def block_max(x: np.ndarray, row_stride: int, col_stride: int) -> np.ndarray:
-    """Maximum of each ``row_stride x col_stride`` block of a non-negative 2D array.
-
-    Parameters
-    ----------
-    x : numpy.ndarray
-        2D array of values >= 0.
-    row_stride, col_stride : int
-        Block size, >= 1.
-
-    Returns
-    -------
-    numpy.ndarray
-        Shape ``(ceil(rows / row_stride), ceil(cols / col_stride))``; the array is padded with
-        zeros at the end.
-
-    Raises
-    ------
-    ValueError
-        If ``x`` is not 2D or a stride is ``< 1``.
-    """
-    x = np.asarray(x)
-    if x.ndim != 2:
-        raise ValueError(f"x must be 2D, got {x.ndim}D.")
-    if row_stride < 1 or col_stride < 1:
-        raise ValueError(f"strides must be >= 1, got {row_stride} and {col_stride}.")
-    rows = math.ceil(x.shape[0] / row_stride)
-    cols = math.ceil(x.shape[1] / col_stride)
-    padded = np.zeros((rows * row_stride, cols * col_stride), dtype=x.dtype)
-    padded[: x.shape[0], : x.shape[1]] = x
-    return padded.reshape(rows, row_stride, cols, col_stride).max(axis=(1, 3))
-
-
 def to_gray(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
     """Map ``[lo, hi]`` linearly to 0..255 (values outside are clipped).
 

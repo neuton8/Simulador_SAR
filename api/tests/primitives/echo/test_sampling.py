@@ -86,6 +86,25 @@ class TestPulseSupport:
         inside = [m for m in range(columns[0] - 5, columns[-1] + 5) if abs(m / FS - delay) < T / 2]
         assert set(inside) <= set(columns.tolist())
 
+    def test_output_grid(self):
+        r = np.array([30000.123, 30001.5])
+        columns = pulse_support(r, 0, T, FS, grid_start=3, grid_stride=4)
+        # K = ceil((ceil(T fs) + 2) / s) = ceil(1202 / 4) = 301
+        assert columns.shape == (2, 301)
+        assert np.all(columns % 4 == 3)
+        assert np.all(np.diff(columns, axis=1) == 4)
+        for row, rng in enumerate(r):
+            delay = 2 * rng / C
+            lattice = range(3, int(columns[row, -1]) + 8, 4)
+            inside = [m for m in lattice if abs(m / FS - delay) < T / 2]
+            assert set(inside) <= set(columns[row].tolist())
+
+    def test_default_grid_is_every_column(self):
+        r = np.array([30000.123])
+        np.testing.assert_array_equal(
+            pulse_support(r, 7, T, FS, grid_start=0, grid_stride=1), pulse_support(r, 7, T, FS)
+        )
+
     def test_metadata(self):
         _check_metadata(pulse_support)
 
@@ -146,3 +165,7 @@ class TestValidation:
     def test_support_rate(self):
         with pytest.raises(ValueError, match="sampling_rate"):
             pulse_support(np.array([1.0]), 0, T, 0.0)
+
+    def test_support_grid_stride(self):
+        with pytest.raises(ValueError, match="grid_stride"):
+            pulse_support(np.array([1.0]), 0, T, FS, grid_stride=0)

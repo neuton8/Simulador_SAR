@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from sar_sim.core.cache import RAW_DATA_CACHE, RAW_VIEW_CACHE, STAGE_CACHE
+from sar_sim.core.cache import RAW_VIEW_CACHE, STAGE_CACHE
 from sar_sim.main import app
 
 client = TestClient(app)
@@ -26,7 +26,6 @@ SMALL = {"pulse_duration": 10e-6, "chirp_rate": 2e12, "sampling_rate": 24e6}
 @pytest.fixture(autouse=True)
 def clear_cache():
     STAGE_CACHE.clear()
-    RAW_DATA_CACHE.clear()
     RAW_VIEW_CACHE.clear()
 
 
@@ -196,8 +195,7 @@ class TestRawData:
         assert len(data["targets"]) == 1
         assert data["targets"][0]["elevation_weight"] == pytest.approx(1.0, abs=1e-9)
 
-    def test_zoom_window_is_full_resolution_and_reuses_the_matrix(self):
-        client.post("/stages/raw_data", json=RAW)
+    def test_zoom_window_is_full_resolution(self):
         view = {"azimuth_start": 2200, "azimuth_count": 200, "range_start": 0, "range_count": 300}
         response = client.post("/stages/raw_data", json={**RAW, "view": view})
         assert response.status_code == 200
@@ -205,8 +203,6 @@ class TestRawData:
         assert data["azimuth_stride"] == data["range_stride"] == 1
         assert (data["image_height"], data["image_width"]) == (200, 300)
         assert data["view"] == view
-        assert RAW_DATA_CACHE.hits == 1
-        assert RAW_DATA_CACHE.misses == 1
 
     def test_same_request_hits_the_view_cache(self):
         client.post("/stages/raw_data", json=RAW)
@@ -228,6 +224,19 @@ class TestRawData:
             "range_start": 1200,
             "range_count": 31,
         }
+
+    def test_targets_far_apart(self):
+        # 16 s apart in azimuth: more than 2**24 samples in full, but only the displayed grid is
+        # computed.
+        far = [{"along_track": -2000, "cross_track": 0}, {"along_track": 2000, "cross_track": 0}]
+        response = client.post("/stages/raw_data", json={**RAW, "targets": far})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["num_pulses"] > 13000
+        assert data["image_height"] <= 1024
+        assert data["azimuth_stride"] > 1
+        for key in ("magnitude_png", "phase_png", "real_png", "imag_png"):
+            assert data[key].startswith(PNG)
 
     def test_outside_the_footprint(self):
         body = {**RAW, "targets": [{"along_track": 0, "cross_track": 7000, "amplitude": 1}]}

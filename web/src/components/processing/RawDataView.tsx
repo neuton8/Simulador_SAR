@@ -15,9 +15,9 @@ import { useRawData } from "@/lib/useRawData";
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 const FOOTER =
-  "The views show the magnitude, phase, real and imaginary parts. Matrices larger than 1024 samples per " +
-  "axis are decimated (magnitude by block maximum, the others by subsampling); zoom in to see the range " +
-  "chirp fringes and the azimuth phase pattern at full resolution.";
+  "The views are computed only on the displayed grid (at most 1024 pulses × 1024 samples), so a scene " +
+  "of any size can be shown. Decimated views subsample every quantity; zoom in to see the range chirp " +
+  "fringes and the azimuth phase pattern at full resolution.";
 
 /** Axes of the rendered window: fast time in µs (horizontal) and slow time in s (vertical). */
 function axes(raw: RawDataOut) {

@@ -1,30 +1,20 @@
 """Endpoints that run the signal stages."""
 
+import math
+
 import numpy as np
 from fastapi import APIRouter
 
-from sar_sim.core.cache import RAW_DATA_CACHE, RAW_VIEW_CACHE, STAGE_CACHE
+from sar_sim.core.cache import RAW_VIEW_CACHE, STAGE_CACHE
 from sar_sim.render.profiles import (
     magnitude_db,
     masked_unwrapped_phase,
     to_list,
     wrapped_phase,
 )
-from sar_sim.render.raster import (
-    block_max,
-    clamp_view,
-    decimation_stride,
-    png_data_url,
-    to_gray,
-)
+from sar_sim.render.raster import clamp_view, decimation_stride, png_data_url, to_gray
 from sar_sim.schemas.antenna import AntennaPatternOut, AntennaPatternParams
-from sar_sim.schemas.raw_data import (
-    RawDataOut,
-    RawDataParams,
-    RawDataRequest,
-    RawDataView,
-    RawTargetOut,
-)
+from sar_sim.schemas.raw_data import RawDataOut, RawDataRequest, RawDataView, RawTargetOut
 from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
 from sar_sim.schemas.signal import (
     PhaseErrorOut,
@@ -37,7 +27,7 @@ from sar_sim.schemas.signal import (
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
-from sar_sim.stages.raw_data import raw_data
+from sar_sim.stages.raw_data import raw_data, raw_data_grid
 from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
@@ -137,31 +127,30 @@ def _run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     )
 
 
-def _raw_matrix(params: RawDataParams) -> dict:
-    return raw_data(
-        **params.model_dump(exclude={"targets"}),
-        targets=[(t.along_track, t.cross_track, t.amplitude) for t in params.targets],
-    )
-
-
 def _run_raw_data(params: RawDataRequest) -> RawDataOut:
-    base = RawDataParams(**params.model_dump(exclude={"view"}))
-    r = RAW_DATA_CACHE.get_or_compute("raw_data", base, lambda: _raw_matrix(base))
+    kwargs = params.model_dump(exclude={"targets", "view"})
+    targets = [(t.along_track, t.cross_track, t.amplitude) for t in params.targets]
+    grid = raw_data_grid(**kwargs, targets=targets)
     v = params.view
-    rows, cols = r["data"].shape
     a0, na, c0, nc = clamp_view(
-        rows,
-        cols,
+        int(grid["num_pulses"]),
+        int(grid["num_samples"]),
         None if v is None else (v.azimuth_start, v.azimuth_count, v.range_start, v.range_count),
     )
-    crop = r["data"][a0 : a0 + na, c0 : c0 + nc]
     stride_a = decimation_stride(na)
     stride_r = decimation_stride(nc)
-    magnitude = np.abs(crop)
+    # Only the displayed grid is computed, so any matrix size can be shown.
+    r = raw_data(
+        **kwargs,
+        targets=targets,
+        pulse_rows=np.arange(a0, a0 + na, stride_a),
+        sample_grid=(c0, stride_r, math.ceil(nc / stride_r)),
+    )
+    data = r["data"]
+    magnitude = np.abs(data)
     peak = float(magnitude.max())
     scale = peak if peak > 0 else 1.0
-    sub = crop[::stride_a, ::stride_r]
-    targets = [
+    simulated = [
         RawTargetOut(
             along_track=t.along_track,
             cross_track=t.cross_track,
@@ -188,13 +177,13 @@ def _run_raw_data(params: RawDataRequest) -> RawDataOut:
         view=RawDataView(azimuth_start=a0, azimuth_count=na, range_start=c0, range_count=nc),
         azimuth_stride=stride_a,
         range_stride=stride_r,
-        image_width=sub.shape[1],
-        image_height=sub.shape[0],
-        magnitude_png=png_data_url(to_gray(block_max(magnitude, stride_a, stride_r), 0.0, scale)),
-        phase_png=png_data_url(to_gray(np.angle(sub), -np.pi, np.pi)),
-        real_png=png_data_url(to_gray(sub.real, -scale, scale)),
-        imag_png=png_data_url(to_gray(sub.imag, -scale, scale)),
-        targets=targets,
+        image_width=data.shape[1],
+        image_height=data.shape[0],
+        magnitude_png=png_data_url(to_gray(magnitude, 0.0, scale)),
+        phase_png=png_data_url(to_gray(np.angle(data), -np.pi, np.pi)),
+        real_png=png_data_url(to_gray(data.real, -scale, scale)),
+        imag_png=png_data_url(to_gray(data.imag, -scale, scale)),
+        targets=simulated,
     )
 
 
