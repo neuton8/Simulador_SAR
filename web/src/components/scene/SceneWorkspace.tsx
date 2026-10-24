@@ -6,7 +6,6 @@ import { useMemo } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { useCatalog } from "@/lib/api/CatalogProvider";
 import { setSceneParams, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useSceneGeometry } from "@/lib/useSceneGeometry";
@@ -31,7 +30,6 @@ export function SceneWorkspace() {
   const { signal: ui, scene } = useScenario();
   const hydrated = useHydrated();
   const debouncedScene = useDebouncedValue(scene, 300);
-  const catalog = useCatalog();
   const { signal, error: signalError } = useSignalDesign(ui);
   const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
     ui,
@@ -82,7 +80,7 @@ export function SceneWorkspace() {
         )}
         {geometry && applied && broadening !== undefined ? (
           <>
-            <SceneView3D geometry={geometry} scene={applied} catalog={catalog} />
+            <SceneView3D geometry={geometry} scene={applied} />
             <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
           </>
         ) : (

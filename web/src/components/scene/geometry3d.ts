@@ -48,7 +48,7 @@ export function arcPoints(center: Vec3, from: Vec3, to: Vec3, radius: number, se
   return points;
 }
 
-/** The geometry of one scene reshaped for drawing; all points are in the SAR frame (m). */
+/** The geometry of one scene reshaped for drawing; points are in the SAR frame (m), stretched in x. */
 export interface SceneModel {
   p1: Vec3;
   p2: Vec3;
@@ -65,36 +65,57 @@ export interface SceneModel {
   /** Centre and largest extent of everything drawn. */
   center: Vec3;
   span: number;
+  /** True when the drawing is not to scale (azimuth stretch or minimum visual squint). */
+  exaggerated: boolean;
+}
+
+/** Smallest squint drawn on screen when the squint is not zero (drawing only). */
+export const MIN_VISUAL_SQUINT = (6 * Math.PI) / 180;
+
+/** Azimuth stretch that makes the footprint as wide in azimuth as it is in ground range. */
+export function autoAzimuthScale(g: SceneGeometryOut): number {
+  const ratio = Math.round(g.ground_swath / g.real_aperture_resolution);
+  return Math.min(50, Math.max(1, ratio));
 }
 
 const vec = (values: number[]): Vec3 => [values[0], values[1], values[2]];
 
-export function buildModel(g: SceneGeometryOut): SceneModel {
-  const footprint = g.footprint_x.map((x, i): Vec3 => [x, g.footprint_y[i], 0]);
+/**
+ * Drawing model. The x (azimuth) axis is stretched by `azimuthScale`; a nonzero squint that would
+ * still look smaller than `MIN_VISUAL_SQUINT` moves P1 (and its nadir and aperture) further back.
+ * Values shown to the user always come from `g`, never from this model.
+ */
+export function buildModel(g: SceneGeometryOut, azimuthScale = 1): SceneModel {
+  const stretch = ([x, y, z]: Vec3): Vec3 => [x * azimuthScale, y, z];
+  const p1True = vec(g.p1);
+  let squintBoost = 1;
+  const p1x = Math.abs(p1True[0]) * azimuthScale;
+  if (p1x > 0 && Math.atan(p1x / g.closest_range) < MIN_VISUAL_SQUINT) {
+    squintBoost = (g.closest_range * Math.tan(MIN_VISUAL_SQUINT)) / p1x;
+  }
+  // P1 moves by the boost; the aperture keeps its stretched length around it.
+  const p1 = stretch(p1True);
+  p1[0] *= squintBoost;
+  const aroundP1 = (point: Vec3): Vec3 => {
+    const stretched = stretch(point);
+    return [p1[0] + (stretched[0] - p1True[0] * azimuthScale), stretched[1], stretched[2]];
+  };
+
+  const footprint = g.footprint_x.map((x, i): Vec3 => stretch([x, g.footprint_y[i], 0]));
   const near: Vec3 = [0, g.near_ground_range, 0];
   const far: Vec3 = [0, g.far_ground_range, 0];
-  const p1 = vec(g.p1);
-  const p2 = vec(g.p2);
-  const apertureStart = vec(g.aperture_start);
-  const apertureEnd = vec(g.aperture_end);
+  const p2 = stretch(vec(g.p2));
+  const apertureStart = aroundP1(vec(g.aperture_start));
+  const apertureEnd = aroundP1(vec(g.aperture_end));
+  const target = stretch(vec(g.target));
   const ground = bounds(footprint);
-  const all = bounds([
-    p1,
-    p2,
-    vec(g.target),
-    apertureStart,
-    apertureEnd,
-    near,
-    far,
-    [0, 0, 0],
-    ...footprint,
-  ]);
+  const all = bounds([p1, p2, target, apertureStart, apertureEnd, near, far, [0, 0, 0], ...footprint]);
   return {
     p1,
     p2,
-    nadir1: vec(g.nadir_p1),
-    nadir2: vec(g.nadir_p2),
-    target: vec(g.target),
+    nadir1: [p1[0], p1[1], 0],
+    nadir2: stretch(vec(g.nadir_p2)),
+    target,
     apertureStart,
     apertureEnd,
     footprint,
@@ -104,6 +125,7 @@ export function buildModel(g: SceneGeometryOut): SceneModel {
     far,
     center: all.center,
     span: all.span,
+    exaggerated: azimuthScale !== 1 || squintBoost !== 1,
   };
 }
 

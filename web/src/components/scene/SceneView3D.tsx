@@ -1,22 +1,14 @@
 "use client";
 
 import { CameraControls, Grid, Html, Line } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from "react";
 import * as THREE from "three";
-import { EquationButton } from "@/components/equation/EquationButton";
-import type { PrimitiveOut, SceneGeometryOut } from "@/lib/api/client";
+import type { SceneGeometryOut } from "@/lib/api/client";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import {
   arcPoints,
+  autoAzimuthScale,
   buildModel,
   length,
   lerp,
@@ -27,93 +19,110 @@ import {
   type SceneModel,
   type Vec3,
 } from "./geometry3d";
+import { SceneLegend } from "./SceneLegend";
+import {
+  AMBER,
+  GREEN,
+  ROSE,
+  SKY,
+  SLATE,
+  VIOLET,
+  WHITE,
+  isLit,
+  sceneElements,
+  type ElementId,
+  type SceneElement,
+} from "./sceneElements";
 
-const SKY = "#38bdf8";
-const VIOLET = "#a78bfa";
-const GREEN = "#34d399";
-const AMBER = "#fbbf24";
-const ROSE = "#f472b6";
-const SLATE = "#94a3b8";
-
-const km = (meters: number, digits = 2) => `${(meters / 1e3).toFixed(digits)} km`;
-const m = (meters: number, digits = 1) => `${meters.toFixed(digits)} m`;
-const deg = (radians: number, digits = 2) => `${((radians * 180) / Math.PI).toFixed(digits)}°`;
-
-interface LabelContext {
-  /** The label content renders in a separate React root, so the catalog is passed explicitly. */
-  catalog: Map<string, PrimitiveOut> | null;
+interface DrawContext {
+  elements: SceneElement[];
+  highlight: ElementId | null;
+  onHover: (id: ElementId | null) => void;
   portal: RefObject<HTMLDivElement | null>;
+  /** Dash length in km. */
+  dash: number;
 }
 
-interface TagProps {
-  at: Vec3;
-  color: string;
-  ctx: LabelContext;
-  primitives: string[];
-  title: string;
-  children: ReactNode;
-  /** Pixel offset of the chip from its anchor, to keep overlapping labels apart. */
-  dx?: number;
-  dy?: number;
+const lit = (id: ElementId, ctx: DrawContext) => isLit(id, ctx.highlight, ctx.elements);
+const focused = (id: ElementId, ctx: DrawContext) => ctx.highlight !== null && lit(id, ctx);
+
+/** Pointer handlers that highlight an element from the 3D view. */
+function hover(id: ElementId, ctx: DrawContext) {
+  return {
+    onPointerOver: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      ctx.onHover(id);
+    },
+    onPointerOut: () => ctx.onHover(null),
+  };
 }
 
-/** Label chip anchored to a 3D point, with the "?" button that opens its equations. */
-function Tag({ at, color, ctx, primitives, title, children, dx = 0, dy = 0 }: TagProps) {
+/** Short symbol next to an element; values and equations live in the legend. */
+function Tag({ id, at, ctx, dx = 0, dy = 0 }: { id: ElementId; at: Vec3; ctx: DrawContext; dx?: number; dy?: number }) {
+  const element = ctx.elements.find((candidate) => candidate.id === id);
+  if (!element?.tag) return null;
   return (
-    <Html
-      position={toThree(at)}
-      center
-      zIndexRange={[30, 0]}
-      portal={ctx.portal as RefObject<HTMLElement>}
-    >
-      <div
-        style={{ transform: `translate(${dx}px, ${dy}px)`, borderColor: color }}
-        className="pointer-events-auto flex items-center gap-1.5 rounded-full border bg-[#080b12]/85 py-0.5 pr-1 pl-2 text-[11px] whitespace-nowrap backdrop-blur-sm"
+    <Html position={toThree(at)} center zIndexRange={[30, 0]} portal={ctx.portal as RefObject<HTMLElement>}>
+      <span
+        style={{
+          transform: `translate(${dx}px, ${dy}px)`,
+          color: element.color,
+          textShadow: "0 0 4px #000, 0 0 2px #000",
+          opacity: lit(id, ctx) ? 1 : 0.3,
+        }}
+        className="pointer-events-none block text-[12px] font-semibold whitespace-nowrap"
       >
-        <span>{children}</span>
-        <EquationButton primitives={primitives} title={title} catalog={ctx.catalog} compact />
-      </div>
+        {element.tag}
+      </span>
     </Html>
   );
 }
 
 function Seg({
+  id,
   points,
   color,
-  width = 1.5,
+  ctx,
+  width = 2,
   dashed = false,
-  unit,
 }: {
+  id: ElementId;
   points: Vec3[];
   color: string;
+  ctx: DrawContext;
   width?: number;
   dashed?: boolean;
-  /** Dash length in km. */
-  unit: number;
 }) {
   return (
     <Line
       points={points.map(toThree)}
       color={color}
-      lineWidth={width}
+      lineWidth={focused(id, ctx) ? width * 2 : width}
+      transparent
+      opacity={lit(id, ctx) ? 1 : 0.15}
       dashed={dashed}
-      dashSize={unit}
-      gapSize={unit * 0.7}
+      dashSize={ctx.dash}
+      gapSize={ctx.dash * 0.7}
+      {...hover(id, ctx)}
     />
   );
 }
 
-function Dot({ at, color, radius }: { at: Vec3; color: string; radius: number }) {
+function Dot({ id, at, color, radius, ctx }: { id: ElementId; at: Vec3; color: string; radius: number; ctx: DrawContext }) {
   return (
-    <mesh position={toThree(at)}>
-      <sphereGeometry args={[radius, 16, 16]} />
-      <meshBasicMaterial color={color} />
+    <mesh position={toThree(at)} {...hover(id, ctx)}>
+      <sphereGeometry args={[focused(id, ctx) ? radius * 1.4 : radius, 20, 20]} />
+      <meshBasicMaterial color={color} transparent opacity={lit(id, ctx) ? 1 : 0.25} />
     </mesh>
   );
 }
 
+/** Opacity of a translucent surface: stronger when highlighted, faint when dimmed. */
+const surfaceOpacity = (id: ElementId, ctx: DrawContext, base: number) =>
+  focused(id, ctx) ? Math.min(base * 3, 0.5) : lit(id, ctx) ? base : base * 0.25;
+
 /** Translucent triangle fan from an apex over a closed ring of points. */
-function Fan({ apex, ring, color, opacity }: { apex: Vec3; ring: Vec3[]; color: string; opacity: number }) {
+function Fan({ id, apex, ring, color, base, ctx }: { id: ElementId; apex: Vec3; ring: Vec3[]; color: string; base: number; ctx: DrawContext }) {
   const geometry = useMemo(() => {
     const positions = [...toThree(apex), ...ring.flatMap(toThree)];
     const indices: number[] = [];
@@ -125,8 +134,14 @@ function Fan({ apex, ring, color, opacity }: { apex: Vec3; ring: Vec3[]; color: 
   }, [apex, ring]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry}>
-      <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} />
+    <mesh geometry={geometry} {...hover(id, ctx)}>
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={surfaceOpacity(id, ctx, base)}
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
     </mesh>
   );
 }
@@ -176,46 +191,28 @@ function Rig({ model, request }: { model: SceneModel; request: ViewRequest }) {
   return <CameraControls ref={controls} makeDefault minDistance={0.05} maxDistance={500} />;
 }
 
-interface GeometrySceneProps {
-  model: SceneModel;
-  g: SceneGeometryOut;
-  scene: SceneUiParams;
-  ctx: LabelContext;
-}
-
-/** Everything drawn in the 3D view; positions are in the SAR frame (m) and drawn to scale. */
-function GeometryScene({ model, g, scene, ctx }: GeometrySceneProps) {
+/** Everything drawn in the 3D view, from the (possibly exaggerated) drawing model. */
+function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) {
   const { p1, p2, nadir1, nadir2, target, footprint, near, far } = model;
   const spanKm = model.span / 1e3;
-  const radius = spanKm * 0.006;
-  const dash = spanKm * 0.012;
+  const radius = spanKm * 0.012;
   const step = 10 ** Math.floor(Math.log10(Math.max(spanKm / 10, 1e-3)));
 
-  const pathHalf = Math.max(model.span * 0.25, Math.abs(p1[0]) * 1.5, 1000);
+  const pathHalf = Math.max(model.span * 0.3, Math.abs(model.apertureStart[0]) * 1.3, Math.abs(p1[0]) * 1.5);
   const pathStart = (z: number): Vec3 => [-pathHalf, 0, z];
   const pathEnd = (z: number): Vec3 => [pathHalf, 0, z];
   const altitude = p2[2];
 
+  const arcRadius = (segment: Vec3) =>
+    Math.min(Math.max(0.35 * model.span, 0.4 * length(segment)), 0.8 * length(segment));
   const toTarget1 = sub(target, p1);
   const toTarget2 = sub(target, p2);
-  const squintArc = arcPoints(p1, [0, target[1] - p1[1], target[2] - p1[2]], toTarget1, 0.6 * length(toTarget1));
-  const lookArc = arcPoints(p2, [0, 0, -1], toTarget2, 0.4 * length(toTarget2));
+  const squintArc = arcPoints(p1, [0, target[1] - p1[1], target[2] - p1[2]], toTarget1, arcRadius(toTarget1));
+  const lookArc = arcPoints(p2, [0, 0, -1], toTarget2, arcRadius(toTarget2));
 
   const n = footprint.length;
   const edgeIndices = [0, n / 4, n / 2, (3 * n) / 4];
   const footprintLoop = [...footprint, footprint[0]];
-  const azimuthLeft = footprint[0];
-  const azimuthRight = footprint[n / 2];
-  const centerAbove = (z: number): Vec3 => [model.footprintCenter[0], model.footprintCenter[1], z];
-
-  const fits = g.swath_samples <= g.max_samples;
-  const badge = (ok: boolean, text: string) => (
-    <span
-      className={`ml-1 rounded-full px-1.5 py-px text-[10px] ${ok ? "bg-emerald-400/15 text-emerald-300" : "bg-red-400/15 text-red-300"}`}
-    >
-      {text}
-    </span>
-  );
 
   return (
     <>
@@ -234,153 +231,70 @@ function GeometryScene({ model, g, scene, ctx }: GeometrySceneProps) {
       />
 
       {/* Sensor path and radar track */}
-      <Seg points={[pathStart(altitude), pathEnd(altitude)]} color={SKY} width={2} unit={dash} />
-      <mesh position={toThree(pathEnd(altitude))} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[radius * 1.6, radius * 5, 16]} />
-        <meshBasicMaterial color={SKY} />
+      <Seg id="sensorPath" points={[pathStart(altitude), pathEnd(altitude)]} color={SKY} width={2.5} ctx={ctx} />
+      <mesh position={toThree(pathEnd(altitude))} rotation={[0, 0, -Math.PI / 2]} {...hover("sensorPath", ctx)}>
+        <coneGeometry args={[radius * 1.4, radius * 4.5, 20]} />
+        <meshBasicMaterial color={SKY} transparent opacity={lit("sensorPath", ctx) ? 1 : 0.25} />
       </mesh>
-      <Seg points={[pathStart(0), pathEnd(0)]} color={SLATE} unit={dash} />
-      <Tag at={pathEnd(altitude)} color={SKY} ctx={ctx} primitives={["platform_position"]} title="Sensor path" dy={-16}>
-        Sensor path · V<sub>r</sub> = {scene.velocityMps} m/s
-      </Tag>
-      <Tag at={pathEnd(0)} color={SLATE} ctx={ctx} primitives={["nadir_point"]} title="Radar track" dy={-16}>
-        Radar track
-      </Tag>
+      <Seg id="radarTrack" points={[pathStart(0), pathEnd(0)]} color={SLATE} ctx={ctx} />
 
-      {/* Platform positions */}
-      <Dot at={p1} color={VIOLET} radius={radius} />
-      <Dot at={p2} color={GREEN} radius={radius} />
-      <Tag at={p1} color={VIOLET} ctx={ctx} primitives={["beam_center_crossing_time", "platform_position"]} title="P1" dx={-48} dy={-14}>
-        P1 · η<sub>c</sub> = {g.beam_center_time.toFixed(3)} s
-      </Tag>
-      <Tag at={p2} color={GREEN} ctx={ctx} primitives={["platform_position", "closest_approach_range"]} title="P2" dx={44} dy={-14}>
-        P2 · closest approach
-      </Tag>
+      {/* Synthetic aperture along the path */}
+      <Seg id="aperture" points={[model.apertureStart, model.apertureEnd]} color={WHITE} width={5} ctx={ctx} />
+      <Tag id="aperture" at={lerp(model.apertureStart, model.apertureEnd, 0.5)} ctx={ctx} dy={-16} />
 
-      {/* Nadir lines and altitude */}
-      <Seg points={[p1, nadir1]} color={SLATE} dashed unit={dash} />
-      <Seg points={[p2, nadir2]} color={SLATE} dashed unit={dash} />
-      <Tag at={lerp(p2, nadir2, 0.5)} color={SLATE} ctx={ctx} primitives={["nadir_point"]} title="Nadir" dx={-40}>
-        Nadir · H = {km(altitude, 1)}
-      </Tag>
+      {/* Platform positions and nadir */}
+      <Dot id="p1" at={p1} color={VIOLET} radius={radius} ctx={ctx} />
+      <Dot id="p2" at={p2} color={GREEN} radius={radius} ctx={ctx} />
+      <Tag id="p1" at={p1} ctx={ctx} dx={-18} dy={-16} />
+      <Tag id="p2" at={p2} ctx={ctx} dx={18} dy={-16} />
+      <Seg id="nadir" points={[p1, nadir1]} color={SLATE} dashed ctx={ctx} />
+      <Seg id="nadir" points={[p2, nadir2]} color={SLATE} dashed ctx={ctx} />
+      <Tag id="nadir" at={lerp(p2, nadir2, 0.5)} ctx={ctx} dx={14} />
 
-      {/* Slant ranges */}
-      <Seg points={[p1, target]} color={VIOLET} dashed unit={dash} />
-      <Seg points={[p2, target]} color={GREEN} width={2} unit={dash} />
-      <Tag at={lerp(p1, target, 0.55)} color={VIOLET} ctx={ctx} primitives={["beam_center_range", "range_equation"]} title="Slant range R" dy={-14}>
-        R(η<sub>c</sub>) = {km(g.beam_center_range)}
-      </Tag>
-      <Tag at={lerp(p2, target, 0.4)} color={GREEN} ctx={ctx} primitives={["closest_approach_range"]} title="Closest-approach range R0" dy={14}>
-        R<sub>0</sub> = {km(g.closest_range)}
-      </Tag>
+      {/* Slant ranges and angles */}
+      <Seg id="slantRange" points={[p1, target]} color={VIOLET} dashed width={2.5} ctx={ctx} />
+      <Seg id="closestRange" points={[p2, target]} color={GREEN} width={2.5} ctx={ctx} />
+      <Tag id="slantRange" at={lerp(p1, target, 0.6)} ctx={ctx} dy={-14} />
+      <Tag id="closestRange" at={lerp(p2, target, 0.6)} ctx={ctx} dy={14} />
+      <Seg id="squint" points={squintArc} color={VIOLET} width={3} ctx={ctx} />
+      <Tag id="squint" at={squintArc[16]} ctx={ctx} dx={-22} />
+      <Seg id="lookAngle" points={lookArc} color={GREEN} width={3} ctx={ctx} />
+      <Tag id="lookAngle" at={lookArc[16]} ctx={ctx} dx={14} dy={10} />
 
-      {/* Angles */}
-      <Seg points={squintArc} color={VIOLET} width={2} unit={dash} />
-      <Tag at={squintArc[16]} color={VIOLET} ctx={ctx} primitives={["beam_center_range", "beam_center_crossing_time"]} title="Squint angle" dx={36} dy={-14}>
-        θ<sub>r,c</sub> = {scene.squintDeg.toFixed(2)}°
-      </Tag>
-      <Seg points={lookArc} color={GREEN} width={2} unit={dash} />
-      <Tag at={lookArc[16]} color={GREEN} ctx={ctx} primitives={["closest_approach_range", "ground_range"]} title="Look angle" dx={-40}>
-        θ<sub>l</sub> = {scene.lookAngleDeg.toFixed(2)}°
-      </Tag>
-
-      {/* Zero-Doppler plane */}
-      <mesh position={toThree([0, far[1] / 2, altitude / 2])} rotation={[0, Math.PI / 2, 0]}>
+      {/* Plane of zero Doppler */}
+      <mesh position={toThree([0, far[1] / 2, altitude / 2])} rotation={[0, Math.PI / 2, 0]} {...hover("zeroDoppler", ctx)}>
         <planeGeometry args={[far[1] / 1e3, altitude / 1e3]} />
-        <meshBasicMaterial color={GREEN} transparent opacity={0.06} depthWrite={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial
+          color={GREEN}
+          transparent
+          opacity={surfaceOpacity("zeroDoppler", ctx, 0.05)}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
-      <Seg
-        points={[[0, 0, 0], [0, far[1], 0], [0, far[1], altitude], [0, 0, altitude], [0, 0, 0]]}
-        color={GREEN}
-        unit={dash}
-      />
-      <Tag at={[0, far[1], altitude]} color={GREEN} ctx={ctx} primitives={["doppler_centroid"]} title="Plane of zero Doppler" dx={-70}>
-        Plane of zero Doppler
-      </Tag>
 
       {/* Ground range and along-track offset */}
-      <Seg points={[nadir2, target]} color={GREEN} width={2} unit={dash} />
-      <Tag at={lerp(nadir2, target, 0.5)} color={GREEN} ctx={ctx} primitives={["ground_range"]} title="Ground range G" dy={14}>
-        G = {km(g.ground_range)}
-      </Tag>
-      <Seg points={[nadir1, nadir2]} color={VIOLET} width={2} unit={dash} />
-      <Tag at={lerp(nadir1, nadir2, 0.5)} color={VIOLET} ctx={ctx} primitives={["beam_center_crossing_time"]} title="Along-track offset X" dx={-36} dy={14}>
-        X = {m(Math.abs(p1[0]), 0)}
-      </Tag>
+      <Seg id="groundRange" points={[nadir2, target]} color={GREEN} width={2.5} ctx={ctx} />
+      <Tag id="groundRange" at={lerp(nadir2, target, 0.45)} ctx={ctx} dy={14} />
+      <Seg id="alongTrack" points={[nadir1, nadir2]} color={VIOLET} width={3} ctx={ctx} />
+      <Tag id="alongTrack" at={lerp(nadir1, nadir2, 0.5)} ctx={ctx} dy={14} />
 
-      {/* Beam */}
-      <Fan apex={p1} ring={footprint} color={AMBER} opacity={0.06} />
+      {/* Beam and footprint */}
+      <Fan id="beam" apex={p1} ring={footprint} color={AMBER} base={0.05} ctx={ctx} />
       {edgeIndices.map((i) => (
-        <Seg key={i} points={[p1, footprint[i]]} color={AMBER} unit={dash} />
+        <Seg key={i} id="beam" points={[p1, footprint[i]]} color={AMBER} width={1.2} ctx={ctx} />
       ))}
-      <Tag at={lerp(p1, footprint[n / 4], 0.5)} color={AMBER} ctx={ctx} primitives={["beamwidth", "beam_edge_angles"]} title="Beam" dx={50}>
-        θ<sub>az</sub> = {deg(g.azimuth_beamwidth)}, θ<sub>el</sub> = {deg(g.elevation_beamwidth)}
-      </Tag>
-
-      {/* Footprint */}
-      <Fan apex={model.footprintCenter} ring={footprint} color={AMBER} opacity={0.18} />
-      <Seg points={footprintLoop} color={AMBER} width={2} unit={dash} />
-      <Tag at={footprint[(3 * n) / 4]} color={AMBER} ctx={ctx} primitives={["footprint_boundary"]} title="Beam footprint" dx={-56}>
-        Beam footprint
-      </Tag>
-      <Seg points={[azimuthLeft, azimuthRight]} color={AMBER} unit={dash} />
-      <Tag at={lerp(azimuthLeft, azimuthRight, 0.5)} color={AMBER} ctx={ctx} primitives={["real_aperture_resolution"]} title="Azimuth footprint" dy={-16}>
-        Azimuth footprint {m(g.real_aperture_resolution, 0)}
-      </Tag>
+      <Fan id="footprint" apex={model.footprintCenter} ring={footprint} color={AMBER} base={0.16} ctx={ctx} />
+      <Seg id="footprint" points={footprintLoop} color={AMBER} width={2.5} ctx={ctx} />
 
       {/* Near and far edges, swath */}
-      <Dot at={near} color={AMBER} radius={radius} />
-      <Dot at={far} color={AMBER} radius={radius} />
-      <Seg points={[near, far]} color={AMBER} width={3} unit={dash} />
-      <Tag at={near} color={AMBER} ctx={ctx} primitives={["beam_edge_angles", "ground_range", "beam_center_range"]} title="Near edge" dx={-60}>
-        Near · G {km(g.near_ground_range)} · R {km(g.near_beam_center_range)}
-      </Tag>
-      <Tag at={far} color={AMBER} ctx={ctx} primitives={["beam_edge_angles", "ground_range", "beam_center_range"]} title="Far edge" dx={-60}>
-        Far · G {km(g.far_ground_range)} · R {km(g.far_beam_center_range)}
-      </Tag>
-      <Tag at={lerp(near, far, 0.8)} color={AMBER} ctx={ctx} primitives={["swath_width"]} title="Swath" dx={64}>
-        Swath · ground {km(g.ground_swath)} · slant {km(g.slant_swath)}
-      </Tag>
+      <Seg id="swath" points={[near, far]} color={AMBER} width={4} ctx={ctx} />
+      <Dot id="near" at={near} color={AMBER} radius={radius * 0.8} ctx={ctx} />
+      <Dot id="far" at={far} color={AMBER} radius={radius * 0.8} ctx={ctx} />
+      <Tag id="near" at={near} ctx={ctx} dx={-26} />
+      <Tag id="far" at={far} ctx={ctx} dx={22} />
 
-      {/* Range samples and resolutions of the footprint */}
-      <Seg points={[centerAbove(0), centerAbove(model.span * 0.16)]} color={SLATE} dashed unit={dash} />
-      <Tag
-        at={centerAbove(model.span * 0.16)}
-        color={AMBER}
-        ctx={ctx}
-        primitives={["receive_window", "samples_in_window", "swath_samples", "echo_duration"]}
-        title="Range samples"
-      >
-        Range samples {g.swath_samples} needed / {g.max_samples} in window
-        {badge(fits, fits ? "fits" : "exceeds")}
-      </Tag>
-      <Tag
-        at={centerAbove(model.span * 0.1)}
-        color={ROSE}
-        ctx={ctx}
-        primitives={["slant_range_resolution", "ground_range_resolution", "azimuth_resolution"]}
-        title="Resolutions"
-      >
-        ρ<sub>r</sub> {m(g.slant_resolution, 2)} · ρ<sub>g</sub> {m(g.ground_resolution_far, 2)}–{m(g.ground_resolution_near, 2)} ·
-        ρ<sub>a</sub> {m(g.azimuth_resolution, 2)}
-      </Tag>
-
-      {/* Synthetic aperture and target */}
-      <Seg points={[model.apertureStart, model.apertureEnd]} color="#ffffff" width={4} unit={dash} />
-      <Tag
-        at={lerp(model.apertureStart, model.apertureEnd, 0.5)}
-        color="#ffffff"
-        ctx={ctx}
-        primitives={["synthetic_aperture_length", "exposure_time"]}
-        title="Synthetic aperture"
-        dy={-18}
-      >
-        L<sub>s</sub> = {m(g.synthetic_aperture)} · T<sub>a</sub> = {g.exposure_time.toFixed(3)} s
-      </Tag>
-      <Dot at={target} color={ROSE} radius={radius * 1.4} />
-      <Tag at={target} color={ROSE} ctx={ctx} primitives={["ground_range"]} title="Target" dy={16}>
-        Target
-      </Tag>
+      <Dot id="target" at={target} color={ROSE} radius={radius * 1.2} ctx={ctx} />
     </>
   );
 }
@@ -396,42 +310,98 @@ interface SceneView3DProps {
   geometry: SceneGeometryOut;
   /** The scene parameters that produced `geometry`. */
   scene: SceneUiParams;
-  catalog: Map<string, PrimitiveOut> | null;
 }
 
-/** Interactive, true-scale 3D figure of the acquisition geometry (Cumming & Wong Fig. 4.1). */
-export function SceneView3D({ geometry, scene, catalog }: SceneView3DProps) {
-  const model = useMemo(() => buildModel(geometry), [geometry]);
-  const portal = useRef<HTMLDivElement>(null);
+/**
+ * Interactive 3D figure of the acquisition geometry in the style of Cumming & Wong Fig. 4.1.
+ * The drawing is schematic by default (azimuth stretched, small squints enlarged); the legend
+ * always shows the true values.
+ */
+export function SceneView3D({ geometry, scene }: SceneView3DProps) {
+  const [azimuthMode, setAzimuthMode] = useState<"auto" | number>("auto");
+  const [highlight, setHighlight] = useState<ElementId | null>(null);
   const [request, setRequest] = useState<ViewRequest>({ preset: "three-quarter", nonce: 0 });
+  const portal = useRef<HTMLDivElement>(null);
+
+  const azimuthScale = azimuthMode === "auto" ? autoAzimuthScale(geometry) : azimuthMode;
+  const model = useMemo(() => buildModel(geometry, azimuthScale), [geometry, azimuthScale]);
+  const elements = useMemo(() => sceneElements(geometry, scene), [geometry, scene]);
   // Only the first model sets the starting camera; later framing is handled by `Rig`.
   const [initialPosition] = useState(() => presetView("three-quarter", model).position);
-  const ctx = useMemo(() => ({ catalog, portal }), [catalog]);
+
+  const ctx: DrawContext = {
+    elements,
+    highlight,
+    onHover: setHighlight,
+    portal,
+    dash: (model.span / 1e3) * 0.012,
+  };
 
   return (
-    <section className="relative isolate h-[640px] rounded-2xl border border-white/10 bg-[var(--color-canvas)]">
-      <div className="absolute inset-0 overflow-hidden rounded-2xl">
-        <Canvas camera={{ fov: 40, near: 0.01, far: 5000, position: initialPosition }} dpr={[1, 2]}>
-          <Rig model={model} request={request} />
-          <GeometryScene model={model} g={geometry} scene={scene} ctx={ctx} />
-        </Canvas>
-      </div>
-      <div ref={portal} className="pointer-events-none absolute inset-0" />
-      <div className="absolute top-3 right-3 z-40 flex gap-1.5">
-        {PRESETS.map(({ id, label }) => (
+    <section className="grid overflow-visible rounded-2xl border border-white/10 bg-[var(--color-canvas)] xl:grid-cols-[1fr_320px]">
+      <div className="relative isolate h-[640px]">
+        <div className="absolute inset-0 overflow-hidden rounded-2xl">
+          <Canvas camera={{ fov: 40, near: 0.01, far: 5000, position: initialPosition }} dpr={[1, 2]}>
+            <Rig model={model} request={request} />
+            <GeometryScene model={model} ctx={ctx} />
+          </Canvas>
+        </div>
+        <div ref={portal} className="pointer-events-none absolute inset-0" />
+
+        <div className="absolute top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs">
+          <span className="text-[var(--color-muted)]">Azimuth ×</span>
+          <input
+            type="range"
+            min={1}
+            max={50}
+            step={1}
+            value={azimuthScale}
+            onChange={(event) => setAzimuthMode(Number(event.target.value))}
+            aria-label="Azimuth exaggeration"
+            className="w-24 accent-amber-300"
+          />
+          <span className="w-6 tabular-nums">{azimuthScale}</span>
           <button
-            key={id}
             type="button"
-            onClick={() => setRequest((previous) => ({ preset: id, nonce: previous.nonce + 1 }))}
-            className="rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white"
+            onClick={() => setAzimuthMode("auto")}
+            className={azimuthMode === "auto" ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
           >
-            {label}
+            Auto
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setAzimuthMode(1)}
+            className={azimuthMode === 1 ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
+          >
+            True scale
+          </button>
+        </div>
+        {model.exaggerated && (
+          <span className="absolute top-12 left-3 z-40 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] text-amber-300">
+            Not to scale · azimuth ×{azimuthScale}
+            {Math.abs(model.p1[0]) > Math.abs(geometry.p1[0]) * azimuthScale + 1e-6 && " · squint enlarged"}
+          </span>
+        )}
+
+        <div className="absolute top-3 right-3 z-40 flex gap-1.5">
+          {PRESETS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRequest((previous) => ({ preset: id, nonce: previous.nonce + 1 }))}
+              className="rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="pointer-events-none absolute bottom-3 left-4 z-40 text-[11px] text-[var(--color-muted)]">
+          Drag to rotate · scroll to zoom · right-drag to pan · hover the legend to highlight
+        </p>
       </div>
-      <p className="pointer-events-none absolute bottom-3 left-4 z-40 text-[11px] text-[var(--color-muted)]">
-        Drag to rotate · scroll to zoom · right-drag to pan · drawn to scale
-      </p>
+      <div className="border-t border-white/10 xl:border-t-0 xl:border-l">
+        <SceneLegend elements={elements} highlight={highlight} onHighlight={setHighlight} />
+      </div>
     </section>
   );
 }
