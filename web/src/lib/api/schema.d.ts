@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Catalog
-         * @description Return every registered primitive (with equation and symbols) and stage.
+         * @description Return every registered primitive, stage, processing block and pipeline.
          */
         get: operations["get_catalog"];
         put?: never;
@@ -238,6 +238,48 @@ export interface components {
             step: number;
         };
         /**
+         * AzimuthCompressionNode
+         * @description Azimuth matched filtering in the range-Doppler domain.
+         */
+        AzimuthCompressionNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "azimuth_compression";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Reference Range
+             * @default per_bin
+             * @enum {string}
+             */
+            reference_range: "per_bin" | "scene_centre";
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
          * AzimuthFftNode
          * @description Fourier transform along slow time.
          */
@@ -285,6 +327,8 @@ export interface components {
             produces: components["schemas"]["DomainsOut"];
             /** Scenario */
             scenario: string[];
+            /** Sink */
+            sink: boolean;
             /** Stage */
             stage: string;
             /** Title */
@@ -292,15 +336,29 @@ export interface components {
         };
         /**
          * CatalogOut
-         * @description All registered primitives, stages and processing blocks.
+         * @description All registered primitives, stages, processing blocks and pipelines.
          */
         CatalogOut: {
             /** Blocks */
             blocks: components["schemas"]["BlockOut"][];
+            /** Pipelines */
+            pipelines: components["schemas"]["PipelineOut"][];
             /** Primitives */
             primitives: components["schemas"]["PrimitiveOut"][];
             /** Stages */
             stages: components["schemas"]["StageOut"][];
+        };
+        /**
+         * ChipAxisOut
+         * @description Chip axis: ``count`` samples from ``start`` every ``step`` (m).
+         */
+        ChipAxisOut: {
+            /** Count */
+            count: number;
+            /** Start */
+            start: number;
+            /** Step */
+            step: number;
         };
         /**
          * DomainsOut
@@ -319,9 +377,10 @@ export interface components {
         };
         /**
          * NodeResultOut
-         * @description Outcome of one node: its views, or the error that stopped it (or its parent).
+         * @description Outcome of one node: its views (or analysis, for a sink), or the error that stopped it.
          */
         NodeResultOut: {
+            analysis?: components["schemas"]["PointTargetAnalysisOut"] | null;
             /** Error */
             error?: string | null;
             /** Id */
@@ -475,6 +534,22 @@ export interface components {
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
         };
         /**
+         * PipelineOut
+         * @description A pipeline (algorithm group): its blocks in order and the domains it accepts and produces.
+         */
+        PipelineOut: {
+            accepts: components["schemas"]["DomainsOut"];
+            /** Blocks */
+            blocks: string[];
+            /** Name */
+            name: string;
+            produces: components["schemas"]["DomainsOut"];
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * PointTarget
          * @description A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude.
          */
@@ -488,6 +563,50 @@ export interface components {
             amplitude: number;
             /** Cross Track */
             cross_track: number;
+        };
+        /**
+         * PointTargetAnalysis2dNode
+         * @description Quality of every focused point target (a sink: nothing reads it).
+         */
+        PointTargetAnalysis2dNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "point_target_analysis_2d";
+            /**
+             * Chip Size
+             * @default 32
+             */
+            chip_size: number;
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Main Lobe Factor
+             * @default 2.8
+             */
+            main_lobe_factor: number;
+            /**
+             * Upsample Factor
+             * @default 16
+             */
+            upsample_factor: number;
+        };
+        /**
+         * PointTargetAnalysisOut
+         * @description Result of an analysis node: the unweighted resolutions and one entry per target.
+         */
+        PointTargetAnalysisOut: {
+            /** Azimuth Resolution */
+            azimuth_resolution: number;
+            /** Dynamic Range Db */
+            dynamic_range_db: number;
+            /** Range Resolution */
+            range_resolution: number;
+            /** Targets */
+            targets: components["schemas"]["TargetQualityOut"][];
         };
         /**
          * PointTargetOut
@@ -640,7 +759,7 @@ export interface components {
          */
         ProcessingRequest: {
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
         };
         /**
@@ -890,6 +1009,27 @@ export interface components {
             zero_doppler_time: number;
         };
         /**
+         * RcmcNode
+         * @description Range cell migration correction in the range-Doppler domain.
+         */
+        RcmcNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "rcmc";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Reference Range
+             * @default per_bin
+             * @enum {string}
+             */
+            reference_range: "per_bin" | "scene_centre";
+        };
+        /**
          * SceneGeometryOut
          * @description Geometry, swath, sampling and resolutions. Lengths in m, angles in rad, times in s.
          */
@@ -1122,6 +1262,54 @@ export interface components {
             text: string;
             /** Title */
             title: string;
+        };
+        /**
+         * TargetQualityOut
+         * @description Quality of one target (m, dB, rad); measured fields are None when not measurable.
+         */
+        TargetQualityOut: {
+            /** Azimuth Error */
+            azimuth_error?: number | null;
+            chip_azimuth_axis?: components["schemas"]["ChipAxisOut"] | null;
+            /** Chip Png */
+            chip_png?: string | null;
+            chip_range_axis?: components["schemas"]["ChipAxisOut"] | null;
+            /** Cut Azimuth Db */
+            cut_azimuth_db?: number[] | null;
+            /** Cut Range Db */
+            cut_range_db?: number[] | null;
+            /** Error */
+            error?: string | null;
+            /** Expected Along Track */
+            expected_along_track: number;
+            /** Expected Range */
+            expected_range: number;
+            /** Index */
+            index: number;
+            /** Irw Azimuth */
+            irw_azimuth?: number | null;
+            /** Irw Range */
+            irw_range?: number | null;
+            /** Islr 2D */
+            islr_2d?: number | null;
+            /** Islr Azimuth */
+            islr_azimuth?: number | null;
+            /** Islr Range */
+            islr_range?: number | null;
+            /** Peak Along Track */
+            peak_along_track?: number | null;
+            /** Peak Magnitude */
+            peak_magnitude?: number | null;
+            /** Peak Phase */
+            peak_phase?: number | null;
+            /** Peak Range */
+            peak_range?: number | null;
+            /** Pslr Azimuth */
+            pslr_azimuth?: number | null;
+            /** Pslr Range */
+            pslr_range?: number | null;
+            /** Range Error */
+            range_error?: number | null;
         };
         /** ValidationError */
         ValidationError: {

@@ -1,0 +1,179 @@
+"""RCMC block: range cell migration correction in the range-Doppler domain."""
+
+from dataclasses import replace
+
+import numpy as np
+
+from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.registry import Param, Step, stage
+from sar_sim.primitives.echo.sampling import sample_times
+from sar_sim.primitives.geometry.acquisition import (
+    closest_approach_range,
+    slant_range_of_delay,
+    wavelength,
+)
+from sar_sim.primitives.processing.rcmc import (
+    migration_samples,
+    range_cell_migration,
+    sinc_interpolation,
+)
+from sar_sim.primitives.processing.transforms import shifted_frequency_axis
+
+REFERENCE_RANGES: tuple[str, ...] = ("per_bin", "scene_centre")
+
+
+def _check_reference_range(reference_range: str) -> None:
+    """Raise ValueError unless ``reference_range`` is one of ``REFERENCE_RANGES``."""
+    if reference_range not in REFERENCE_RANGES:
+        raise ValueError(
+            f"reference_range must be one of {REFERENCE_RANGES}, got {reference_range!r}."
+        )
+
+
+def bin_closest_ranges(
+    data: ProcessingData, reference_range: str, altitude: float, look_angle: float
+) -> np.ndarray:
+    """Closest-approach range R0 (m) of every range column.
+
+    ``"per_bin"`` gives ``c tau / 2`` of each column; ``"scene_centre"`` gives ``H / cos
+    theta_l`` for every column.
+
+    Raises
+    ------
+    ValueError
+        If ``reference_range`` is unknown.
+    """
+    _check_reference_range(reference_range)
+    if reference_range == "scene_centre":
+        return np.full(data.range.length, closest_approach_range(altitude, look_angle))
+    tau = sample_times(np.arange(data.range.length), data.range.first_index, data.range.rate)
+    return slant_range_of_delay(tau)
+
+
+@block(
+    name="rcmc",
+    title="RCMC",
+    category="azimuth",
+    accepts=Domains("time", "frequency"),
+    produces=Domains(None, None),
+    scenario=("altitude", "look_angle", "velocity", "carrier_frequency"),
+)
+@stage(
+    name="rcmc",
+    title="Range cell migration correction",
+    params=[
+        Param("altitude", unit="m", symbol="H"),
+        Param("look_angle", unit="rad", symbol="\\theta_l"),
+        Param("velocity", unit="m/s", symbol="V_r"),
+        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        Param(
+            "reference_range",
+            unit="",
+            description="per_bin (R_0 = c tau / 2 of each column) or scene_centre",
+        ),
+    ],
+    primitives=[
+        sample_times,
+        slant_range_of_delay,
+        closest_approach_range,
+        wavelength,
+        shifted_frequency_axis,
+        range_cell_migration,
+        migration_samples,
+        sinc_interpolation,
+    ],
+    steps=(
+        Step(
+            title="Range of each column",
+            text=(
+                r"In the range-Doppler domain each range column $\tau$ stands for a "
+                r"closest-approach range $R_0 = c\tau/2$ (per bin), or for the scene-centre "
+                r"range $H/\cos\theta_l$ in every column when the reference is the scene centre."
+            ),
+            equation=r"R_0 = \frac{c\,\tau}{2}",
+            primitives=(sample_times, slant_range_of_delay, closest_approach_range),
+        ),
+        Step(
+            title="Migration in the range-Doppler domain",
+            text=(
+                r"After the azimuth FFT every target at $R_0$ follows the same curve "
+                r"$R_0 + \Delta R(f_\eta)$ whatever its azimuth position, so all targets at one "
+                r"range are corrected together. The squinted band sits around $f_{\eta c}$, so "
+                r"the curve is offset as well as bent: 4.6 m at $f_{\eta c}$ and 14.9 m at the "
+                r"upper 3 dB edge in the default scene, against a 1.25 m range cell."
+            ),
+            equation=(
+                r"\Delta R(f_\eta) = \frac{\lambda^{2} R_0 f_\eta^{2}}{8 V_r^{2}}, \quad "
+                r"\Delta n = \frac{2\,\Delta R\,f_s}{c}"
+            ),
+            primitives=(
+                wavelength,
+                shifted_frequency_axis,
+                range_cell_migration,
+                migration_samples,
+            ),
+        ),
+        Step(
+            title="Sinc interpolation",
+            text=(
+                r"Each range line is resampled at $\tau + 2\Delta R/c$ with an 8-tap sinc kernel "
+                r"tapered by a Kaiser window ($\beta = 2.5$) and normalised to unit gain, so the "
+                r"target's energy returns to the column of its $R_0$ in every Doppler row. "
+                r"Samples outside the range gate count as zero."
+            ),
+            equation=(
+                r"s_{rcmc}(\tau_j, f_\eta) = \sum_{i} s(\tau_{n+i}, f_\eta)\, "
+                r"h\!\left(j + \Delta n - n - i\right)"
+            ),
+            primitives=(sinc_interpolation,),
+        ),
+    ),
+)
+def rcmc(
+    data: ProcessingData,
+    altitude: float,
+    look_angle: float,
+    velocity: float,
+    carrier_frequency: float,
+    reference_range: str = "per_bin",
+) -> ProcessingData:
+    """Move each target's energy back to the range column of its R0, in every Doppler row.
+
+    Parameters
+    ----------
+    data : ProcessingData
+        Matrix with a range time axis and an azimuth frequency axis.
+    altitude : float
+        Platform altitude H in meters, > 0.
+    look_angle : float
+        Look angle theta_l in radians, in (0, pi/2).
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    carrier_frequency : float
+        Carrier frequency f_0 in Hz, > 0.
+    reference_range : str, default "per_bin"
+        ``"per_bin"`` (R0 = c tau / 2 of each column) or ``"scene_centre"`` (one R0).
+
+    Returns
+    -------
+    ProcessingData
+        Corrected matrix, same shape and axes as ``data``.
+
+    Raises
+    ------
+    ValueError
+        If the range axis is not in the time domain, the azimuth axis is not in the frequency
+        domain, ``reference_range`` is unknown or the geometry is invalid.
+    """
+    if data.range.domain != "time":
+        raise ValueError(f"rcmc needs range time data, got range {data.range.domain}.")
+    if data.azimuth.domain != "frequency":
+        raise ValueError(f"rcmc needs azimuth frequency data, got azimuth {data.azimuth.domain}.")
+    _check_reference_range(reference_range)
+    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
+    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle)
+    migration = range_cell_migration(
+        f[:, None], r0[None, :], wavelength(carrier_frequency), velocity
+    )
+    shift = migration_samples(migration, data.range.rate)
+    return replace(data, data=sinc_interpolation(data.data, shift))

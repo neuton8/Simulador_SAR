@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 import numpy as np
 import pytest
 
@@ -8,6 +10,12 @@ from sar_sim.core.graph import MAX_NODES, NodeSpec, evaluate, node_keys, order_g
 from sar_sim.core.registry import primitive, stage
 
 TIME = Domains("time", "time")
+
+
+@dataclass(frozen=True)
+class Report:
+    total: complex
+    nbytes: int = 16
 
 
 @pytest.fixture(autouse=True)
@@ -64,6 +72,18 @@ def test_blocks(monkeypatch):
             raise ValueError("k must be >= 0.")
         return ProcessingData(x.data * k, x.azimuth, x.range)
 
+    @block(
+        name="sum",
+        title="Sum",
+        category="analysis",
+        accepts=Domains(None, None),
+        produces=Domains(None, None),
+    )
+    @make("sum")
+    def total(x):
+        calls.append("sum")
+        return Report(complex(x.data.sum()))
+
     return calls
 
 
@@ -72,7 +92,7 @@ def _spec(id, block, input=None, **params):
 
 
 def _cache():
-    return LruCache(16, 2**20, lambda d: d.data.nbytes)
+    return LruCache(16, 2**20, lambda d: d.nbytes)
 
 
 class TestOrderGraph:
@@ -132,6 +152,17 @@ class TestOrderGraph:
             _spec("src", "src"),
         ]
         assert [n.id for n in order_graph(nodes)] == ["src", "b", "a", "c"]
+
+
+class TestSinks:
+    def test_nothing_reads_a_sink(self):
+        nodes = [_spec("src", "src"), _spec("s", "sum", "src"), _spec("c", "scale", "s")]
+        with pytest.raises(ValueError, match="reads node 's', but Sum has no output"):
+            order_graph(nodes)
+
+    def test_a_sink_can_be_a_leaf(self):
+        order = order_graph([_spec("src", "src"), _spec("s", "sum", "src")])
+        assert [n.id for n in order] == ["src", "s"]
 
 
 class TestNodeKeys:
@@ -201,6 +232,15 @@ class TestEvaluate:
         evaluate("a", nodes, keys, {}, cache)
         evaluate("b", nodes, keys, {}, cache)
         assert test_blocks.count("src") == 1
+
+    def test_sink_returns_its_report_and_is_cached(self, test_blocks):
+        order = order_graph([_spec("src", "src"), _spec("s", "sum", "src")])
+        nodes, keys, cache = {n.id: n for n in order}, node_keys(order, "s"), _cache()
+        assert evaluate("s", nodes, keys, {}, cache) == Report(6 + 0j)
+        hits = cache.hits
+        assert evaluate("s", nodes, keys, {}, cache) == Report(6 + 0j)
+        assert cache.hits == hits + 1
+        assert test_blocks.count("sum") == 1
 
     def test_block_error_propagates(self):
         order = order_graph([_spec("src", "src"), _spec("a", "scale", "src", k=-1.0)])

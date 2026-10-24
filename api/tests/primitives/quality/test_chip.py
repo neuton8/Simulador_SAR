@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from sar_sim.primitives.quality.chip import interpolated_chip, interpolated_chip_2d, peak_index
+from sar_sim.primitives.echo.sampling import sample_times
+from sar_sim.primitives.quality.chip import (
+    azimuth_demodulation,
+    interpolated_chip,
+    interpolated_chip_2d,
+    peak_index,
+)
 
 
 def _check_metadata(fn):
@@ -110,3 +116,30 @@ class TestValidation:
     def test_chip_2d_out_of_bounds(self):
         with pytest.raises(ValueError, match="does not fit"):
             interpolated_chip_2d(np.arange(8.0), np.arange(8.0), np.zeros((8, 8)), (0, 4), size=4)
+
+
+class TestAzimuthDemodulation:
+    def test_removes_the_carrier(self):
+        eta = sample_times(np.arange(8), -4, 600.0)
+        x = np.exp(2j * np.pi * 273.61 * eta)[:, None] * np.ones((1, 3))
+        out = azimuth_demodulation(x, eta, 273.61)
+        assert out.shape == (8, 3)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, 1.0, atol=1e-5)
+
+    def test_metadata(self):
+        _check_metadata(azimuth_demodulation)
+
+
+class TestAzimuthDemodulationValidation:
+    def test_x_must_be_2d(self):
+        with pytest.raises(ValueError, match="2D"):
+            azimuth_demodulation(np.ones(4), np.zeros(4), 1.0)
+
+    def test_slow_time_length(self):
+        with pytest.raises(ValueError, match="slow_time"):
+            azimuth_demodulation(np.ones((8, 3)), np.zeros(7), 1.0)
+
+    def test_centroid_finite(self):
+        with pytest.raises(ValueError, match="doppler_centroid"):
+            azimuth_demodulation(np.ones((8, 3)), np.zeros(8), np.nan)

@@ -7,7 +7,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 91
+    assert len(data["primitives"]) == 101
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -21,6 +21,9 @@ def test_catalog_contents():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "rcmc",
+        "azimuth_compression",
+        "point_target_analysis_2d",
     }
 
 
@@ -41,7 +44,16 @@ def test_raw_data_steps():
     for step in steps:
         assert step["title"] and step["text"]
         assert set(step["primitives"]) <= set(stages["raw_data"]["primitives"])
-    with_steps = {"raw_data", "range_fft", "range_ifft", "azimuth_fft", "azimuth_ifft"}
+    with_steps = {
+        "raw_data",
+        "range_fft",
+        "range_ifft",
+        "azimuth_fft",
+        "azimuth_ifft",
+        "rcmc",
+        "azimuth_compression",
+        "point_target_analysis_2d",
+    }
     assert all(
         s["steps"] == []
         for name, s in stages.items()
@@ -60,7 +72,12 @@ def test_blocks():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "rcmc",
+        "azimuth_compression",
+        "point_target_analysis_2d",
     }
+    assert blocks["rcmc"]["accepts"] == {"range": "time", "azimuth": "frequency"}
+    assert {name for name, b in blocks.items() if b["sink"]} == {"point_target_analysis_2d"}
     rc = blocks["range_compression"]
     assert rc["category"] == "range"
     assert rc["accepts"] == {"range": "frequency", "azimuth": None}
@@ -70,3 +87,20 @@ def test_blocks():
     assert blocks["raw_data"]["stage"] == "raw_data"
     stage_names = {s["name"] for s in data["stages"]}
     assert all(b["stage"] in stage_names for b in blocks.values())
+
+
+def test_pipelines():
+    data = client.get("/catalog").json()
+    assert [p["name"] for p in data["pipelines"]] == ["rda"]
+    rda = data["pipelines"][0]
+    assert rda["blocks"] == [
+        "range_fft",
+        "range_compression",
+        "range_ifft",
+        "azimuth_fft",
+        "rcmc",
+        "azimuth_compression",
+        "azimuth_ifft",
+    ]
+    assert rda["accepts"] == rda["produces"] == {"range": "time", "azimuth": "time"}
+    assert set(rda["blocks"]) <= {b["name"] for b in data["blocks"]}

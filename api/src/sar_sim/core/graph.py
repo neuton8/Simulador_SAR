@@ -9,7 +9,6 @@ from typing import Any
 
 from sar_sim.core.blocks import (
     Domains,
-    ProcessingData,
     domain_mismatch,
     get_block,
     output_domains,
@@ -39,8 +38,8 @@ def order_graph(nodes: Sequence[NodeSpec]) -> list[NodeSpec]:
     ValueError
         If the graph is empty or larger than ``MAX_NODES``, an id repeats, a block is unknown,
         there is not exactly one source, a source has an input, another node has none or reads
-        an unknown node, a node is unreachable from the source (cycle), or a wire joins
-        incompatible domains.
+        an unknown node, a node reads an analysis (sink) node, a node is unreachable from the
+        source (cycle), or a wire joins incompatible domains.
     """
     if not nodes:
         raise ValueError("The graph needs at least one node.")
@@ -81,6 +80,11 @@ def order_graph(nodes: Sequence[NodeSpec]) -> list[NodeSpec]:
         parent = queue.popleft()
         for child in children[parent.id]:
             meta = metas[child.id]
+            if metas[parent.id].sink:
+                raise ValueError(
+                    f"Node {child.id!r} reads node {parent.id!r}, "
+                    f"but {metas[parent.id].title} has no output."
+                )
             mismatch = domain_mismatch(meta, out[parent.id])
             if mismatch is not None:
                 raise ValueError(
@@ -119,8 +123,13 @@ def evaluate(
     keys: Mapping[str, str],
     scenario: Mapping[str, Any],
     cache: LruCache,
-) -> ProcessingData:
-    """Evaluate a node, reusing cached matrices of it and of its ancestors.
+) -> Any:
+    """Evaluate a node, reusing cached results of it and of its ancestors.
+
+    Returns
+    -------
+    ProcessingData or object
+        The matrix of the node, or the report of an analysis block.
 
     Raises
     ------

@@ -195,3 +195,52 @@ def interpolated_chip_2d(
     out0 = axis0[start0] + np.arange(size * factor) * (axis0[1] - axis0[0]) / factor
     out1 = axis1[start1] + np.arange(size * factor) * (axis1[1] - axis1[0]) / factor
     return out0, out1, up
+
+
+@primitive(
+    name="azimuth_demodulation",
+    group="quality",
+    equation=r"\tilde{s}(\eta_n, \tau) = s(\eta_n, \tau)\,e^{-j2\pi f_{\eta c}\eta_n}",
+    symbols={
+        "\\tilde{s}": "demodulated (baseband) image rows",
+        "s": "focused image",
+        "\\eta_n": "slow time of row n (s)",
+        "\\tau": "range time (s)",
+        "f_{\\eta c}": "Doppler centroid (Hz)",
+    },
+    params=[Param("doppler_centroid", unit="Hz", symbol="f_{\\eta c}")],
+)
+def azimuth_demodulation(
+    x: np.ndarray, slow_time: np.ndarray, doppler_centroid: float
+) -> np.ndarray:
+    """Move the azimuth band of image rows to baseband before an FFT interpolation.
+
+    Parameters
+    ----------
+    x : array_like
+        2D complex image, rows = azimuth.
+    slow_time : array_like of float
+        Slow time of each row in seconds, shape ``(rows,)``.
+    doppler_centroid : float
+        Doppler centroid f_{eta c} in Hz, finite.
+
+    Returns
+    -------
+    numpy.ndarray
+        Same shape as ``x``, complex64.
+
+    Raises
+    ------
+    ValueError
+        If ``x`` is not 2D, ``slow_time`` does not have shape ``(rows,)`` or
+        ``doppler_centroid`` is not finite.
+    """
+    x = np.asarray(x)
+    t = np.asarray(slow_time, dtype=float)
+    if x.ndim != 2:
+        raise ValueError(f"x must be 2D, got shape {x.shape}.")
+    if t.shape != (x.shape[0],):
+        raise ValueError(f"slow_time must have shape ({x.shape[0]},), got {t.shape}.")
+    if not np.isfinite(doppler_centroid):
+        raise ValueError(f"doppler_centroid must be finite, got {doppler_centroid}.")
+    return (x * np.exp(-2j * np.pi * doppler_centroid * t)[:, None]).astype(np.complex64)

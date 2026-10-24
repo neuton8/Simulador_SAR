@@ -11,6 +11,8 @@ from sar_sim.primitives.geometry.acquisition import (
     nadir_point,
     platform_position,
     range_equation,
+    slant_range_of_delay,
+    two_way_delay,
     wavelength,
 )
 
@@ -214,3 +216,45 @@ class TestValidation:
     def test_range_equation_closest_range(self):
         with pytest.raises(ValueError, match="closest_range"):
             range_equation(0.0, V, 0.0)
+
+
+class TestSlantRangeOfDelay:
+    def test_hand_value(self):
+        # R = c tau / 2 = c * 1e-4 for tau = 2e-4 s
+        assert slant_range_of_delay(2e-4) == pytest.approx(29979.2458, rel=1e-12)
+
+    def test_shape_is_kept(self):
+        assert slant_range_of_delay(np.full((2, 3), 1e-4)).shape == (2, 3)
+
+    def test_round_trip(self):
+        t = np.array([1e-4, 2e-4, 3.5e-4])
+        np.testing.assert_allclose(two_way_delay(slant_range_of_delay(t)), t, rtol=1e-12)
+
+    def test_metadata(self):
+        meta = slant_range_of_delay.__primitive__
+        assert meta.equation.strip() and meta.symbols
+        assert meta.group == "geometry"
+
+
+class TestTwoWayDelay:
+    def test_hand_value(self):
+        assert two_way_delay(29979.2458) == pytest.approx(2e-4, rel=1e-9)
+
+    def test_metadata(self):
+        meta = two_way_delay.__primitive__
+        assert meta.equation.strip() and meta.symbols
+        assert meta.group == "geometry"
+
+
+class TestDelayValidation:
+    def test_delay_zero(self):
+        with pytest.raises(ValueError, match="delay"):
+            slant_range_of_delay(0.0)
+
+    def test_delay_nan(self):
+        with pytest.raises(ValueError, match="delay"):
+            slant_range_of_delay(np.nan)
+
+    def test_slant_range_negative(self):
+        with pytest.raises(ValueError, match="slant_range"):
+            two_way_delay(-1.0)

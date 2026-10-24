@@ -160,6 +160,9 @@ class TestCatalogBlocks:
             "azimuth_fft",
             "azimuth_ifft",
             "range_compression",
+            "rcmc",
+            "azimuth_compression",
+            "point_target_analysis_2d",
         }
         assert by_name["raw_data"].accepts is None
         assert by_name["raw_data"].produces == TIME
@@ -171,3 +174,17 @@ class TestCatalogBlocks:
         assert by_name["azimuth_ifft"].accepts == Domains(None, "frequency")
         assert by_name["range_compression"].accepts == Domains("frequency", None)
         assert by_name["range_compression"].produces == ANY
+        assert by_name["rcmc"].accepts == Domains("time", "frequency")
+        assert by_name["azimuth_compression"].accepts == Domains("time", "frequency")
+        assert by_name["point_target_analysis_2d"].accepts == TIME
+
+
+@pytest.mark.usefixtures("isolated")
+class TestSink:
+    def test_analysis_blocks_are_sinks(self):
+        _block("ana", category="analysis")
+        assert get_block("ana").sink is True
+
+    def test_other_blocks_are_not(self):
+        _block("t")
+        assert get_block("t").sink is False

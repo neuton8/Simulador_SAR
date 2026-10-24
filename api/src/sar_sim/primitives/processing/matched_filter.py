@@ -306,3 +306,107 @@ def range_matched_filtering(spectrum: np.ndarray, matched_filter: np.ndarray) ->
             f"{spectrum.shape[1]} columns."
         )
     return (spectrum * matched_filter[None, :]).astype(np.complex64)
+
+
+@primitive(
+    name="azimuth_matched_filter",
+    group="processing",
+    equation=(
+        r"H_{az}(f_\eta, R_0) = W_a(f_\eta)\exp\left\{-j\pi\frac{f_\eta^{2}}{K_a(R_0)}\right\}"
+    ),
+    symbols={
+        "H_{az}": "azimuth matched filter",
+        "W_a": "azimuth window over the Doppler band",
+        "f_\\eta": "azimuth (Doppler) frequency (Hz)",
+        "K_a": "azimuth FM rate (Hz/s)",
+        "R_0": "closest-approach range of the range bin (m)",
+    },
+)
+def azimuth_matched_filter(
+    doppler_frequency: np.ndarray, fm_rate: np.ndarray, window: np.ndarray
+) -> np.ndarray:
+    """Azimuth matched filter of every range bin: conjugate of the azimuth chirp spectrum.
+
+    The carrier phase ``exp(-j 4 pi R(eta) / lambda)`` is an azimuth chirp of rate ``-K_a``;
+    its spectrum is ``exp(+j pi f^2 / K_a)`` by stationary phase, so this filter focuses it.
+
+    Parameters
+    ----------
+    doppler_frequency : array_like
+        1D azimuth frequency axis f_eta in Hz, shape (Nf,), finite.
+    fm_rate : array_like
+        1D azimuth FM rate K_a of each range bin in Hz/s, shape (Nr,), finite and > 0.
+    window : array_like
+        1D azimuth window over the Doppler band, shape (Nf,).
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape (Nf, Nr), complex64.
+
+    Raises
+    ------
+    ValueError
+        If an input has the wrong shape, ``doppler_frequency`` is not finite, or ``fm_rate`` is
+        not finite and > 0.
+    """
+    f = np.asarray(doppler_frequency, dtype=float)
+    k = np.asarray(fm_rate, dtype=float)
+    w = np.asarray(window, dtype=float)
+    if f.ndim != 1 or f.size == 0:
+        raise ValueError(f"doppler_frequency must be a non-empty 1D array, got shape {f.shape}.")
+    if not np.all(np.isfinite(f)):
+        raise ValueError("doppler_frequency must be finite.")
+    if k.ndim != 1 or k.size == 0:
+        raise ValueError(f"fm_rate must be a non-empty 1D array, got shape {k.shape}.")
+    if not np.all(np.isfinite(k)) or np.any(k <= 0):
+        raise ValueError("fm_rate must be finite and > 0.")
+    if w.shape != f.shape:
+        raise ValueError(
+            f"window must have the shape of doppler_frequency {f.shape}, got {w.shape}."
+        )
+    return (w[:, None] * np.exp(-1j * np.pi * f[:, None] ** 2 / k[None, :])).astype(np.complex64)
+
+
+@primitive(
+    name="azimuth_matched_filtering",
+    group="processing",
+    equation=r"S_{ac}(\tau, f_\eta) = S(\tau, f_\eta)\,H_{az}(f_\eta, R_0(\tau))",
+    symbols={
+        "S_{ac}": "azimuth-compressed spectrum",
+        "S": "range-Doppler data after RCMC",
+        "H_{az}": "azimuth matched filter",
+        "\\tau": "range time (s)",
+        "f_\\eta": "azimuth (Doppler) frequency (Hz)",
+        "R_0": "closest-approach range of the range bin (m)",
+    },
+)
+def azimuth_matched_filtering(spectrum: np.ndarray, matched_filter: np.ndarray) -> np.ndarray:
+    """Multiply the range-Doppler matrix (rows azimuth frequency, columns range) by its filter.
+
+    Parameters
+    ----------
+    spectrum : array_like
+        2D range-Doppler matrix.
+    matched_filter : array_like
+        Azimuth matched filter, same shape as ``spectrum``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Same shape as ``spectrum``, complex64.
+
+    Raises
+    ------
+    ValueError
+        If ``spectrum`` is not 2D or ``matched_filter`` has another shape.
+    """
+    s = np.asarray(spectrum)
+    h = np.asarray(matched_filter)
+    if s.ndim != 2:
+        raise ValueError(f"spectrum must be 2D, got shape {s.shape}.")
+    if h.shape != s.shape:
+        raise ValueError(
+            f"matched_filter must have the shape of the spectrum {s.shape}, got {h.shape}."
+        )
+    return (s * h).astype(np.complex64)

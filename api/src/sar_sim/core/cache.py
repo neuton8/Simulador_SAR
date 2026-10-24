@@ -102,6 +102,6 @@ class LruCache:
 STAGE_CACHE = ParamsCache(64)
 # Rendered views (four PNGs of at most 1024 x 1024 pixels).
 RAW_VIEW_CACHE = ParamsCache(8)
-# Full processing matrices by upstream hash (1 GiB) and their rendered views.
-MATRIX_CACHE = LruCache(64, 2**30, lambda d: d.data.nbytes)
-NODE_VIEW_CACHE = LruCache(256, 2**28, lambda v: len(v.magnitude_png) + len(v.phase_png))
+# Full processing matrices (or analysis reports) by upstream hash (1 GiB) and their renders.
+MATRIX_CACHE = LruCache(64, 2**30, lambda d: d.nbytes)
+NODE_VIEW_CACHE = LruCache(256, 2**28, lambda v: len(v.model_dump_json()))

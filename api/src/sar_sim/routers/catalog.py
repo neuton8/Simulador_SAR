@@ -3,12 +3,14 @@
 from fastapi import APIRouter
 
 from sar_sim.core.blocks import Domains, list_blocks
+from sar_sim.core.pipelines import list_pipelines
 from sar_sim.core.registry import Param, list_primitives, list_stages
 from sar_sim.schemas.catalog import (
     BlockOut,
     CatalogOut,
     DomainsOut,
     ParamOut,
+    PipelineOut,
     PrimitiveOut,
     StageOut,
     StepOut,
@@ -27,7 +29,7 @@ def _domains(d: Domains) -> DomainsOut:
 
 @router.get("/catalog", operation_id="get_catalog", response_model=CatalogOut)
 def get_catalog() -> CatalogOut:
-    """Return every registered primitive (with equation and symbols) and stage."""
+    """Return every registered primitive, stage, processing block and pipeline."""
     return CatalogOut(
         primitives=[
             PrimitiveOut(
@@ -68,7 +70,19 @@ def get_catalog() -> CatalogOut:
                 accepts=None if m.accepts is None else _domains(m.accepts),
                 produces=_domains(m.produces),
                 scenario=list(m.scenario),
+                sink=m.sink,
             )
             for m in list_blocks()
+        ],
+        pipelines=[
+            PipelineOut(
+                name=p.name,
+                title=p.title,
+                summary=p.summary,
+                blocks=list(p.blocks),
+                accepts=_domains(p.accepts),
+                produces=_domains(p.produces),
+            )
+            for p in list_pipelines()
         ],
     )

@@ -62,11 +62,24 @@ class BlockOut(BaseModel):
     accepts: DomainsOut | None
     produces: DomainsOut
     scenario: list[str]
+    sink: bool
+
+
+class PipelineOut(BaseModel):
+    """A pipeline (algorithm group): its blocks in order and the domains it accepts and produces."""
+
+    name: str
+    title: str
+    summary: str
+    blocks: list[str]
+    accepts: DomainsOut
+    produces: DomainsOut
 
 
 class CatalogOut(BaseModel):
-    """All registered primitives, stages and processing blocks."""
+    """All registered primitives, stages, processing blocks and pipelines."""
 
     primitives: list[PrimitiveOut]
     stages: list[StageOut]
     blocks: list[BlockOut]
+    pipelines: list[PipelineOut]

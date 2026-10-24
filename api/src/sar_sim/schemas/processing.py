@@ -9,6 +9,7 @@ from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut
 from sar_sim.schemas.signal import FilterDesign, WindowName
 
 NodeId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+ReferenceRange = Literal["per_bin", "scene_centre"]
 
 
 class RawDataNode(BaseModel, frozen=True):
@@ -66,13 +67,49 @@ class RangeCompressionNode(BaseModel, frozen=True):
     filter_design: FilterDesign = "replica"
 
 
+class RcmcNode(BaseModel, frozen=True):
+    """Range cell migration correction in the range-Doppler domain."""
+
+    id: NodeId
+    block: Literal["rcmc"]
+    input: NodeId
+    reference_range: ReferenceRange = "per_bin"
+
+
+class AzimuthCompressionNode(BaseModel, frozen=True):
+    """Azimuth matched filtering in the range-Doppler domain."""
+
+    id: NodeId
+    block: Literal["azimuth_compression"]
+    input: NodeId
+    window: WindowName = "kaiser"
+    kaiser_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+    taylor_nbar: int = Field(4, ge=1, le=20)
+    taylor_sidelobe_level: float = Field(30.0, gt=0, le=120, allow_inf_nan=False)
+    reference_range: ReferenceRange = "per_bin"
+
+
+class PointTargetAnalysis2dNode(BaseModel, frozen=True):
+    """Quality of every focused point target (a sink: nothing reads it)."""
+
+    id: NodeId
+    block: Literal["point_target_analysis_2d"]
+    input: NodeId
+    chip_size: int = Field(32, ge=8, le=64)
+    upsample_factor: int = Field(16, ge=1, le=16)
+    main_lobe_factor: float = Field(2.8, gt=0, le=10, allow_inf_nan=False)
+
+
 ProcessingNode = Annotated[
     RawDataNode
     | RangeFftNode
     | RangeIfftNode
     | AzimuthFftNode
     | AzimuthIfftNode
-    | RangeCompressionNode,
+    | RangeCompressionNode
+    | RcmcNode
+    | AzimuthCompressionNode
+    | PointTargetAnalysis2dNode,
     Field(discriminator="block"),
 ]
 
@@ -111,13 +148,58 @@ class NodeView(BaseModel):
     phase_png: str
 
 
+class ChipAxisOut(BaseModel):
+    """Chip axis: ``count`` samples from ``start`` every ``step`` (m)."""
+
+    start: float
+    step: float
+    count: int
+
+
+class TargetQualityOut(BaseModel):
+    """Quality of one target (m, dB, rad); measured fields are None when not measurable."""
+
+    index: int
+    error: str | None = None
+    expected_along_track: float
+    expected_range: float
+    peak_along_track: float | None = None
+    peak_range: float | None = None
+    azimuth_error: float | None = None
+    range_error: float | None = None
+    peak_magnitude: float | None = None
+    peak_phase: float | None = None
+    irw_azimuth: float | None = None
+    irw_range: float | None = None
+    pslr_azimuth: float | None = None
+    pslr_range: float | None = None
+    islr_azimuth: float | None = None
+    islr_range: float | None = None
+    islr_2d: float | None = None
+    chip_png: str | None = None
+    chip_azimuth_axis: ChipAxisOut | None = None
+    chip_range_axis: ChipAxisOut | None = None
+    cut_azimuth_db: list[float] | None = None
+    cut_range_db: list[float] | None = None
+
+
+class PointTargetAnalysisOut(BaseModel):
+    """Result of an analysis node: the unweighted resolutions and one entry per target."""
+
+    range_resolution: float
+    azimuth_resolution: float
+    dynamic_range_db: float
+    targets: list[TargetQualityOut]
+
+
 class NodeResultOut(BaseModel):
-    """Outcome of one node: its views, or the error that stopped it (or its parent)."""
+    """Outcome of one node: its views (or analysis, for a sink), or the error that stopped it."""
 
     id: str
     status: Literal["done", "error", "blocked"]
     error: str | None = None
     view: NodeView | None = None
+    analysis: PointTargetAnalysisOut | None = None
 
 
 class ProcessingOut(BaseModel):

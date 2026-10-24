@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from sar_sim.primitives.geometry.targets import (
+    along_track_position,
     relative_slow_time,
     target_closest_range,
     target_position,
@@ -108,3 +109,25 @@ class TestValidation:
     def test_relative_time_not_finite(self):
         with pytest.raises(ValueError, match="zero_doppler_time"):
             relative_slow_time(0.0, float("inf"))
+
+
+class TestAlongTrackPosition:
+    def test_hand_value(self):
+        # x = V eta = 250 * (-2) = -500 m
+        assert along_track_position(-2.0, 250.0) == pytest.approx(-500.0)
+
+    def test_shape_is_kept(self):
+        assert along_track_position(np.zeros((2, 3)), 250.0).shape == (2, 3)
+
+    def test_metadata(self):
+        _check_metadata(along_track_position)
+
+
+class TestAlongTrackPositionValidation:
+    def test_velocity(self):
+        with pytest.raises(ValueError, match="velocity"):
+            along_track_position(1.0, 0.0)
+
+    def test_slow_time_nan(self):
+        with pytest.raises(ValueError, match="slow_time"):
+            along_track_position(np.nan, 250.0)

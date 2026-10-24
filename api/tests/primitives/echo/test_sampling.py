@@ -3,7 +3,13 @@ import math
 import numpy as np
 import pytest
 
-from sar_sim.primitives.echo.sampling import pulse_support, pulse_window, range_gate, sample_times
+from sar_sim.primitives.echo.sampling import (
+    pulse_support,
+    pulse_window,
+    range_gate,
+    sample_index,
+    sample_times,
+)
 
 C = 299_792_458.0
 T = 10e-6
@@ -169,3 +175,28 @@ class TestValidation:
     def test_support_grid_stride(self):
         with pytest.raises(ValueError, match="grid_stride"):
             pulse_support(np.array([1.0]), 0, T, FS, grid_stride=0)
+
+
+class TestSampleIndex:
+    def test_hand_value(self):
+        # n = t r - n_0 = 0 * 600 + 3551
+        assert sample_index(0.0, -3551, PRF) == pytest.approx(3551.0)
+
+    def test_inverse_of_sample_times(self):
+        idx = np.arange(5)
+        np.testing.assert_allclose(
+            sample_index(sample_times(idx, 23382, FS), 23382, FS), idx, atol=1e-9
+        )
+
+    def test_metadata(self):
+        _check_metadata(sample_index)
+
+
+class TestSampleIndexValidation:
+    def test_rate(self):
+        with pytest.raises(ValueError, match="rate"):
+            sample_index(0.0, 0, 0.0)
+
+    def test_time_nan(self):
+        with pytest.raises(ValueError, match="time"):
+            sample_index(np.nan, 0, PRF)

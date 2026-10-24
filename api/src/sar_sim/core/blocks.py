@@ -52,6 +52,11 @@ class ProcessingData:
         """Current domain of each axis."""
         return Domains(self.range.domain, self.azimuth.domain)
 
+    @property
+    def nbytes(self) -> int:
+        """Bytes of the matrix (the cache size)."""
+        return int(self.data.nbytes)
+
 
 @dataclass(frozen=True)
 class BlockMeta:
@@ -64,7 +69,12 @@ class BlockMeta:
     accepts: Domains | None  # None only for sources
     produces: Domains
     scenario: tuple[str, ...]  # scenario fields passed as keyword arguments
-    function: Callable[..., ProcessingData] = field(repr=False, compare=False)
+    function: Callable[..., Any] = field(repr=False, compare=False)  # may return a report
+
+    @property
+    def sink(self) -> bool:
+        """True for analysis blocks: they return a report and nothing reads them."""
+        return self.category == "analysis"
 
 
 _BLOCKS: dict[str, BlockMeta] = {}

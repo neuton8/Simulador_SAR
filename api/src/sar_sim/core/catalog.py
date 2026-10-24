@@ -18,6 +18,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.echo.raw_data",
     "sar_sim.primitives.processing.matched_filter",
     "sar_sim.primitives.processing.transforms",
+    "sar_sim.primitives.processing.rcmc",
     "sar_sim.primitives.quality.chip",
     "sar_sim.primitives.quality.peak",
     "sar_sim.primitives.quality.metrics",
@@ -30,6 +31,10 @@ MODULES: tuple[str, ...] = (
     "sar_sim.stages.raw_data",
     "sar_sim.stages.transforms",
     "sar_sim.stages.range_compression",
+    "sar_sim.stages.rcmc",
+    "sar_sim.stages.azimuth_compression",
+    "sar_sim.stages.point_target_analysis_2d",
+    "sar_sim.pipelines.rda",
 )
 
 

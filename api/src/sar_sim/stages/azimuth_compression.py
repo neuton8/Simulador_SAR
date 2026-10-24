@@ -1,0 +1,213 @@
+"""Azimuth compression block: azimuth matched filtering in the range-Doppler domain."""
+
+from dataclasses import replace
+
+import numpy as np
+
+from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.registry import Param, Step, stage
+from sar_sim.primitives.echo.sampling import sample_times
+from sar_sim.primitives.geometry.acquisition import (
+    closest_approach_range,
+    slant_range_of_delay,
+    wavelength,
+)
+from sar_sim.primitives.geometry.azimuth import (
+    azimuth_fm_rate,
+    doppler_bandwidth,
+    doppler_centroid,
+)
+from sar_sim.primitives.processing.matched_filter import (
+    azimuth_matched_filter,
+    azimuth_matched_filtering,
+)
+from sar_sim.primitives.processing.transforms import shifted_frequency_axis
+from sar_sim.primitives.signal.window import (
+    evaluate_window,
+    hamming_window,
+    hann_window,
+    kaiser_window,
+    rectangular_window,
+    taylor_window,
+)
+from sar_sim.stages.rcmc import bin_closest_ranges
+
+
+@block(
+    name="azimuth_compression",
+    title="Azimuth compression",
+    category="azimuth",
+    accepts=Domains("time", "frequency"),
+    produces=Domains(None, None),
+    scenario=(
+        "altitude",
+        "look_angle",
+        "squint",
+        "velocity",
+        "carrier_frequency",
+        "antenna_length",
+    ),
+)
+@stage(
+    name="azimuth_compression",
+    title="Azimuth compression",
+    params=[
+        Param("altitude", unit="m", symbol="H"),
+        Param("look_angle", unit="rad", symbol="\\theta_l"),
+        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
+        Param("velocity", unit="m/s", symbol="V_r"),
+        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        Param("antenna_length", unit="m", symbol="L_a"),
+        Param("window", unit="", description="rectangular, kaiser, hamming, hann or taylor"),
+        Param("kaiser_beta", unit="", symbol="\\beta"),
+        Param("taylor_nbar", unit="", symbol="\\bar{n}"),
+        Param("taylor_sidelobe_level", unit="dB", symbol="\\mathrm{SLL}"),
+        Param("reference_range", unit="", description="per_bin or scene_centre (one K_a)"),
+    ],
+    primitives=[
+        wavelength,
+        doppler_centroid,
+        doppler_bandwidth,
+        shifted_frequency_axis,
+        rectangular_window,
+        kaiser_window,
+        hamming_window,
+        hann_window,
+        taylor_window,
+        sample_times,
+        slant_range_of_delay,
+        closest_approach_range,
+        azimuth_fm_rate,
+        azimuth_matched_filter,
+        azimuth_matched_filtering,
+    ],
+    steps=(
+        Step(
+            title="Doppler band",
+            text=(
+                r"The Doppler centroid $f_{\eta c}$ and the 3 dB Doppler bandwidth "
+                r"$\Delta f_{dop}$ come from the geometry (273.6 Hz and 442.9 Hz in the default "
+                r"scene). The azimuth window spans $f_{\eta c} \pm \Delta f_{dop}/2$ and zeroes "
+                r"the rest of the PRF band, so the processed bandwidth sets the azimuth "
+                r"resolution."
+            ),
+            equation=r"W_a(f_\eta) = w\!\left(f_\eta - f_{\eta c};\ \Delta f_{dop}\right)",
+            primitives=(
+                wavelength,
+                doppler_centroid,
+                doppler_bandwidth,
+                shifted_frequency_axis,
+                kaiser_window,
+            ),
+        ),
+        Step(
+            title="Azimuth FM rate per range",
+            text=(
+                r"A target at $R_0$ has an azimuth chirp of rate $K_a$ (130.8 Hz/s at the scene "
+                r"centre). $K_a$ is taken per range bin, or at the scene centre for every bin to "
+                r"show the defocus and azimuth shift of a single reference."
+            ),
+            equation=r"K_a(R_0) = \frac{2V_r^{2}\cos^{3}\theta_{r,c}}{\lambda R_0}",
+            primitives=(
+                sample_times,
+                slant_range_of_delay,
+                closest_approach_range,
+                azimuth_fm_rate,
+            ),
+        ),
+        Step(
+            title="Matched filter",
+            text=(
+                r"The carrier phase $e^{-j4\pi R(\eta)/\lambda}$ is an azimuth chirp of rate "
+                r"$-K_a$, whose spectrum is $e^{+j\pi f_\eta^2/K_a}$ by stationary phase. Its "
+                r"conjugate focuses each target at its zero-Doppler time $\eta_{ca}$ after the "
+                r"Azimuth IFFT. $K_a$ fits the curvature at $f_{\eta c}$, so the rest of the "
+                r"hyperbolic phase leaves a small azimuth shift (0.13 m, about a third of the "
+                r"0.42 m pulse spacing, in the default scene)."
+            ),
+            equation=(
+                r"S_{ac}(\tau, f_\eta) = S_{rcmc}(\tau, f_\eta)\,W_a(f_\eta)\,"
+                r"\exp\left\{-j\pi\frac{f_\eta^{2}}{K_a(R_0)}\right\}"
+            ),
+            primitives=(azimuth_matched_filter, azimuth_matched_filtering),
+        ),
+    ),
+)
+def azimuth_compression(
+    data: ProcessingData,
+    altitude: float,
+    look_angle: float,
+    squint: float,
+    velocity: float,
+    carrier_frequency: float,
+    antenna_length: float,
+    window: str = "kaiser",
+    kaiser_beta: float = 2.5,
+    taylor_nbar: int = 4,
+    taylor_sidelobe_level: float = 30.0,
+    reference_range: str = "per_bin",
+) -> ProcessingData:
+    """Focus every range bin in azimuth with the matched filter of its azimuth chirp.
+
+    Parameters
+    ----------
+    data : ProcessingData
+        Matrix with a range time axis and an azimuth frequency axis (after RCMC).
+    altitude : float
+        Platform altitude H in meters, > 0.
+    look_angle : float
+        Look angle theta_l in radians, in (0, pi/2).
+    squint : float
+        Squint angle theta_{r,c} in radians.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    carrier_frequency : float
+        Carrier frequency f_0 in Hz, > 0.
+    antenna_length : float
+        Antenna length L_a in meters, > 0 (sets the Doppler bandwidth).
+    window : str, default "kaiser"
+        One of rectangular, kaiser, hamming, hann, taylor.
+    kaiser_beta : float, default 2.5
+        Kaiser roll-off, >= 0.
+    taylor_nbar : int, default 4
+        Taylor nbar, >= 1.
+    taylor_sidelobe_level : float, default 30.0
+        Taylor sidelobe level in dB, > 0.
+    reference_range : str, default "per_bin"
+        ``"per_bin"`` (K_a at R0 = c tau / 2 of each column) or ``"scene_centre"`` (one K_a).
+
+    Returns
+    -------
+    ProcessingData
+        Matrix with the same shape and axes as ``data``, focused in azimuth.
+
+    Raises
+    ------
+    ValueError
+        If the range axis is not in the time domain, the azimuth axis is not in the frequency
+        domain, ``window`` or ``reference_range`` is unknown or the geometry is invalid.
+    """
+    if data.range.domain != "time":
+        raise ValueError(
+            f"azimuth_compression needs range time data, got range {data.range.domain}."
+        )
+    if data.azimuth.domain != "frequency":
+        raise ValueError(
+            f"azimuth_compression needs azimuth frequency data, got azimuth {data.azimuth.domain}."
+        )
+    lam = wavelength(carrier_frequency)
+    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
+    centroid = doppler_centroid(velocity, squint, lam)
+    band = doppler_bandwidth(velocity, squint, antenna_length)
+    weights = evaluate_window(
+        window,
+        f - centroid,
+        band,
+        kaiser_beta=kaiser_beta,
+        taylor_nbar=taylor_nbar,
+        taylor_sidelobe_level=taylor_sidelobe_level,
+    )
+    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle)
+    fm_rate = np.array([azimuth_fm_rate(velocity, squint, lam, r) for r in r0])
+    matched = azimuth_matched_filter(f, fm_rate, weights)
+    return replace(data, data=azimuth_matched_filtering(data.data, matched))

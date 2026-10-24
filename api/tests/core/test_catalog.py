@@ -59,6 +59,9 @@ EXPECTED_PRIMITIVES = {
     "target_closest_range",
     "zero_doppler_time",
     "relative_slow_time",
+    "slant_range_of_delay",
+    "two_way_delay",
+    "along_track_position",
     # echo
     "beam_angles",
     "sinc_beam_pattern",
@@ -71,6 +74,7 @@ EXPECTED_PRIMITIVES = {
     "sample_times",
     "pulse_support",
     "point_target_echo",
+    "sample_index",
     # processing
     "replica_matched_filter",
     "analytic_matched_filter",
@@ -83,8 +87,14 @@ EXPECTED_PRIMITIVES = {
     "shifted_frequency_axis",
     "fourier_transform_axis",
     "inverse_fourier_transform_axis",
+    "range_cell_migration",
+    "migration_samples",
+    "sinc_interpolation",
+    "azimuth_matched_filter",
+    "azimuth_matched_filtering",
     # quality
     "peak_index",
+    "azimuth_demodulation",
     "interpolated_chip",
     "interpolated_chip_2d",
     "peak_position",
@@ -104,13 +114,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 27
+    assert len(MODULES) == 32
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 91
+    assert len(EXPECTED_PRIMITIVES) == 101
 
 
 def test_stage_names():
@@ -128,6 +138,9 @@ def test_stage_names():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "rcmc",
+        "azimuth_compression",
+        "point_target_analysis_2d",
     }
 
 

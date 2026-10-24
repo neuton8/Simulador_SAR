@@ -252,3 +252,49 @@ def pulse_support(
     # First grid column at or after the start of the support (ceiling division).
     j0 = -(-(first - grid_start) // grid_stride)
     return grid_start + grid_stride * (j0[:, None] + np.arange(width, dtype=np.int64)[None, :])
+
+
+@primitive(
+    name="sample_index",
+    group="echo",
+    equation=r"n = t\,r - n_0",
+    symbols={
+        "n": "fractional index within the array",
+        "t": "time (s)",
+        "r": "sample rate (Hz): PRF in slow time, f_s in fast time",
+        "n_0": "index of the first sample",
+    },
+    params=[
+        Param("first_index", unit="", symbol="n_0"),
+        Param("rate", unit="Hz", symbol="r"),
+    ],
+)
+def sample_index(time: np.ndarray | float, first_index: int, rate: float) -> np.ndarray:
+    """Fractional array index of a time on a grid that starts at ``first_index``.
+
+    Inverse of :func:`sample_times`.
+
+    Parameters
+    ----------
+    time : array_like of float
+        Time in seconds, finite, any shape.
+    first_index : int
+        Absolute index n_0 of the first sample.
+    rate : float
+        Sample rate r in Hz, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Fractional index, same shape as ``time``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``time`` is not finite or ``rate <= 0``.
+    """
+    t = np.asarray(time, dtype=float)
+    if not np.all(np.isfinite(t)):
+        raise ValueError("time must be finite.")
+    _check_positive("rate", rate)
+    return t * rate - first_index

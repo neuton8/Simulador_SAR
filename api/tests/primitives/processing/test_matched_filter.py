@@ -1,8 +1,12 @@
 import numpy as np
 import pytest
 
+from sar_sim.primitives.geometry.acquisition import range_equation, wavelength
+from sar_sim.primitives.geometry.azimuth import azimuth_fm_rate
 from sar_sim.primitives.processing.matched_filter import (
     analytic_matched_filter,
+    azimuth_matched_filter,
+    azimuth_matched_filtering,
     pulse_compression,
     quadratic_phase_error,
     quadratic_phase_error_filter,
@@ -11,7 +15,7 @@ from sar_sim.primitives.processing.matched_filter import (
 )
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
 from sar_sim.primitives.signal.chirp import chirp
-from sar_sim.primitives.signal.spectrum import fourier_transform
+from sar_sim.primitives.signal.spectrum import fourier_transform, inverse_fourier_transform
 from sar_sim.primitives.signal.window import kaiser_window, rectangular_window
 
 T = 10e-6
@@ -213,3 +217,82 @@ class TestValidation:
     def test_qpe_filter_qpe_not_finite(self):
         with pytest.raises(ValueError, match="qpe"):
             quadratic_phase_error_filter(np.zeros(4), np.ones(4), 1.0, np.nan)
+
+
+class TestAzimuthMatchedFilter:
+    def test_shape_and_dtype(self):
+        h = azimuth_matched_filter(np.array([0.0, 1.0]), np.array([1.0, 2.0, 3.0]), np.ones(2))
+        assert h.shape == (2, 3)
+        assert h.dtype == np.complex64
+
+    def test_phase_hand_value(self):
+        # exp(-j pi 10^2 / 100) = exp(-j pi) = -1
+        h = azimuth_matched_filter(np.array([10.0]), np.array([100.0]), np.array([1.0]))
+        np.testing.assert_allclose(h, [[-1.0]], atol=1e-6)
+
+    def test_magnitude_is_the_window(self):
+        h = azimuth_matched_filter(
+            np.array([10.0, 0.0]), np.array([100.0, 50.0]), np.array([0.5, 1.0])
+        )
+        np.testing.assert_allclose(np.abs(h), [[0.5, 0.5], [1.0, 1.0]], atol=1e-6)
+
+    def test_focuses_the_carrier_phase_of_the_raw_data(self):
+        n, fs = 4096, 1200.0
+        lam = wavelength(9.4e9)
+        eta = time_axis(n, fs)
+        s = np.exp(-4j * np.pi * range_equation(29957.443, 250.0, eta) / lam) * (np.abs(eta) < 1.0)
+        spectrum = fourier_transform(s, fs)
+        ka = azimuth_fm_rate(250.0, 0.0, lam, 29957.443)
+        h = azimuth_matched_filter(frequency_axis(n, fs), np.array([ka]), np.ones(n))[:, 0]
+        out = inverse_fourier_transform(spectrum * h, fs)
+        assert int(np.argmax(np.abs(out))) == n // 2
+        # stationary phase: peak = T_a sqrt(K_a) for an exposure of T_a = 2 s
+        assert np.abs(out).max() == pytest.approx(2.0 * np.sqrt(ka), rel=1e-3)
+        wrong = inverse_fourier_transform(spectrum * np.conj(h), fs)
+        assert np.abs(wrong).max() < 0.1 * np.abs(out).max()
+
+    def test_metadata(self):
+        _check_metadata(azimuth_matched_filter)
+
+
+class TestAzimuthMatchedFiltering:
+    def test_product(self):
+        rng = np.random.default_rng(0)
+        s = rng.standard_normal((3, 4)) + 1j * rng.standard_normal((3, 4))
+        h = rng.standard_normal((3, 4)) + 1j * rng.standard_normal((3, 4))
+        out = azimuth_matched_filtering(s, h)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, s * h, rtol=1e-5)
+
+    def test_metadata(self):
+        _check_metadata(azimuth_matched_filtering)
+
+
+class TestAzimuthFilterValidation:
+    def test_frequency_must_be_1d(self):
+        with pytest.raises(ValueError, match="doppler_frequency"):
+            azimuth_matched_filter(np.ones((2, 2)), np.ones(2), np.ones(2))
+
+    def test_frequency_must_be_finite(self):
+        with pytest.raises(ValueError, match="finite"):
+            azimuth_matched_filter(np.array([np.nan, 0.0]), np.ones(2), np.ones(2))
+
+    def test_fm_rate_positive(self):
+        with pytest.raises(ValueError, match="fm_rate"):
+            azimuth_matched_filter(np.ones(2), np.array([0.0, 1.0]), np.ones(2))
+
+    def test_fm_rate_1d(self):
+        with pytest.raises(ValueError, match="fm_rate"):
+            azimuth_matched_filter(np.ones(2), np.ones((2, 2)), np.ones(2))
+
+    def test_window_shape(self):
+        with pytest.raises(ValueError, match="window"):
+            azimuth_matched_filter(np.ones(2), np.ones(2), np.ones(3))
+
+    def test_filtering_needs_2d(self):
+        with pytest.raises(ValueError, match="2D"):
+            azimuth_matched_filtering(np.ones(4), np.ones(4))
+
+    def test_filtering_shape_mismatch(self):
+        with pytest.raises(ValueError, match="shape"):
+            azimuth_matched_filtering(np.ones((2, 4)), np.ones((2, 3)))

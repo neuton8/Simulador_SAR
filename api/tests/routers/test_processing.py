@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sar_sim.core.blocks import list_blocks
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
+from sar_sim.pipelines.rda import RDA_BLOCKS
 from sar_sim.schemas.processing import ProcessingNode
 from sar_sim.stages.raw_data import RAW_DATA_FIELDS
 
@@ -33,6 +34,14 @@ CHAIN = [
     {"id": "rf", "block": "range_fft", "input": "raw"},
     {"id": "rc", "block": "range_compression", "input": "rf"},
     {"id": "ri", "block": "range_ifft", "input": "rc"},
+]
+RDA = [
+    {"id": "raw", "block": "raw_data"},
+    *[
+        {"id": name, "block": name, "input": "raw" if i == 0 else RDA_BLOCKS[i - 1]}
+        for i, name in enumerate(RDA_BLOCKS)
+    ],
+    {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_ifft"},
 ]
 
 
@@ -91,6 +100,74 @@ class TestChain:
         assert view["azimuth_axis"]["start"] == pytest.approx(-405 * 600 / 9216)
         assert view["azimuth_axis"]["domain"] == "frequency"
         assert view["num_rows"] == 9216
+
+
+class TestRda:
+    @pytest.fixture(scope="module")
+    def nodes(self):
+        MATRIX_CACHE.clear()
+        NODE_VIEW_CACHE.clear()
+        response = _run(RDA)
+        assert response.status_code == 200
+        return _by_id(response)
+
+    def test_every_node_is_done(self, nodes):
+        assert len(nodes) == 9
+        assert {n["status"] for n in nodes.values()} == {"done"}
+
+    def test_views_of_the_rda_steps(self, nodes):
+        rcmc = nodes["rcmc"]["view"]
+        assert rcmc["domains"] == {"range": "time", "azimuth": "frequency"}
+        assert (rcmc["num_rows"], rcmc["num_cols"]) == (9216, 1231)
+        image = nodes["azimuth_ifft"]["view"]
+        assert image["domains"] == {"range": "time", "azimuth": "time"}
+        assert (image["num_rows"], image["num_cols"]) == (4591, 1231)
+
+    def test_analysis_node_has_no_view(self, nodes):
+        pta = nodes["pta"]
+        assert pta["view"] is None
+        analysis = pta["analysis"]
+        assert analysis["range_resolution"] == pytest.approx(1.328081, rel=1e-5)
+        assert analysis["azimuth_resolution"] == 0.5
+        assert analysis["dynamic_range_db"] == 50
+
+    def test_target_quality_with_the_default_windows(self, nodes):
+        analysis = nodes["pta"]["analysis"]
+        t = analysis["targets"][0]
+        assert t["error"] is None
+        assert t["expected_range"] == pytest.approx(29957.443, abs=0.05)
+        assert abs(t["azimuth_error"]) < 0.2
+        assert abs(t["range_error"]) < 0.05
+        assert 1.1 < t["irw_range"] / analysis["range_resolution"] < 1.25
+        assert 1.2 < t["irw_azimuth"] / analysis["azimuth_resolution"] < 1.4
+        assert t["pslr_range"] < -18
+        assert t["pslr_azimuth"] < -20
+        assert t["chip_png"].startswith("data:image/png;base64,")
+        assert len(t["cut_azimuth_db"]) == len(t["cut_range_db"]) == 512
+        assert t["chip_azimuth_axis"]["count"] == 512
+        assert t["chip_azimuth_axis"]["step"] == pytest.approx(250 / 600 / 16)
+        assert t["chip_range_axis"]["step"] == pytest.approx(299792458 / (2 * 120e6) / 16)
+
+
+class TestAnalysisNode:
+    GRAPH = [
+        {"id": "raw", "block": "raw_data"},
+        {"id": "pta", "block": "point_target_analysis_2d", "input": "raw"},
+    ]
+
+    def test_analysis_of_the_raw_matrix(self):
+        nodes = _by_id(_run(self.GRAPH))
+        assert nodes["raw"]["status"] == nodes["pta"]["status"] == "done"
+        assert nodes["pta"]["view"] is None
+        assert nodes["pta"]["analysis"]["targets"][0]["error"] is None
+
+    def test_repeat_request_recomputes_nothing(self):
+        _run(self.GRAPH)
+        misses = MATRIX_CACHE.misses
+        views = NODE_VIEW_CACHE.hits
+        _run(self.GRAPH)
+        assert MATRIX_CACHE.misses == misses
+        assert NODE_VIEW_CACHE.hits == views + 2
 
 
 class TestCache:
@@ -159,6 +236,22 @@ class TestGraphErrors:
 
     def test_unknown_block_is_rejected_by_the_schema(self):
         assert _run([{"id": "x", "block": "nope"}]).status_code == 422
+
+    def test_nothing_reads_an_analysis_node(self):
+        nodes = [
+            CHAIN[0],
+            {"id": "pta", "block": "point_target_analysis_2d", "input": "raw"},
+            {"id": "rf", "block": "range_fft", "input": "pta"},
+        ]
+        response = _run(nodes)
+        assert response.status_code == 422
+        assert "has no output" in response.json()["detail"]
+
+    def test_rcmc_needs_azimuth_frequency(self):
+        nodes = [CHAIN[0], {"id": "r", "block": "rcmc", "input": "raw"}]
+        response = _run(nodes)
+        assert response.status_code == 422
+        assert "needs azimuth frequency" in response.json()["detail"]
 
     def test_too_many_nodes(self):
         nodes = [CHAIN[0]] + [

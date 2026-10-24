@@ -330,3 +330,71 @@ def range_equation(
     _check_positive("velocity", velocity)
     eta = np.asarray(slow_time, dtype=float)
     return np.hypot(closest_range, velocity * eta)
+
+
+@primitive(
+    name="slant_range_of_delay",
+    group="geometry",
+    equation=r"R = \frac{c\,\tau}{2}",
+    symbols={
+        "R": "slant range (m)",
+        "c": "speed of light (m/s)",
+        "\\tau": "two-way delay (s)",
+    },
+)
+def slant_range_of_delay(delay: np.ndarray | float) -> np.ndarray:
+    """Slant range of a two-way echo delay.
+
+    Parameters
+    ----------
+    delay : array_like of float
+        Two-way delay tau in seconds, finite and > 0, any shape.
+
+    Returns
+    -------
+    numpy.ndarray
+        Slant range in meters, same shape as ``delay``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``delay`` is not finite or has a value ``<= 0``.
+    """
+    delay = np.asarray(delay, dtype=float)
+    if not np.all(np.isfinite(delay)) or np.any(delay <= 0):
+        raise ValueError("delay must be finite and > 0.")
+    return SPEED_OF_LIGHT * delay / 2
+
+
+@primitive(
+    name="two_way_delay",
+    group="geometry",
+    equation=r"\tau = \frac{2R}{c}",
+    symbols={
+        "\\tau": "two-way delay (s)",
+        "R": "slant range (m)",
+        "c": "speed of light (m/s)",
+    },
+)
+def two_way_delay(slant_range: np.ndarray | float) -> np.ndarray:
+    """Two-way delay of an echo from a slant range.
+
+    Parameters
+    ----------
+    slant_range : array_like of float
+        Slant range R in meters, finite and > 0, any shape.
+
+    Returns
+    -------
+    numpy.ndarray
+        Delay in seconds, same shape as ``slant_range``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``slant_range`` is not finite or has a value ``<= 0``.
+    """
+    slant_range = np.asarray(slant_range, dtype=float)
+    if not np.all(np.isfinite(slant_range)) or np.any(slant_range <= 0):
+        raise ValueError("slant_range must be finite and > 0.")
+    return 2 * slant_range / SPEED_OF_LIGHT

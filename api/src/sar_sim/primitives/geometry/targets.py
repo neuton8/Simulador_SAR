@@ -182,3 +182,41 @@ def relative_slow_time(slow_time: np.ndarray | float, zero_doppler_time: float) 
     eta = np.asarray(slow_time, dtype=float)
     _check_finite("zero_doppler_time", zero_doppler_time)
     return eta - zero_doppler_time
+
+
+@primitive(
+    name="along_track_position",
+    group="geometry",
+    equation=r"x = V_r\,\eta",
+    symbols={
+        "x": "along-track position (m)",
+        "V_r": "platform velocity (m/s)",
+        "\\eta": "slow time (s)",
+    },
+    params=[_VELOCITY],
+)
+def along_track_position(slow_time: np.ndarray | float, velocity: float) -> np.ndarray:
+    """Along-track position of the platform (or of a zero-Doppler time) at a slow time.
+
+    Parameters
+    ----------
+    slow_time : array_like of float
+        Slow time eta in seconds, finite, any shape.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Position in meters, same shape as ``slow_time``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``slow_time`` is not finite or ``velocity <= 0``.
+    """
+    eta = np.asarray(slow_time, dtype=float)
+    if not np.all(np.isfinite(eta)):
+        raise ValueError("slow_time must be finite.")
+    _check_positive("velocity", velocity)
+    return velocity * eta
