@@ -65,7 +65,7 @@ The stepper UI is generated from the selected pipeline and can drill from a stag
 - Each primitive declares its LaTeX equation plus a symbol legend (and param names) in metadata, next to the Python function.
 - A stage may also declare ordered `Step`s (title, text with inline math between `$` signs, optional display equation, primitives of the stage) next to its function. `/catalog` serves them in `stages[].steps` and the frontend shows them in a numbered step-by-step "?" (`StepsButton`, KaTeX), so the explanation lives with the code. The Raw data block has one (ten steps).
 - The API serves a catalog of this metadata.
-- The frontend renders it with KaTeX behind a small "?" button so the user can check that the math makes sense. Code and equation cannot drift apart because they live together.
+- The frontend renders it with KaTeX behind a small "?" button so the user can check that the math makes sense. Code and equation cannot drift apart because they live together. Every "?" opens a centered glass help window (a modal dialog) over the dimmed page; a click outside it, Escape or its close button closes it.
 
 ## Signal workspace
 Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate `f_s` (Hz), smoothing window (rectangular, Kaiser with roll-off beta, Hamming, Hann, Taylor), matched-filter design (`replica` or `analytic`), target delay, chip size, upsampling factor and the matched-filter chirp-rate error `ΔK/K` (%).
@@ -75,6 +75,8 @@ Derived values: bandwidth `B = |K|T`, time-bandwidth product `TBP = |K|T^2`, ove
 Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, window, DFT spectrum vs principle-of-stationary-phase spectrum) and the `point_target_analysis` stage (matched filter, compressed pulse, interpolated chip, IRW, IRW broadening gamma_w, PSLR, ISLR, peak position for geometric calibration, peak magnitude for radiometric calibration, peak phase). the `phase_error_analysis` stage (`QPE = πΔK(T/2)^2`, chip with QPE versus the ideal chip, IRW broadening % relative to QPE = 0, PSLR, ISLR, and their sweep over |QPE| ∈ [0, max(0.8π, |QPE|)] in 41 points signed like the QPE; Cumming & Wong Fig. 3.14). The 2D metrics are used by the Point-target analysis block of the Processing canvas.
 
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
+
+Each parameter section (Pulse, Window, Compression, Point-target analysis, Phase error) and each derived-value card has a "?" that explains what it represents and does, with its default, badge thresholds and the plot that shows its effect (`ExplainButton`, static text in `web/src/lib/help/signalHelp.ts`).
 
 ## Scene workspace
 Model: flat Earth, straight track, side-looking airborne SAR, rectilinear model with V_s = V_g = V_r (handout chapter 5). The point targets are edited here (see Target placement); the scene centre `(0, G)` is the reference for their offsets. The transmitted pulse is inherited read-only from Signal (T, K, f_s) with an "Edit in Signal" link and the unweighted chirp plot; the smoothing window and matched filter apply on reception, in Processing. The range-resolution broadening `gamma_w` is the `irw_broadening` of Signal's point-target analysis.
