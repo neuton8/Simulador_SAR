@@ -17,6 +17,17 @@ const AMBER = "#fbbf24";
 const GREEN = "#34d399";
 const VIOLET = "#a78bfa";
 
+/** One row of the matched filter versus QPE comparison table. */
+interface QualityRow {
+  label: string;
+  ideal: string;
+  idealNote?: string;
+  qpe: string;
+  qpeNote?: string;
+}
+
+const orDash = (v: number | null, show: (x: number) => string) => (v === null ? "—" : show(v));
+
 export function SignalWorkspace() {
   const ui = useScenario().signal;
   const hydrated = useHydrated();
@@ -84,7 +95,34 @@ export function SignalWorkspace() {
     };
   }, [phaseError]);
 
-  const orDash = (v: number | null, show: (x: number) => string) => (v === null ? "—" : show(v));
+  const qualityRows = useMemo<QualityRow[] | null>(() => {
+    if (!pointTarget || !phaseError) return null;
+    return [
+      {
+        label: "IRW",
+        ideal: `${formatValue(pointTarget.irw, 1e-9)} ns`,
+        idealNote: `${formatValue(pointTarget.irw_samples, 1)} samples`,
+        qpe: orDash(phaseError.irw, (v) => `${formatValue(v, 1e-9)} ns`),
+      },
+      {
+        label: "PSLR",
+        ideal: `${formatValue(pointTarget.pslr, 1)} dB`,
+        qpe: orDash(phaseError.pslr, (v) => `${formatValue(v, 1)} dB`),
+      },
+      {
+        label: "ISLR",
+        ideal: `${formatValue(pointTarget.islr, 1)} dB`,
+        qpe: orDash(phaseError.islr, (v) => `${formatValue(v, 1)} dB`),
+      },
+      {
+        label: "IRW broadening",
+        ideal: `γw ${formatValue(pointTarget.irw_broadening, 1)}`,
+        idealNote: "vs rectangular",
+        qpe: orDash(phaseError.irw_broadening_percent, (v) => `${formatValue(v, 1, 3)} %`),
+        qpeNote: "vs QPE = 0",
+      },
+    ];
+  }, [pointTarget, phaseError]);
 
   const windowPrimitive = `${ui.window}_window`;
   const filterPrimitive = `${ui.filterDesign}_matched_filter`;
@@ -108,7 +146,7 @@ export function SignalWorkspace() {
             )}
           </GlassPanel>
         )}
-        {!signal || !plots || !pointTarget || !point || !phaseError || !qpeView ? (
+        {!signal || !plots || !pointTarget || !point || !phaseError || !qpeView || !qualityRows ? (
           !error && <p className="text-sm text-[var(--color-muted)]">Computing…</p>
         ) : (
           <div className="grid gap-6 xl:grid-cols-2">
@@ -183,39 +221,6 @@ export function SignalWorkspace() {
               />
             </PlotCard>
             <PlotCard
-              title="Image quality parameters"
-              className="xl:col-span-2"
-              primitives={[
-                "impulse_response_width",
-                "samples_per_resolution",
-                "irw_broadening",
-                "peak_sidelobe_ratio",
-                "integrated_sidelobe_ratio",
-                "peak_position",
-                "peak_magnitude",
-                "peak_phase",
-                "resolution_3db",
-              ]}
-            >
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
-                {[
-                  ["IRW", `${formatValue(pointTarget.irw, 1e-9)} ns (${formatValue(pointTarget.irw_samples, 1)} samples)`],
-                  ["IRW broadening γw", formatValue(pointTarget.irw_broadening, 1)],
-                  ["Resolution, rectangular", `${formatValue(pointTarget.resolution_3db_rect, 1e-9)} ns`],
-                  ["PSLR", `${formatValue(pointTarget.pslr, 1)} dB`],
-                  ["ISLR", `${formatValue(pointTarget.islr, 1)} dB`],
-                  ["Peak position", `${(pointTarget.peak_position / 1e-9).toFixed(3)} ns`],
-                  ["Peak magnitude", formatValue(pointTarget.peak_magnitude, 1, 5)],
-                  ["Peak phase", formatPhase(pointTarget.peak_phase)],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
-                    <dd className="font-medium tabular-nums">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </PlotCard>
-            <PlotCard
               title="Point target with phase error"
               subtitle={`QPE = ${formatPhase(phaseError.qpe)} at the band edge`}
               primitives={[
@@ -265,22 +270,62 @@ export function SignalWorkspace() {
               />
             </PlotCard>
             <PlotCard
-              title="Phase error parameters"
+              title="Image quality parameters"
+              subtitle="Ideal matched filter versus one with the chirp-rate error ΔK"
               primitives={[
-                "quadratic_phase_error",
+                "impulse_response_width",
+                "samples_per_resolution",
+                "irw_broadening",
                 "relative_irw_broadening",
                 "peak_sidelobe_ratio",
                 "integrated_sidelobe_ratio",
+                "resolution_3db",
+                "quadratic_phase_error",
+                "peak_position",
+                "peak_magnitude",
+                "peak_phase",
               ]}
             >
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3">
+              <table className="w-full text-left text-sm tabular-nums">
+                <thead className="text-xs text-[var(--color-muted)]">
+                  <tr>
+                    <th className="py-1 pr-4 font-medium">
+                      <span className="sr-only">Parameter</span>
+                    </th>
+                    <th className="py-1 pr-4 font-medium">Matched filter</th>
+                    <th className="py-1 font-medium">With QPE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {qualityRows.map((row) => (
+                    <tr key={row.label} className="border-t border-white/10 align-top">
+                      <th scope="row" className="py-1.5 pr-4 text-xs font-normal text-[var(--color-muted)]">
+                        {row.label}
+                      </th>
+                      <td className="py-1.5 pr-4 font-medium">
+                        {row.ideal}
+                        {row.idealNote && (
+                          <span className="block text-xs font-normal text-[var(--color-muted)]">{row.idealNote}</span>
+                        )}
+                      </td>
+                      <td className="py-1.5 font-medium">
+                        {row.qpe}
+                        {row.qpeNote && (
+                          <span className="block text-xs font-normal text-[var(--color-muted)]">{row.qpeNote}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-white/10 pt-3 text-sm">
                 {[
+                  ["Resolution, rectangular", `${formatValue(pointTarget.resolution_3db_rect, 1e-9)} ns`],
                   ["Filter chirp-rate error ΔK", `${formatValue(phaseError.chirp_rate_error, 1e9)} kHz/µs`],
+                  ["Peak position", `${(pointTarget.peak_position / 1e-9).toFixed(3)} ns`],
                   ["QPE (band edge)", formatPhase(phaseError.qpe)],
-                  ["IRW with QPE", orDash(phaseError.irw, (v) => `${formatValue(v, 1e-9)} ns`)],
-                  ["IRW broadening", orDash(phaseError.irw_broadening_percent, (v) => `${formatValue(v, 1, 3)} %`)],
-                  ["PSLR", orDash(phaseError.pslr, (v) => `${formatValue(v, 1)} dB`)],
-                  ["ISLR", orDash(phaseError.islr, (v) => `${formatValue(v, 1)} dB`)],
+                  ["Peak magnitude", formatValue(pointTarget.peak_magnitude, 1, 5)],
+                  ["Peak phase", formatPhase(pointTarget.peak_phase)],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
