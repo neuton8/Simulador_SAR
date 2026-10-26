@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { DEFAULT_FLIGHT, parseFlight, type FlightUi } from "./flight";
 import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
 import { BEAM_PATTERNS, DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
@@ -10,18 +11,21 @@ export interface Scenario {
   scene: SceneUiParams;
   /** Point targets placed in Scene and simulated in Processing. */
   targets: TargetUi[];
+  /** Recording interval of the platform (Target placement). */
+  flight: FlightUi;
   /** Processing graph of the canvas. */
   graph: ProcessingGraph;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v4";
-/** v3 had no graph and v2 no targets; the newest one present is read once when v4 is missing. */
-const LEGACY_KEYS = ["sar-sim:scenario:v3", "sar-sim:scenario:v2"];
+const STORAGE_KEY = "sar-sim:scenario:v5";
+/** v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v5 is missing. */
+const LEGACY_KEYS = ["sar-sim:scenario:v4", "sar-sim:scenario:v3", "sar-sim:scenario:v2"];
 const DEFAULT_SCENARIO: Scenario = {
   signal: DEFAULT_SIGNAL_PARAMS,
   scene: DEFAULT_SCENE_PARAMS,
   targets: DEFAULT_TARGETS,
+  flight: DEFAULT_FLIGHT,
   graph: DEFAULT_GRAPH,
 };
 
@@ -51,6 +55,7 @@ function load(): Scenario {
       signal?: unknown;
       scene?: unknown;
       targets?: unknown;
+      flight?: unknown;
       graph?: unknown;
     };
     const scene = pick(DEFAULT_SCENE_PARAMS, stored.scene);
@@ -61,6 +66,7 @@ function load(): Scenario {
       signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal),
       scene,
       targets: parseTargets(stored.targets),
+      flight: parseFlight(stored.flight),
       graph: parseGraph(stored.graph),
     };
   } catch {
@@ -102,6 +108,10 @@ export function setSceneParams(scene: SceneUiParams): void {
 
 export function setTargets(targets: TargetUi[]): void {
   commit({ ...getSnapshot(), targets });
+}
+
+export function setFlight(flight: FlightUi): void {
+  commit({ ...getSnapshot(), flight });
 }
 
 export function setGraph(graph: ProcessingGraph): void {

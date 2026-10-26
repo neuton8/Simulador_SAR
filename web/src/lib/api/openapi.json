@@ -1728,6 +1728,68 @@
         "title": "RangeIfftNode",
         "type": "object"
       },
+      "RawDataGridOut": {
+        "description": "Size of the raw data matrix, the flight and each target's illumination. Lengths in m.",
+        "properties": {
+          "auto_flight_start": {
+            "title": "Auto Flight Start",
+            "type": "number"
+          },
+          "auto_flight_stop": {
+            "title": "Auto Flight Stop",
+            "type": "number"
+          },
+          "first_pulse": {
+            "title": "First Pulse",
+            "type": "integer"
+          },
+          "first_sample": {
+            "title": "First Sample",
+            "type": "integer"
+          },
+          "flight_start": {
+            "title": "Flight Start",
+            "type": "number"
+          },
+          "flight_stop": {
+            "title": "Flight Stop",
+            "type": "number"
+          },
+          "num_pulses": {
+            "title": "Num Pulses",
+            "type": "integer"
+          },
+          "num_samples": {
+            "title": "Num Samples",
+            "type": "integer"
+          },
+          "sample_limit": {
+            "title": "Sample Limit",
+            "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/RawTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "first_pulse",
+          "num_pulses",
+          "first_sample",
+          "num_samples",
+          "sample_limit",
+          "flight_start",
+          "flight_stop",
+          "auto_flight_start",
+          "auto_flight_stop",
+          "targets"
+        ],
+        "title": "RawDataGridOut",
+        "type": "object"
+      },
       "RawDataNode": {
         "description": "The source: the raw data of the scenario, optionally presummed in azimuth.",
         "properties": {
@@ -1761,7 +1823,7 @@
         "type": "object"
       },
       "RawDataParams": {
-        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).",
+        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).\n\n``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses\nare recorded; both None (Auto) covers every target's main lobe.",
         "properties": {
           "altitude": {
             "exclusiveMinimum": 0.0,
@@ -1796,6 +1858,32 @@
           "chirp_rate": {
             "title": "Chirp Rate",
             "type": "number"
+          },
+          "flight_start": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": -1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Start"
+          },
+          "flight_stop": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": -1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Stop"
           },
           "look_angle": {
             "exclusiveMaximum": 1.5707963267948966,
@@ -1871,6 +1959,10 @@
             "title": "Amplitude",
             "type": "number"
           },
+          "aperture_fraction": {
+            "title": "Aperture Fraction",
+            "type": "number"
+          },
           "beam_center_time": {
             "title": "Beam Center Time",
             "type": "number"
@@ -1895,6 +1987,14 @@
             "title": "Ground Range",
             "type": "number"
           },
+          "illumination_end": {
+            "title": "Illumination End",
+            "type": "number"
+          },
+          "illumination_start": {
+            "title": "Illumination Start",
+            "type": "number"
+          },
           "zero_doppler_time": {
             "title": "Zero Doppler Time",
             "type": "number"
@@ -1909,7 +2009,10 @@
           "zero_doppler_time",
           "beam_center_time",
           "elevation_angle",
-          "elevation_weight"
+          "elevation_weight",
+          "illumination_start",
+          "illumination_end",
+          "aperture_fraction"
         ],
         "title": "RawTargetOut",
         "type": "object"
@@ -3096,6 +3199,48 @@
           }
         },
         "summary": "Run Point Target Analysis",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/raw_data_grid": {
+      "post": {
+        "description": "Size the raw data of the scenario and each target's illumination, without any sample.",
+        "operationId": "run_raw_data_grid",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawDataParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawDataGridOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Raw Data Grid",
         "tags": [
           "stages"
         ]

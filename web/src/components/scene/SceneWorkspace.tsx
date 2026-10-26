@@ -6,9 +6,16 @@ import { useMemo } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { setSceneParams, setTargets, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
+import {
+  setFlight,
+  setSceneParams,
+  setTargets,
+  useHydrated,
+  useScenario,
+} from "@/lib/scenario/scenarioStore";
 import { useAntennaPattern } from "@/lib/useAntennaPattern";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { useRawDataGrid } from "@/lib/useRawDataGrid";
 import { useSceneGeometry } from "@/lib/useSceneGeometry";
 import { useSignalDesign } from "@/lib/useSignalDesign";
 import { formatValue } from "@/lib/units";
@@ -30,15 +37,23 @@ const SKY = "#38bdf8";
 const ROSE = "#f472b6";
 
 export function SceneWorkspace() {
-  const { signal: ui, scene, targets } = useScenario();
+  const { signal: ui, scene, targets, flight } = useScenario();
   const hydrated = useHydrated();
   const debouncedScene = useDebouncedValue(scene, 300);
+  const debouncedTargets = useDebouncedValue(targets, 300);
+  const debouncedFlight = useDebouncedValue(flight, 300);
   const { signal, error: signalError } = useSignalDesign(ui);
   const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
     ui,
     debouncedScene,
   );
   const { pattern, error: patternError } = useAntennaPattern(debouncedScene);
+  const { grid, error: gridError } = useRawDataGrid(
+    debouncedScene,
+    ui,
+    debouncedTargets,
+    debouncedFlight,
+  );
   const error = geometryError ?? patternError ?? signalError;
 
   const chirp = useMemo<Series[] | null>(() => {
@@ -84,12 +99,17 @@ export function SceneWorkspace() {
         )}
         {geometry && applied && broadening !== undefined ? (
           <>
-            <SceneView3D geometry={geometry} scene={applied} targets={targets} pattern={pattern} />
+            <SceneView3D geometry={geometry} scene={applied} targets={targets} />
             <TargetPlacementCard
               key={hydrated ? "stored" : "default"}
               targets={targets}
               geometry={geometry}
               onChange={setTargets}
+              flight={flight}
+              grid={grid}
+              gridError={gridError}
+              velocityMps={applied.velocityMps}
+              onFlightChange={setFlight}
             />
             {pattern && <BeamPatternCard pattern={pattern} />}
             <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />

@@ -12,6 +12,8 @@ const MUTED = "#8b97ab";
 const AMBER = "#fbbf24";
 const ROSE = "#f472b6";
 const SLATE = "#94a3b8";
+const SKY = "#38bdf8";
+const GREEN = "#34d399";
 const RADIUS = 7;
 const formatKm = d3.format(".4~g");
 
@@ -21,12 +23,26 @@ interface Draft {
   crossTrackM: number;
 }
 
+interface FlightDraft {
+  start: number;
+  stop: number;
+  /** The line being dragged. */
+  end: "start" | "stop";
+}
+
 interface TargetMapProps {
   targets: TargetUi[];
   geometry: SceneGeometryOut;
   selected: number | null;
   onSelect: (index: number | null) => void;
   onChange: (next: TargetUi[]) => void;
+  /** Recorded interval of the platform (m); null hides the lines. */
+  flight: { start: number; stop: number } | null;
+  /** Manual flight: the Start/Stop lines can be dragged; only the drop commits. */
+  flightEditable: boolean;
+  onFlightChange: (start: number, stop: number) => void;
+  /** Platform x interval that sees each target in the azimuth main lobe, by target index. */
+  illumination?: ({ start: number; end: number } | undefined)[];
   /** A change of this number resets the zoom. */
   resetToken: number;
   height?: number;
@@ -44,7 +60,19 @@ function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
  * only the drop commits. Double-click inside the band adds a target, Delete removes the selected
  * one, scroll zooms and dragging the background pans.
  */
-export function TargetMap({ targets, geometry, selected, onSelect, onChange, resetToken, height = 380 }: TargetMapProps) {
+export function TargetMap({
+  targets,
+  geometry,
+  selected,
+  onSelect,
+  onChange,
+  flight,
+  flightEditable,
+  onFlightChange,
+  illumination,
+  resetToken,
+  height = 380,
+}: TargetMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -56,11 +84,14 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
   const [transform, setTransform] = useState<d3.ZoomTransform>(d3.zoomIdentity);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [flightDraft, setFlightDraft] = useState<FlightDraft | null>(null);
 
   const setDraft = (next: Draft | null) => {
     draftRef.current = next;
     setDraftState(next);
   };
+
+  const shownFlight = flightDraft ?? flight;
 
   const near = geometry.near_ground_range;
   const far = geometry.far_ground_range;
@@ -104,7 +135,7 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
       .scaleExtent([1, 200])
       .filter(
         (event: Event) =>
-          (event.type === "wheel" || !(event.target as Element).closest("[data-target]")) &&
+          (event.type === "wheel" || !(event.target as Element).closest("[data-target],[data-flight]")) &&
           !(event as MouseEvent).button,
       )
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => setTransform(event.transform));
@@ -170,6 +201,10 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
     const top = ys(far);
     ctx.fillStyle = "rgba(251,191,36,0.09)";
     ctx.fillRect(0, top, innerW, ys(near) - top);
+    if (shownFlight) {
+      ctx.fillStyle = "rgba(56,189,248,0.07)";
+      ctx.fillRect(xs(shownFlight.start), 0, xs(shownFlight.stop) - xs(shownFlight.start), innerH);
+    }
     ctx.strokeStyle = "rgba(251,191,36,0.7)";
     ctx.lineWidth = 1.2;
     ctx.setLineDash([5, 4]);
@@ -183,7 +218,8 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
-  }, [xs, ys, geometry, near, far, width, height, innerW, innerH]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [xs, ys, geometry, near, far, width, height, innerW, innerH, shownFlight?.start, shownFlight?.stop]);
 
   /** Data coordinates (m) of a pointer position. */
   const toData = (event: { clientX: number; clientY: number }) => {
@@ -232,8 +268,37 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
     );
   };
 
+  const startFlightDrag = (event: PointerEvent<SVGLineElement>, end: "start" | "stop") => {
+    if (!flight) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.closest<HTMLElement>("[tabindex]")?.focus();
+    setFlightDraft({ ...flight, end });
+  };
+
+  const moveFlightDrag = (event: PointerEvent<SVGLineElement>) => {
+    const current = flightDraft;
+    if (!current) return;
+    const value = Math.round(toData(event).x);
+    setFlightDraft(
+      current.end === "start"
+        ? { ...current, start: Math.max(-1e6, Math.min(value, current.stop - 1)) }
+        : { ...current, stop: Math.min(1e6, Math.max(value, current.start + 1)) },
+    );
+  };
+
+  const endFlightDrag = (event: PointerEvent<SVGLineElement>) => {
+    const current = flightDraft;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (!current) return;
+    setFlightDraft(null);
+    onFlightChange(current.start, current.stop);
+  };
+
   const addAt = (event: React.MouseEvent<SVGSVGElement>) => {
-    if ((event.target as Element).closest("[data-target]") || targets.length >= MAX_TARGETS) return;
+    if ((event.target as Element).closest("[data-target],[data-flight]") || targets.length >= MAX_TARGETS) return;
     const point = toData(event);
     if (point.y <= near || point.y >= far) return;
     onChange([
@@ -244,6 +309,10 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && flightDraft) {
+      setFlightDraft(null);
+      return;
+    }
     if (event.key === "Escape" && draftRef.current) {
       setDraft(null);
       return;
@@ -283,7 +352,7 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
           className="absolute inset-0 touch-none select-none"
           onDoubleClick={addAt}
           onPointerDown={(event) => {
-            if (!(event.target as Element).closest("[data-target]")) onSelect(null);
+            if (!(event.target as Element).closest("[data-target],[data-flight]")) onSelect(null);
           }}
         >
           <g transform={`translate(${MARGIN.left},${MARGIN.top + innerH})`} ref={gxRef} />
@@ -336,12 +405,78 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
                   G
                 </text>
               </g>
+              {shownFlight &&
+                (["start", "stop"] as const).map((end) => {
+                  const value = shownFlight[end];
+                  const px = xs(value);
+                  return (
+                    <g key={end}>
+                      <line
+                        x1={px}
+                        x2={px}
+                        y1={0}
+                        y2={innerH}
+                        stroke={SKY}
+                        strokeWidth={2}
+                        strokeDasharray={flightEditable ? undefined : "6 4"}
+                        pointerEvents="none"
+                      />
+                      <text
+                        x={end === "start" ? px - 6 : px + 6}
+                        y={14}
+                        textAnchor={end === "start" ? "end" : "start"}
+                        fill={SKY}
+                        fontSize={11}
+                        fontWeight={600}
+                        pointerEvents="none"
+                      >
+                        {`${end === "start" ? "Start" : "Stop"} · ${formatKm(value / 1e3)} km`}
+                      </text>
+                      {flightEditable && (
+                        <line
+                          data-flight={end}
+                          x1={px}
+                          x2={px}
+                          y1={0}
+                          y2={innerH}
+                          stroke="transparent"
+                          strokeWidth={12}
+                          className="cursor-ew-resize"
+                          onPointerDown={(event) => startFlightDrag(event, end)}
+                          onPointerMove={moveFlightDrag}
+                          onPointerUp={endFlightDrag}
+                          onPointerCancel={endFlightDrag}
+                        />
+                      )}
+                    </g>
+                  );
+                })}
               {positions.map(({ index, x, y }) => {
                 const outside = y < near || y > far;
                 const px = xs(x);
                 const py = ys(y);
+                const bar = illumination?.[index];
+                const barColor =
+                  !shownFlight || (bar && bar.start >= shownFlight.start && bar.end <= shownFlight.stop)
+                    ? GREEN
+                    : bar && (bar.end <= shownFlight.start || bar.start >= shownFlight.stop)
+                      ? SLATE
+                      : AMBER;
                 return (
                   <g key={index}>
+                    {bar && draft?.index !== index && (
+                      <line
+                        x1={xs(bar.start)}
+                        x2={xs(bar.end)}
+                        y1={py + RADIUS + 5}
+                        y2={py + RADIUS + 5}
+                        stroke={barColor}
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                        opacity={0.85}
+                        pointerEvents="none"
+                      />
+                    )}
                     {selected === index && <circle cx={px} cy={py} r={RADIUS + 4} fill="none" stroke="#fff" strokeWidth={2} />}
                     <circle
                       data-target={index}
@@ -388,7 +523,7 @@ export function TargetMap({ targets, geometry, selected, onSelect, onChange, res
         </svg>
       </div>
       <p className="mt-1 text-[11px] text-[var(--color-muted)]">
-        Drag to move · double-click inside the band to add · Delete removes the selected target · scroll to zoom ·
+        Drag to move · double-click inside the band to add · Delete removes the selected target · drag the Start/Stop lines (Manual flight) · scroll to zoom ·
         drag the background to pan
       </p>
     </div>

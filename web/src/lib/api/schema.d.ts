@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/raw_data_grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Raw Data Grid
+         * @description Size the raw data of the scenario and each target's illumination, without any sample.
+         */
+        post: operations["run_raw_data_grid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/scene_geometry": {
         parameters: {
             query?: never;
@@ -891,6 +911,32 @@ export interface components {
             input: string;
         };
         /**
+         * RawDataGridOut
+         * @description Size of the raw data matrix, the flight and each target's illumination. Lengths in m.
+         */
+        RawDataGridOut: {
+            /** Auto Flight Start */
+            auto_flight_start: number;
+            /** Auto Flight Stop */
+            auto_flight_stop: number;
+            /** First Pulse */
+            first_pulse: number;
+            /** First Sample */
+            first_sample: number;
+            /** Flight Start */
+            flight_start: number;
+            /** Flight Stop */
+            flight_stop: number;
+            /** Num Pulses */
+            num_pulses: number;
+            /** Num Samples */
+            num_samples: number;
+            /** Sample Limit */
+            sample_limit: number;
+            /** Targets */
+            targets: components["schemas"]["RawTargetOut"][];
+        };
+        /**
          * RawDataNode
          * @description The source: the raw data of the scenario, optionally presummed in azimuth.
          */
@@ -913,6 +959,9 @@ export interface components {
         /**
          * RawDataParams
          * @description Parameters of the ``raw_data`` stage (SI units, angles in rad).
+         *
+         *     ``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses
+         *     are recorded; both None (Auto) covers every target's main lobe.
          */
         RawDataParams: {
             /** Altitude */
@@ -931,6 +980,10 @@ export interface components {
             carrier_frequency: number;
             /** Chirp Rate */
             chirp_rate: number;
+            /** Flight Start */
+            flight_start?: number | null;
+            /** Flight Stop */
+            flight_stop?: number | null;
             /** Look Angle */
             look_angle: number;
             /** Prf */
@@ -955,6 +1008,8 @@ export interface components {
             along_track: number;
             /** Amplitude */
             amplitude: number;
+            /** Aperture Fraction */
+            aperture_fraction: number;
             /** Beam Center Time */
             beam_center_time: number;
             /** Closest Range */
@@ -967,6 +1022,10 @@ export interface components {
             elevation_weight: number;
             /** Ground Range */
             ground_range: number;
+            /** Illumination End */
+            illumination_end: number;
+            /** Illumination Start */
+            illumination_start: number;
             /** Zero Doppler Time */
             zero_doppler_time: number;
         };
@@ -1467,6 +1526,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_raw_data_grid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RawDataParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawDataGridOut"];
                 };
             };
             /** @description Validation Error */

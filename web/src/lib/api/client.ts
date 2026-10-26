@@ -12,6 +12,7 @@ export type SceneGeometryOut = components["schemas"]["SceneGeometryOut"];
 export type AntennaPatternParams = components["schemas"]["AntennaPatternParams"];
 export type AntennaPatternOut = components["schemas"]["AntennaPatternOut"];
 export type RawDataParams = components["schemas"]["RawDataParams"];
+export type RawDataGridOut = components["schemas"]["RawDataGridOut"];
 export type RawTargetOut = components["schemas"]["RawTargetOut"];
 export type ProcessingRequest = components["schemas"]["ProcessingRequest"];
 export type ProcessingNode = ProcessingRequest["nodes"][number];
@@ -80,6 +81,10 @@ export async function runSceneGeometry(body: SceneGeometryParams, signal?: Abort
 
 export async function runAntennaPattern(body: AntennaPatternParams, signal?: AbortSignal) {
   return unwrap(await api.POST("/stages/antenna_pattern", { body, signal }));
+}
+
+export async function runRawDataGrid(body: RawDataParams, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/raw_data_grid", { body, signal }));
 }
 
 export async function runProcessing(body: ProcessingRequest, signal?: AbortSignal) {

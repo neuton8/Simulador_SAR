@@ -7,6 +7,7 @@ export const UNITS = {
   altitude: { label: "km", scale: 1e3 },
   angle: { label: "°", scale: Math.PI / 180 },
   carrier_frequency: { label: "GHz", scale: 1e9 },
+  along_track: { label: "km", scale: 1e3 },
 } as const;
 
 export type UnitKey = keyof typeof UNITS;

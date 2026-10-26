@@ -2,23 +2,44 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CheckboxField } from "@/components/params/CheckboxField";
 import { NumberField } from "@/components/params/NumberField";
 import { PlotCard } from "@/components/plots/PlotCard";
-import type { SceneGeometryOut } from "@/lib/api/client";
+import type { RawDataGridOut, SceneGeometryOut } from "@/lib/api/client";
+import type { FlightUi } from "@/lib/scenario/flight";
 import { MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
+import { toSI } from "@/lib/units";
 import { TargetMap } from "./TargetMap";
 
 interface TargetPlacementCardProps {
   targets: TargetUi[];
   geometry: SceneGeometryOut;
   onChange: (next: TargetUi[]) => void;
+  flight: FlightUi;
+  grid?: RawDataGridOut;
+  gridError?: string;
+  velocityMps: number;
+  onFlightChange: (next: FlightUi) => void;
 }
 
+const km = (m: number) => (m / 1e3).toFixed(3);
+
 /** Interactive map plus numeric table to place the point targets of the raw data. */
-export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlacementCardProps) {
+export function TargetPlacementCard({
+  targets,
+  geometry,
+  onChange,
+  flight,
+  grid,
+  gridError,
+  velocityMps,
+  onFlightChange,
+}: TargetPlacementCardProps) {
   const [selectedRaw, setSelected] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const [resetToken, setResetToken] = useState(0);
+  // Remounts the Start/Stop fields when the map or the Auto toggle changes them.
+  const [flightRevision, setFlightRevision] = useState(0);
   const selected = selectedRaw !== null && selectedRaw < targets.length ? selectedRaw : null;
 
   const near = geometry.near_ground_range - geometry.ground_range;
@@ -29,6 +50,35 @@ export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlace
     setRevision((value) => value + 1);
     onChange(next);
   };
+
+  /** Grid result of target `index`, only while it still matches the target shown. */
+  const info = (index: number) => {
+    const entry = grid?.targets[index];
+    const target = targets[index];
+    return entry && entry.along_track === target.alongTrackM && entry.cross_track === target.crossTrackM
+      ? entry
+      : undefined;
+  };
+
+  const toggleAuto = (auto: boolean) => {
+    setFlightRevision((value) => value + 1);
+    if (auto || !grid) {
+      onFlightChange({ ...flight, auto });
+      return;
+    }
+    onFlightChange({
+      auto: false,
+      startKm: Math.floor(grid.auto_flight_start) / 1e3,
+      stopKm: Math.ceil(grid.auto_flight_stop) / 1e3,
+    });
+  };
+
+  const fromMapFlight = (startM: number, stopM: number) => {
+    setFlightRevision((value) => value + 1);
+    onFlightChange({ auto: false, startKm: startM / 1e3, stopKm: stopM / 1e3 });
+  };
+
+  const flightLength = grid ? grid.flight_stop - grid.flight_start : 0;
 
   const update = (index: number, patch: Partial<TargetUi>) =>
     onChange(targets.map((target, i) => (i === index ? { ...target, ...patch } : target)));
@@ -49,8 +99,66 @@ export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlace
     <PlotCard
       title="Target placement"
       subtitle="Top view, true scale: place targets between the Near and Far edges of the footprint"
-      primitives={["target_position", "beam_edge_angles", "ground_range", "footprint_boundary"]}
+      primitives={[
+        "target_position",
+        "beam_edge_angles",
+        "ground_range",
+        "footprint_boundary",
+        "flight_pulse_window",
+        "main_lobe_interval",
+      ]}
     >
+      <div className="mb-3 rounded-lg bg-white/5 p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <CheckboxField
+            label="Auto flight"
+            description="Covers every target's azimuth main lobe"
+            checked={flight.auto}
+            onChange={toggleAuto}
+          />
+          {flight.auto ? (
+            <span className="text-xs tabular-nums">
+              {grid ? `x from ${km(grid.auto_flight_start)} to ${km(grid.auto_flight_stop)} km` : "…"}
+            </span>
+          ) : (
+            <>
+              <div className="w-36">
+                <NumberField
+                  key={`start-${flightRevision}`}
+                  label="Start x"
+                  unit="km"
+                  value={flight.startKm}
+                  range={[-1000, flight.stopKm - 0.001]}
+                  onChange={(value) => onFlightChange({ ...flight, startKm: value })}
+                />
+              </div>
+              <div className="w-36">
+                <NumberField
+                  key={`stop-${flightRevision}`}
+                  label="Stop x"
+                  unit="km"
+                  value={flight.stopKm}
+                  range={[flight.startKm + 0.001, 1000]}
+                  onChange={(value) => onFlightChange({ ...flight, stopKm: value })}
+                />
+              </div>
+            </>
+          )}
+          {grid && (
+            <span className="text-xs text-[var(--color-muted)] tabular-nums">
+              Flight {km(flightLength)} km · {(flightLength / velocityMps).toFixed(2)} s · raw data{" "}
+              {grid.num_pulses} × {grid.num_samples} samples
+              {grid.num_pulses * grid.num_samples > grid.sample_limit && (
+                <span className="text-amber-300">
+                  {" "}
+                  · over the 2^24-sample cap: set a presum on the Raw data block or shorten the flight
+                </span>
+              )}
+            </span>
+          )}
+        </div>
+        {gridError && <p className="mt-2 text-xs text-amber-300">{gridError} The raw data will not run.</p>}
+      </div>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         <button
           type="button"
@@ -81,10 +189,24 @@ export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlace
         onSelect={setSelected}
         onChange={fromMap}
         resetToken={resetToken}
+        flight={
+          flight.auto
+            ? grid
+              ? { start: grid.auto_flight_start, stop: grid.auto_flight_stop }
+              : null
+            : { start: toSI("along_track", flight.startKm), stop: toSI("along_track", flight.stopKm) }
+        }
+        flightEditable={!flight.auto}
+        onFlightChange={fromMapFlight}
+        illumination={targets.map((_, i) => {
+          const t = info(i);
+          return t ? { start: t.illumination_start, end: t.illumination_end } : undefined;
+        })}
       />
       <div className="mt-4 space-y-2">
         {targets.map((target, index) => {
           const outside = target.crossTrackM < near || target.crossTrackM > far;
+          const seen = info(index);
           return (
             <div
               key={`${revision}-${index}`}
@@ -130,6 +252,23 @@ export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlace
                   Outside the footprint (Δy from {Math.ceil(near)} to {Math.floor(far)} m): the raw data will not run.
                 </p>
               )}
+              {seen && (
+                <p className="mt-1 text-xs tabular-nums">
+                  <span className={seen.aperture_fraction === 1 ? "text-emerald-300" : "text-amber-300"}>
+                    Aperture {(seen.aperture_fraction * 100).toFixed(1)} %
+                  </span>
+                  <span className="text-[var(--color-muted)]">
+                    {" "}
+                    · seen from x = {km(seen.illumination_start)} to {km(seen.illumination_end)} km
+                  </span>
+                  {grid && (target.alongTrackM < grid.flight_start || target.alongTrackM > grid.flight_stop) && (
+                    <span className="text-amber-300">
+                      {" "}
+                      · its zero-Doppler position is outside the flight, so it focuses outside the image
+                    </span>
+                  )}
+                </p>
+              )}
             </div>
           );
         })}
@@ -137,6 +276,11 @@ export function TargetPlacementCard({ targets, geometry, onChange }: TargetPlace
       <p className="mt-3 text-xs text-[var(--color-muted)]">
         Allowed cross-track Δy: {Math.ceil(near)} to {Math.floor(far)} m (footprint near/far edges of the current
         Scene); any along-track Δx. Offsets are from the scene centre (0, G).
+      </p>
+      <p className="mt-2 text-xs text-[var(--color-muted)]">
+        Start/Stop: platform positions between which pulses are recorded (drag them in Manual). Bars under the
+        targets: platform x that sees each target in the azimuth main lobe; green inside the flight, amber cut
+        (coarser azimuth resolution), gray outside. A target focuses at its own x (zero Doppler).
       </p>
     </PlotCard>
   );
