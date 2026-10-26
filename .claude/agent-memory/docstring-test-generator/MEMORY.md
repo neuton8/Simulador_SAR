@@ -1,0 +1,1 @@
+- [Project conventions](project_conventions.md) — docstring style, test layout for Simulador_SAR

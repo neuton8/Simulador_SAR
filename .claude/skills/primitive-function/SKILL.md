@@ -60,4 +60,4 @@ if pulse_duration <= 0:
 2. Write the function: asarray, validations first, NumPy docstring, `@primitive` metadata.
 3. Write `api/tests/.../test_<module>.py` as above.
 4. Run `cd api && uv run pytest tests/<path> -v` and `uv run ruff check src tests`; report results. Never use bare `python` or `pytest`.
-5. Do not stage or commit per function. When the whole task is done, stage and propose commits following the `conventional-commits` skill. Never run `git commit`; the user commits. Never add co-author trailers.
+5. Do not commit per function. When the whole task is done, post the `git add` / `git commit` commands following the `conventional-commits` skill. Never run `git add`, `git commit` or `git push`; the user runs them. Never add co-author trailers.

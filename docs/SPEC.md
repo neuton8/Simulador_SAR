@@ -162,14 +162,19 @@ Design (grilling session, see DECISIONS.md): the Processing workspace is a block
 - Use the `primitive-function` skill to write primitives and their tests; the `docstring-test-generator` agent audits docstrings and fills missing tests.
 
 ## Working agreement
-- Planning is done by Opus or a higher model; implementation by Sonnet or Haiku at effort <= high. Plans must therefore be executable without judgment calls: small atomic tasks, exact file paths, function signatures, LaTeX equation text, acceptance criteria (tests to pass, commands to run), no open design questions. See `PLANNING_TEMPLATE.md`.
-- Always plan before acting, even for small changes.
-- Git is used. The user commits; Claude never runs `git commit` or `git push` (both denied in `.claude/settings.json`). Claude stages nothing while working. When a whole task (one approved plan or request) is done, Claude stages the files it created or edited (`git add <paths>`, never `git add -A` or `git add .`) and posts in chat the staged file list plus a Conventional Commits message in a fenced block, for the user to review and commit manually. Commit granularity is one commit per task by default, or a few logical commits for a big task, never one per edit; the plan's `## Commit` section fixes the boundaries. When a task has several commits, Claude stages only the first group and lists the remaining groups as `git add` + message pairs. Never add Claude as co-author: no `Co-Authored-By` or `Claude-Session` trailers in commits, no "Generated with Claude Code" line in PRs. Use the `conventional-commits` skill.
+Shared agent rules live in `AGENTS.md`, which Codex and Copilot read natively and Gemini CLI reads through `.gemini/settings.json`. `CLAUDE.md` imports it and adds Claude Code notes. Project skills live in `.claude/skills/`, and `.agents/skills` links to it for Codex and Gemini CLI.
+- Planning is done by the strongest model (Claude: Opus or higher); implementation by a smaller one (Claude: Sonnet or Haiku at effort <= high). Plans must therefore be executable without judgment calls: small atomic tasks, exact file paths, function signatures, LaTeX equation text, acceptance criteria (tests to pass, commands to run), no open design questions. See `PLANNING_TEMPLATE.md`.
+- Always plan before acting, even for small changes. Every plan starts with grilling: Matt Pocock's `grilling` skill, or the same interview where it is not installed. It is skipped with one line when no decision is open.
+- Git is used. The user runs every `git add`, `git commit` and `git push`; agents run none of them and stage nothing (all three are denied in `.claude/settings.json`, which only Claude Code enforces). When a whole task (one approved plan or request) is done, the agent posts one fenced `bash` block per commit for the user to review, edit and run: `git add <paths>` (never `-A` or `.`), then `git commit -F - <<'EOF'` with a Conventional Commits message and `EOF`. One commit per task by default, or a few logical commits for a big task, never one per edit; the plan's `## Commit` section fixes the boundaries. Never add an agent as co-author: no `Co-Authored-By` or `Claude-Session` trailers in commits, no "Generated with Claude Code" line in PRs. Use the `conventional-commits` skill.
 
 ## Directory tree
 ```
 Simulador_SAR/
-├── CLAUDE.md
+├── AGENTS.md                  # agent rules shared by Claude Code, Codex, Gemini CLI, Copilot
+├── CLAUDE.md                  # imports AGENTS.md + Claude Code notes
+├── .claude/                   # skills/, agents/, agent-memory/, settings.json
+├── .agents/skills             # symlink to .claude/skills (Codex, Gemini CLI)
+├── .gemini/settings.json      # makes Gemini CLI read AGENTS.md
 ├── dev.sh                     # starts API + web together
 ├── docs/                      # SPEC.md, DECISIONS.md, PLANNING_TEMPLATE.md
 ├── api/                       # Python / FastAPI (uv project)
