@@ -46,6 +46,9 @@ class ProcessingData:
     data: np.ndarray
     azimuth: AxisState
     range: AxisState
+    squint_corrected: bool = (
+        False  # the squint_correction block removed the range walk and the Doppler centroid
+    )
 
     @property
     def domains(self) -> Domains:

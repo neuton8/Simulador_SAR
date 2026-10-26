@@ -1,13 +1,14 @@
 from fastapi.testclient import TestClient
 
 from sar_sim.main import app
+from sar_sim.pipelines.rda import RDA_SQUINT_BLOCKS
 
 client = TestClient(app)
 
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 105
+    assert len(data["primitives"]) == 110
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -22,6 +23,7 @@ def test_catalog_contents():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "squint_correction",
         "rcmc",
         "azimuth_compression",
         "point_target_analysis_2d",
@@ -52,6 +54,7 @@ def test_raw_data_steps():
         "range_ifft",
         "azimuth_fft",
         "azimuth_ifft",
+        "squint_correction",
         "rcmc",
         "azimuth_compression",
         "point_target_analysis_2d",
@@ -74,6 +77,7 @@ def test_blocks():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "squint_correction",
         "rcmc",
         "azimuth_compression",
         "point_target_analysis_2d",
@@ -93,7 +97,7 @@ def test_blocks():
 
 def test_pipelines():
     data = client.get("/catalog").json()
-    assert [p["name"] for p in data["pipelines"]] == ["rda"]
+    assert [p["name"] for p in data["pipelines"]] == ["rda", "rda_squint"]
     rda = data["pipelines"][0]
     assert rda["blocks"] == [
         "range_fft",
@@ -106,6 +110,7 @@ def test_pipelines():
     ]
     assert rda["accepts"] == rda["produces"] == {"range": "time", "azimuth": "time"}
     assert set(rda["blocks"]) <= {b["name"] for b in data["blocks"]}
+    assert data["pipelines"][1]["blocks"] == list(RDA_SQUINT_BLOCKS)
 
 
 def test_raw_data_source_steps():

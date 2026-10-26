@@ -79,5 +79,11 @@ class TestBlock:
         assert meta.category == "azimuth"
         assert meta.accepts == Domains("time", "frequency")
         assert meta.produces == Domains(None, None)
-        assert meta.scenario == ("altitude", "look_angle", "velocity", "carrier_frequency")
+        assert meta.scenario == (
+            "altitude",
+            "look_angle",
+            "squint",
+            "velocity",
+            "carrier_frequency",
+        )
         assert meta.stage == "rcmc"

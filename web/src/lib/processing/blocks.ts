@@ -24,6 +24,7 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
     taylor_sidelobe_level: 30,
     filter_design: "replica",
   },
+  squint_correction: {},
   rcmc: { reference_range: "per_bin" },
   azimuth_compression: {
     window: "kaiser",
@@ -109,6 +110,7 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
     ...WINDOW_FIELDS,
     { key: "filter_design", label: "Matched filter design", kind: "select", options: ["replica", "analytic"] },
   ],
+  squint_correction: [],
   rcmc: [REFERENCE_RANGE],
   azimuth_compression: [...WINDOW_FIELDS, REFERENCE_RANGE],
   point_target_analysis_2d: [

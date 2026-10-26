@@ -595,7 +595,8 @@
                   "range_fft": "#/components/schemas/RangeFftNode",
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
-                  "rcmc": "#/components/schemas/RcmcNode"
+                  "rcmc": "#/components/schemas/RcmcNode",
+                  "squint_correction": "#/components/schemas/SquintCorrectionNode"
                 },
                 "propertyName": "block"
               },
@@ -617,6 +618,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/RangeCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SquintCorrectionNode"
                 },
                 {
                   "$ref": "#/components/schemas/RcmcNode"
@@ -1550,7 +1554,8 @@
                   "range_fft": "#/components/schemas/RangeFftNode",
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
-                  "rcmc": "#/components/schemas/RcmcNode"
+                  "rcmc": "#/components/schemas/RcmcNode",
+                  "squint_correction": "#/components/schemas/SquintCorrectionNode"
                 },
                 "propertyName": "block"
               },
@@ -1572,6 +1577,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/RangeCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SquintCorrectionNode"
                 },
                 {
                   "$ref": "#/components/schemas/RcmcNode"
@@ -2605,6 +2613,33 @@
           "sampling_rate"
         ],
         "title": "SignalDesignParams",
+        "type": "object"
+      },
+      "SquintCorrectionNode": {
+        "description": "Removes the linear range walk and the Doppler centroid (range frequency, slow time).",
+        "properties": {
+          "block": {
+            "const": "squint_correction",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "SquintCorrectionNode",
         "type": "object"
       },
       "StageOut": {

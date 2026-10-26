@@ -17,6 +17,10 @@ from sar_sim.primitives.processing.rcmc import (
     range_cell_migration,
     sinc_interpolation,
 )
+from sar_sim.primitives.processing.squint import (
+    squint_corrected_closest_range,
+    squint_corrected_range_migration,
+)
 from sar_sim.primitives.processing.transforms import shifted_frequency_axis
 
 REFERENCE_RANGES: tuple[str, ...] = ("per_bin", "scene_centre")
@@ -31,12 +35,17 @@ def _check_reference_range(reference_range: str) -> None:
 
 
 def bin_closest_ranges(
-    data: ProcessingData, reference_range: str, altitude: float, look_angle: float
+    data: ProcessingData,
+    reference_range: str,
+    altitude: float,
+    look_angle: float,
+    squint: float = 0.0,
 ) -> np.ndarray:
     """Closest-approach range R0 (m) of every range column.
 
     ``"per_bin"`` gives ``c tau / 2`` of each column; ``"scene_centre"`` gives ``H / cos
-    theta_l`` for every column.
+    theta_l`` for every column. On squint-corrected data the per-bin range is mapped back to
+    the closest-approach range of the targets the column holds, with ``squint`` (rad).
 
     Raises
     ------
@@ -47,7 +56,12 @@ def bin_closest_ranges(
     if reference_range == "scene_centre":
         return np.full(data.range.length, closest_approach_range(altitude, look_angle))
     tau = sample_times(np.arange(data.range.length), data.range.first_index, data.range.rate)
-    return slant_range_of_delay(tau)
+    r = slant_range_of_delay(tau)
+    if data.squint_corrected:
+        return squint_corrected_closest_range(
+            r, closest_approach_range(altitude, look_angle), squint
+        )
+    return r
 
 
 @block(
@@ -56,7 +70,7 @@ def bin_closest_ranges(
     category="azimuth",
     accepts=Domains("time", "frequency"),
     produces=Domains(None, None),
-    scenario=("altitude", "look_angle", "velocity", "carrier_frequency"),
+    scenario=("altitude", "look_angle", "squint", "velocity", "carrier_frequency"),
 )
 @stage(
     name="rcmc",
@@ -64,6 +78,7 @@ def bin_closest_ranges(
     params=[
         Param("altitude", unit="m", symbol="H"),
         Param("look_angle", unit="rad", symbol="\\theta_l"),
+        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
         Param("velocity", unit="m/s", symbol="V_r"),
         Param("carrier_frequency", unit="Hz", symbol="f_0"),
         Param(
@@ -81,6 +96,8 @@ def bin_closest_ranges(
         range_cell_migration,
         migration_samples,
         sinc_interpolation,
+        squint_corrected_closest_range,
+        squint_corrected_range_migration,
     ],
     steps=(
         Step(
@@ -114,6 +131,22 @@ def bin_closest_ranges(
             ),
         ),
         Step(
+            title="After the Squint correction",
+            text=(
+                r"On squint-corrected data the band is centred on 0 Hz and the walk is gone, so "
+                r"only the curvature of the corrected geometry is removed: 0 at 0 Hz and 2.99 m "
+                r"at the 3 dB band edges in the default scene. Each column's $R_0$ is mapped "
+                r"back from its range, assuming targets at the scene centre's along-track "
+                r"position."
+            ),
+            equation=(
+                r"R_0 = \frac{R - R_{0c}\sin^{2}\theta_{r,c}/\cos\theta_{r,c}}{\cos\theta_{r,c}}"
+                r"\quad \Delta R(f_\eta) = R_0\left[\frac{1 - \sin\theta_{r,c}\sin\theta_\eta}"
+                r"{\cos\theta_\eta} - \cos\theta_{r,c}\right]"
+            ),
+            primitives=(squint_corrected_closest_range, squint_corrected_range_migration),
+        ),
+        Step(
             title="Sinc interpolation",
             text=(
                 r"Each range line is resampled at $\tau + 2\Delta R/c$ with an 8-tap sinc kernel "
@@ -136,6 +169,7 @@ def rcmc(
     velocity: float,
     carrier_frequency: float,
     reference_range: str = "per_bin",
+    squint: float = 0.0,
 ) -> ProcessingData:
     """Move each target's energy back to the range column of its R0, in every Doppler row.
 
@@ -153,6 +187,8 @@ def rcmc(
         Carrier frequency f_0 in Hz, > 0.
     reference_range : str, default "per_bin"
         ``"per_bin"`` (R0 = c tau / 2 of each column) or ``"scene_centre"`` (one R0).
+    squint : float, default 0.0
+        Squint angle theta_rc in radians, used only on squint-corrected data.
 
     Returns
     -------
@@ -171,9 +207,11 @@ def rcmc(
         raise ValueError(f"rcmc needs azimuth frequency data, got azimuth {data.azimuth.domain}.")
     _check_reference_range(reference_range)
     f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
-    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle)
-    migration = range_cell_migration(
-        f[:, None], r0[None, :], wavelength(carrier_frequency), velocity
-    )
+    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
+    lam = wavelength(carrier_frequency)
+    if data.squint_corrected:
+        migration = squint_corrected_range_migration(f[:, None], r0[None, :], lam, velocity, squint)
+    else:
+        migration = range_cell_migration(f[:, None], r0[None, :], lam, velocity)
     shift = migration_samples(migration, data.range.rate)
     return replace(data, data=sinc_interpolation(data.data, shift))

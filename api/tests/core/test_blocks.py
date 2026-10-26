@@ -160,6 +160,7 @@ class TestCatalogBlocks:
             "azimuth_fft",
             "azimuth_ifft",
             "range_compression",
+            "squint_correction",
             "rcmc",
             "azimuth_compression",
             "point_target_analysis_2d",
@@ -174,6 +175,7 @@ class TestCatalogBlocks:
         assert by_name["azimuth_ifft"].accepts == Domains(None, "frequency")
         assert by_name["range_compression"].accepts == Domains("frequency", None)
         assert by_name["range_compression"].produces == ANY
+        assert by_name["squint_correction"].accepts == Domains("frequency", "time")
         assert by_name["rcmc"].accepts == Domains("time", "frequency")
         assert by_name["azimuth_compression"].accepts == Domains("time", "frequency")
         assert by_name["point_target_analysis_2d"].accepts == TIME

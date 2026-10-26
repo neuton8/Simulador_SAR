@@ -69,6 +69,14 @@ class RangeCompressionNode(BaseModel, frozen=True):
     filter_design: FilterDesign = "replica"
 
 
+class SquintCorrectionNode(BaseModel, frozen=True):
+    """Removes the linear range walk and the Doppler centroid (range frequency, slow time)."""
+
+    id: NodeId
+    block: Literal["squint_correction"]
+    input: NodeId
+
+
 class RcmcNode(BaseModel, frozen=True):
     """Range cell migration correction in the range-Doppler domain."""
 
@@ -109,6 +117,7 @@ ProcessingNode = Annotated[
     | AzimuthFftNode
     | AzimuthIfftNode
     | RangeCompressionNode
+    | SquintCorrectionNode
     | RcmcNode
     | AzimuthCompressionNode
     | PointTargetAnalysis2dNode,

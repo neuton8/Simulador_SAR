@@ -79,6 +79,28 @@ export const DEFAULT_GRAPH: ProcessingGraph = {
   nextId: 1,
 };
 
+/** Static copy of the `rda_squint` pipeline. */
+export const RDA_SQUINT_BLOCKS: BlockName[] = [
+  "range_fft",
+  "range_compression",
+  "squint_correction",
+  "range_ifft",
+  "azimuth_fft",
+  "rcmc",
+  "azimuth_compression",
+  "azimuth_ifft",
+];
+
+/** Default graph with the Squinted RDA group instead of the RDA (used by squinted presets). */
+export const SQUINT_GRAPH: ProcessingGraph = {
+  ...DEFAULT_GRAPH,
+  nodes: DEFAULT_GRAPH.nodes.map((node) =>
+    node.kind === "group"
+      ? { ...node, pipeline: "rda_squint", title: "Squinted RDA", blocks: RDA_SQUINT_BLOCKS.map(newInstance) }
+      : node,
+  ),
+};
+
 /** Flattened (React Flow) id of block `index` of a group. */
 export function childId(groupId: string, index: number): string {
   return `${groupId}-${index}`;

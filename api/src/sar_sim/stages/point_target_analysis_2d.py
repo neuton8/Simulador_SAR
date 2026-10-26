@@ -10,6 +10,7 @@ from sar_sim.core.blocks import Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.sampling import sample_index, sample_times
 from sar_sim.primitives.geometry.acquisition import (
+    closest_approach_range,
     ground_range,
     slant_range_of_delay,
     two_way_delay,
@@ -26,6 +27,7 @@ from sar_sim.primitives.geometry.targets import (
     target_position,
     zero_doppler_time,
 )
+from sar_sim.primitives.processing.squint import squint_corrected_position
 from sar_sim.primitives.quality.chip import (
     azimuth_demodulation,
     interpolated_chip_2d,
@@ -53,8 +55,10 @@ class TargetQuality:
     """Quality of one focused point target; measured fields are None when not measurable."""
 
     index: int  # position in the scenario target list (0-based)
-    expected_along_track: float  # x of the target (m)
-    expected_range: float  # R_0 of the target (m)
+    expected_along_track: (
+        float  # x where the target should focus (m): x, or x_w on squint-corrected data
+    )
+    expected_range: float  # R_0, or R_w on squint-corrected data (m)
     error: str | None = None  # why the target could not be analysed
     peak_along_track: float | None = None  # m
     peak_range: float | None = None  # m
@@ -117,6 +121,8 @@ def _analyse_target(
     scene_ground_range: float,
     altitude: float,
     velocity: float,
+    squint: float,
+    scene_closest_range: float,
     centroid: float,
     chip_size: int,
     upsample_factor: int,
@@ -126,6 +132,9 @@ def _analyse_target(
     dx, dy, _ = target
     x, y = (float(v) for v in target_position(dx, dy, scene_ground_range)[:2])
     r0 = target_closest_range(altitude, y)
+    if data.squint_corrected:
+        # The target focuses at its beam-centre crossing (squint_correction block upstream).
+        x, r0 = squint_corrected_position(x, r0, scene_closest_range, squint)
     eta = zero_doppler_time(x, velocity)
     row = round(float(sample_index(eta, data.azimuth.first_index, data.azimuth.rate)))
     col = round(float(sample_index(two_way_delay(r0), data.range.first_index, data.range.rate)))
@@ -255,6 +264,8 @@ def _analyse_target(
         peak_index,
         wavelength,
         doppler_centroid,
+        closest_approach_range,
+        squint_corrected_position,
         sample_times,
         azimuth_demodulation,
         along_track_position,
@@ -290,6 +301,19 @@ def _analyse_target(
                 sample_index,
                 peak_index,
             ),
+        ),
+        Step(
+            title="On squint-corrected data",
+            text=(
+                r"After the Squint correction block a target focuses at its beam-centre "
+                r"crossing, so the expected position is $(x_w, R_w)$, and the Doppler centroid "
+                r"is already 0 Hz."
+            ),
+            equation=(
+                r"x_w = x - R_0\tan\theta_{r,c}, \quad R_w = R_0\cos\theta_{r,c} + "
+                r"\frac{R_{0c}\sin^{2}\theta_{r,c}}{\cos\theta_{r,c}} + x\sin\theta_{r,c}"
+            ),
+            primitives=(closest_approach_range, squint_corrected_position),
         ),
         Step(
             title="Remove the Doppler centroid",
@@ -418,8 +442,13 @@ def point_target_analysis_2d(
         raise ValueError(f"upsample_factor must be >= 1, got {upsample_factor}.")
     if main_lobe_factor <= 0:
         raise ValueError(f"main_lobe_factor must be > 0, got {main_lobe_factor}.")
-    centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    centroid = (
+        0.0
+        if data.squint_corrected
+        else doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    )
     scene_ground_range = ground_range(altitude, look_angle)
+    scene_closest_range = closest_approach_range(altitude, look_angle)
     quality = tuple(
         _analyse_target(
             i,
@@ -428,6 +457,8 @@ def point_target_analysis_2d(
             scene_ground_range,
             altitude,
             velocity,
+            squint,
+            scene_closest_range,
             centroid,
             chip_size,
             upsample_factor,

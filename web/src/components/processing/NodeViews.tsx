@@ -15,6 +15,7 @@ const IMAGE_CAPTION: Record<string, string> = {
   raw_data: "Range chirps and azimuth phase history",
   range_fft: "Range spectrum of every pulse",
   range_compression: "Range spectrum times the matched filter",
+  squint_correction: "Range walk and Doppler centroid removed (range frequency)",
   range_ifft: "Back in fast time: compressed targets trace their range migration",
   azimuth_fft: "Range-Doppler domain: targets at the same range fall on one curve",
   rcmc: "Migration removed: curves straightened into vertical lines",

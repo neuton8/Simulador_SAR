@@ -440,7 +440,7 @@ export interface components {
             /** Node */
             node: string;
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             /** Rows */
             rows?: [
                 number,
@@ -830,7 +830,7 @@ export interface components {
          */
         ProcessingRequest: {
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
         };
         /**
@@ -1251,6 +1251,21 @@ export interface components {
              * @enum {string}
              */
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
+         * SquintCorrectionNode
+         * @description Removes the linear range walk and the Doppler centroid (range frequency, slow time).
+         */
+        SquintCorrectionNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "squint_correction";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
         };
         /**
          * StageOut

@@ -21,6 +21,10 @@ from sar_sim.primitives.processing.matched_filter import (
     azimuth_matched_filter,
     azimuth_matched_filtering,
 )
+from sar_sim.primitives.processing.squint import (
+    squint_corrected_azimuth_matched_filter,
+    squint_corrected_closest_range,
+)
 from sar_sim.primitives.processing.transforms import shifted_frequency_axis
 from sar_sim.primitives.signal.window import (
     evaluate_window,
@@ -80,6 +84,8 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         azimuth_fm_rate,
         azimuth_matched_filter,
         azimuth_matched_filtering,
+        squint_corrected_closest_range,
+        squint_corrected_azimuth_matched_filter,
     ],
     steps=(
         Step(
@@ -130,6 +136,22 @@ from sar_sim.stages.rcmc import bin_closest_ranges
                 r"\exp\left\{-j\pi\frac{f_\eta^{2}}{K_a(R_0)}\right\}"
             ),
             primitives=(azimuth_matched_filter, azimuth_matched_filtering),
+        ),
+        Step(
+            title="After the Squint correction",
+            text=(
+                r"The window is centred on 0 Hz and the filter is the exact one of the corrected "
+                r"geometry, without the linear phase that would move each target to its "
+                r"zero-Doppler time. Targets therefore focus at their beam-centre crossing. With "
+                r"the higher-order phase kept, the default scene gives PSLR$_a$ $-27.7$ dB "
+                r"instead of $-24.9$ dB."
+            ),
+            equation=(
+                r"H_{az}(f_\eta, R_0) = W_a(f_\eta)\exp\left\{j\frac{4\pi R_0}{\lambda}"
+                r"\left[\cos\theta_\eta - \cos\theta_{r,c} + \frac{\lambda f_\eta}{2V_r}"
+                r"\tan\theta_{r,c}\right]\right\}"
+            ),
+            primitives=(squint_corrected_closest_range, squint_corrected_azimuth_matched_filter),
         ),
     ),
 )
@@ -197,7 +219,8 @@ def azimuth_compression(
         )
     lam = wavelength(carrier_frequency)
     f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
-    centroid = doppler_centroid(velocity, squint, lam)
+    # Squint-corrected data already have their Doppler band at 0 Hz.
+    centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     band = doppler_bandwidth(velocity, squint, antenna_length)
     weights = evaluate_window(
         window,
@@ -207,7 +230,10 @@ def azimuth_compression(
         taylor_nbar=taylor_nbar,
         taylor_sidelobe_level=taylor_sidelobe_level,
     )
-    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle)
-    fm_rate = np.array([azimuth_fm_rate(velocity, squint, lam, r) for r in r0])
-    matched = azimuth_matched_filter(f, fm_rate, weights)
+    r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
+    if data.squint_corrected:
+        matched = squint_corrected_azimuth_matched_filter(f, r0, lam, velocity, squint, weights)
+    else:
+        fm_rate = np.array([azimuth_fm_rate(velocity, squint, lam, r) for r in r0])
+        matched = azimuth_matched_filter(f, fm_rate, weights)
     return replace(data, data=azimuth_matched_filtering(data.data, matched))

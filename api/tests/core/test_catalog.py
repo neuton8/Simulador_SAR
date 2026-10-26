@@ -114,17 +114,22 @@ EXPECTED_PRIMITIVES = {
     "presum_window",
     "presum_filter",
     "presum_lines",
+    "range_walk_correction",
+    "squint_corrected_closest_range",
+    "squint_corrected_position",
+    "squint_corrected_range_migration",
+    "squint_corrected_azimuth_matched_filter",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 33
+    assert len(MODULES) == 35
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 105
+    assert len(EXPECTED_PRIMITIVES) == 110
 
 
 def test_stage_names():
@@ -143,6 +148,7 @@ def test_stage_names():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "squint_correction",
         "rcmc",
         "azimuth_compression",
         "point_target_analysis_2d",

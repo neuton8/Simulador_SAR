@@ -189,7 +189,8 @@ def range_ifft(data: ProcessingData) -> ProcessingData:
                 r"squinted beam centres the band on $f_{\eta c} = 2V_r\sin\theta_{r,c}/\lambda$ "
                 r"(273.6 Hz in the default scene, with a 442.9 Hz band that would wrap around "
                 r"$+\mathrm{PRF}/2 = 300$ Hz), so the axis is chosen around $f_{\eta c}$ and "
-                r"the band stays in one piece."
+                r"the band stays in one piece. After the Squint correction block the band is "
+                r"already centred on 0 Hz, so $k_c = 0$."
             ),
             equation=(
                 r"k_c = \left\lfloor \frac{f_{\eta c} N}{\mathrm{PRF}} + \frac{1}{2} "
@@ -245,7 +246,12 @@ def azimuth_fft(
     """
     _require(data, "azimuth_fft", "azimuth", "time")
     length = padded_length(data.azimuth.length, zero_padding)
-    centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    # Squint-corrected data already have their Doppler band at 0 Hz.
+    centroid = (
+        0.0
+        if data.squint_corrected
+        else doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    )
     center_bin = frequency_center_bin(centroid, data.azimuth.rate, length)
     spectrum = fourier_transform_axis(data.data, data.azimuth.rate, 0, length, center_bin)
     return replace(

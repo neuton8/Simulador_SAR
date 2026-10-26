@@ -1,7 +1,7 @@
 from sar_sim.core.blocks import Domains
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.pipelines import get_pipeline, list_pipelines
-from sar_sim.pipelines.rda import RDA_BLOCKS
+from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
 
 TIME = Domains("time", "time")
 
@@ -23,6 +23,14 @@ def test_rda_chain():
     assert rda.title == "Range-Doppler algorithm"
 
 
-def test_only_the_rda_is_registered():
+def test_squinted_rda_chain():
     load_catalog()
-    assert [p.name for p in list_pipelines()] == ["rda"]
+    pipeline = get_pipeline("rda_squint")
+    assert pipeline.blocks == RDA_SQUINT_BLOCKS
+    assert pipeline.title == "Squinted RDA"
+    assert pipeline.accepts == pipeline.produces == TIME
+
+
+def test_the_rdas_are_registered():
+    load_catalog()
+    assert [p.name for p in list_pipelines()] == ["rda", "rda_squint"]
