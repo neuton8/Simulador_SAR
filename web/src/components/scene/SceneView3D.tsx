@@ -1,8 +1,8 @@
 "use client";
 
-import { CameraControls, Grid, Html, Line } from "@react-three/drei";
+import { CameraControls, Grid, Line } from "@react-three/drei";
 import { Canvas, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import * as THREE from "three";
 import type { SceneGeometryOut } from "@/lib/api/client";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
@@ -20,6 +20,7 @@ import {
   type SceneModel,
   type Vec3,
 } from "./geometry3d";
+import { LabelProjector, labelRef } from "./ProjectedLabels";
 import { SceneLegend } from "./SceneLegend";
 import {
   AMBER,
@@ -39,7 +40,6 @@ interface DrawContext {
   elements: SceneElement[];
   highlight: ElementId | null;
   onHover: (id: ElementId | null) => void;
-  portal: RefObject<HTMLDivElement | null>;
   /** Dash length in km. */
   dash: number;
 }
@@ -58,25 +58,40 @@ function hover(id: ElementId, ctx: DrawContext) {
   };
 }
 
-/** Short symbol next to an element; values and equations live in the legend. */
-function Tag({ id, at, ctx, dx = 0, dy = 0 }: { id: ElementId; at: Vec3; ctx: DrawContext; dx?: number; dy?: number }) {
-  const element = ctx.elements.find((candidate) => candidate.id === id);
-  if (!element?.tag) return null;
-  return (
-    <Html position={toThree(at)} center zIndexRange={[30, 0]} portal={ctx.portal as RefObject<HTMLElement>}>
-      <span
-        style={{
-          transform: `translate(${dx}px, ${dy}px)`,
-          color: element.color,
-          textShadow: "0 0 4px #000, 0 0 2px #000",
-          opacity: lit(id, ctx) ? 1 : 0.3,
-        }}
-        className="pointer-events-none block text-[12px] font-semibold whitespace-nowrap"
-      >
-        {element.tag}
-      </span>
-    </Html>
-  );
+/** Arc radius for an angle drawn between a segment and a reference direction. */
+function arcRadius(span: number, segment: Vec3): number {
+  return Math.min(Math.max(0.35 * span, 0.4 * length(segment)), 0.8 * length(segment));
+}
+
+/** Points of the look-angle arc at P2, between the vertical and the line to the target. */
+function lookArcPoints(model: SceneModel): Vec3[] {
+  const toTarget = sub(model.target, model.p2);
+  return arcPoints(model.p2, [0, 0, -1], toTarget, arcRadius(model.span, toTarget));
+}
+
+interface TagSpec {
+  id: ElementId;
+  at: Vec3;
+  dx: number;
+  dy: number;
+}
+
+/** Where each short symbol sits and how far it is nudged on screen (px). */
+function sceneTags(model: SceneModel): TagSpec[] {
+  const { p1, p2, nadir1, nadir2, target, near, far } = model;
+  return [
+    { id: "aperture", at: lerp(model.apertureStart, model.apertureEnd, 0.5), dx: 0, dy: -16 },
+    { id: "p1", at: p1, dx: -18, dy: -16 },
+    { id: "p2", at: p2, dx: 18, dy: -16 },
+    { id: "nadir", at: lerp(p2, nadir2, 0.5), dx: 14, dy: 0 },
+    { id: "slantRange", at: lerp(p1, target, 0.6), dx: 0, dy: -14 },
+    { id: "closestRange", at: lerp(p2, target, 0.6), dx: 0, dy: 14 },
+    { id: "lookAngle", at: lookArcPoints(model)[16], dx: 14, dy: 10 },
+    { id: "groundRange", at: lerp(nadir2, target, 0.45), dx: 0, dy: 14 },
+    { id: "alongTrack", at: lerp(nadir1, nadir2, 0.5), dx: 0, dy: 14 },
+    { id: "near", at: near, dx: -26, dy: 0 },
+    { id: "far", at: far, dx: 22, dy: 0 },
+  ];
 }
 
 function Seg({
@@ -204,14 +219,11 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
   const pathEnd = (z: number): Vec3 => [pathHalf, 0, z];
   const altitude = p2[2];
 
-  const arcRadius = (segment: Vec3) =>
-    Math.min(Math.max(0.35 * model.span, 0.4 * length(segment)), 0.8 * length(segment));
   const toTarget1 = sub(target, p1);
-  const toTarget2 = sub(target, p2);
   // Zero-Doppler direction from P1 (parallel to R0, as in Fig. 4.1): the squint is measured from it.
   const zeroDopplerFoot: Vec3 = [p1[0], target[1], 0];
   const squintArc = arcPoints(p1, sub(zeroDopplerFoot, p1), toTarget1, 0.25 * length(toTarget1));
-  const lookArc = arcPoints(p2, [0, 0, -1], toTarget2, arcRadius(toTarget2));
+  const lookArc = lookArcPoints(model);
 
   const n = footprint.length;
   const edgeIndices = [0, n / 4, n / 2, (3 * n) / 4];
@@ -243,26 +255,19 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
 
       {/* Synthetic aperture along the path */}
       <Seg id="aperture" points={[model.apertureStart, model.apertureEnd]} color={WHITE} width={5} ctx={ctx} />
-      <Tag id="aperture" at={lerp(model.apertureStart, model.apertureEnd, 0.5)} ctx={ctx} dy={-16} />
 
       {/* Platform positions and nadir */}
       <Dot id="p1" at={p1} color={VIOLET} radius={radius} ctx={ctx} />
       <Dot id="p2" at={p2} color={GREEN} radius={radius} ctx={ctx} />
-      <Tag id="p1" at={p1} ctx={ctx} dx={-18} dy={-16} />
-      <Tag id="p2" at={p2} ctx={ctx} dx={18} dy={-16} />
       <Seg id="nadir" points={[p1, nadir1]} color={SLATE} dashed ctx={ctx} />
       <Seg id="nadir" points={[p2, nadir2]} color={SLATE} dashed ctx={ctx} />
-      <Tag id="nadir" at={lerp(p2, nadir2, 0.5)} ctx={ctx} dx={14} />
 
       {/* Slant ranges and angles */}
       <Seg id="slantRange" points={[p1, target]} color={VIOLET} dashed width={2.5} ctx={ctx} />
       <Seg id="closestRange" points={[p2, target]} color={GREEN} width={2.5} ctx={ctx} />
-      <Tag id="slantRange" at={lerp(p1, target, 0.6)} ctx={ctx} dy={-14} />
-      <Tag id="closestRange" at={lerp(p2, target, 0.6)} ctx={ctx} dy={14} />
       <Seg id="squint" points={[p1, zeroDopplerFoot]} color={VIOLET} dashed width={1.5} ctx={ctx} />
       <Seg id="squint" points={squintArc} color={VIOLET} width={3} ctx={ctx} />
       <Seg id="lookAngle" points={lookArc} color={GREEN} width={3} ctx={ctx} />
-      <Tag id="lookAngle" at={lookArc[16]} ctx={ctx} dx={14} dy={10} />
 
       {/* Plane of zero Doppler */}
       <mesh position={toThree([0, far[1] / 2, altitude / 2])} rotation={[0, Math.PI / 2, 0]} {...hover("zeroDoppler", ctx)}>
@@ -278,9 +283,7 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
 
       {/* Ground range and along-track offset */}
       <Seg id="groundRange" points={[nadir2, target]} color={GREEN} width={2.5} ctx={ctx} />
-      <Tag id="groundRange" at={lerp(nadir2, target, 0.45)} ctx={ctx} dy={14} />
       <Seg id="alongTrack" points={[nadir1, nadir2]} color={VIOLET} width={3} ctx={ctx} />
-      <Tag id="alongTrack" at={lerp(nadir1, nadir2, 0.5)} ctx={ctx} dy={14} />
 
       {/* Beam and footprint */}
       <Fan id="beam" apex={p1} ring={footprint} color={AMBER} base={0.05} ctx={ctx} />
@@ -294,8 +297,6 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
       <Seg id="swath" points={[near, far]} color={AMBER} width={4} ctx={ctx} />
       <Dot id="near" at={near} color={AMBER} radius={radius * 0.8} ctx={ctx} />
       <Dot id="far" at={far} color={AMBER} radius={radius * 0.8} ctx={ctx} />
-      <Tag id="near" at={near} ctx={ctx} dx={-26} />
-      <Tag id="far" at={far} ctx={ctx} dx={22} />
 
       <Dot id="target" at={target} color={ROSE} radius={radius * 1.2} ctx={ctx} />
       {model.targets.map((point, index) => (
@@ -329,11 +330,13 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
   const [azimuthMode, setAzimuthMode] = useState<"auto" | number>("auto");
   const [highlight, setHighlight] = useState<ElementId | null>(null);
   const [request, setRequest] = useState<ViewRequest>({ preset: "three-quarter", nonce: 0 });
-  const portal = useRef<HTMLDivElement>(null);
+  const labelElements = useRef(new Map<string, HTMLElement>());
 
   const azimuthScale = azimuthMode === "auto" ? autoAzimuthScale(geometry) : azimuthMode;
   const model = useMemo(() => buildModel(geometry, azimuthScale, targets), [geometry, azimuthScale, targets]);
   const elements = useMemo(() => sceneElements(geometry, scene), [geometry, scene]);
+  const tags = useMemo(() => sceneTags(model), [model]);
+  const anchors = useMemo(() => tags.map((tag) => ({ key: tag.id, position: toThree(tag.at) })), [tags]);
   // Only the first model sets the starting camera; later framing is handled by `Rig`.
   const [initialPosition] = useState(() => presetView("three-quarter", model).position);
 
@@ -341,7 +344,6 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
     elements,
     highlight,
     onHover: setHighlight,
-    portal,
     dash: (model.span / 1e3) * 0.012,
   };
 
@@ -352,9 +354,30 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
           <Canvas camera={{ fov: 40, near: 0.01, far: 5000, position: initialPosition }} dpr={[1, 2]}>
             <Rig model={model} request={request} />
             <GeometryScene model={model} ctx={ctx} />
+            <LabelProjector anchors={anchors} elements={labelElements} />
           </Canvas>
         </div>
-        <div ref={portal} className="pointer-events-none absolute inset-0" />
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden rounded-2xl">
+          {tags.map(({ id, dx, dy }) => {
+            const element = elements.find((candidate) => candidate.id === id);
+            if (!element?.tag) return null;
+            return (
+              <div key={id} ref={labelRef(labelElements, id)} className="invisible absolute top-0 left-0">
+                <span
+                  style={{
+                    transform: `translate(${dx}px, ${dy}px)`,
+                    color: element.color,
+                    textShadow: "0 0 4px #000, 0 0 2px #000",
+                    opacity: isLit(id, highlight, elements) ? 1 : 0.3,
+                  }}
+                  className="block text-[12px] font-semibold whitespace-nowrap"
+                >
+                  {element.tag}
+                </span>
+              </div>
+            );
+          })}
+        </div>
 
         <div className="absolute top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs">
           <span className="text-[var(--color-muted)]">Azimuth ×</span>
