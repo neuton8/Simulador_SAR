@@ -19,8 +19,7 @@ export function StepsButton({ stage, title, footer }: StepsButtonProps) {
   const steps = stages?.get(stage)?.steps ?? [];
 
   return (
-    <HelpPopover label={`Explain ${title}`} widthClass="w-[34rem]">
-      <h3 className="text-sm font-semibold">{title}</h3>
+    <HelpPopover label={`Explain ${title}`} title={title} widthClass="w-[36rem]">
       {stages === null && <p className="text-[var(--color-muted)]">Loading steps…</p>}
       {stages !== null && steps.length === 0 && (
         <p className="text-[var(--color-muted)]">Steps are unavailable.</p>

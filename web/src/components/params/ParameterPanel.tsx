@@ -4,6 +4,8 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import type { FilterDesign, WindowName } from "@/lib/api/client";
 import { UNITS } from "@/lib/units";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
+import { ExplainButton } from "@/components/equation/ExplainButton";
+import { SIGNAL_SECTION_HELP } from "@/lib/help/signalHelp";
 import { Group } from "./Group";
 import { NumberField } from "./NumberField";
 import { SelectField } from "./SelectField";
@@ -25,7 +27,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
   return (
     <GlassPanel as="aside" radius={24} className="p-5">
       <div className="space-y-6">
-        <Group title="Pulse">
+        <Group title="Pulse" help={<ExplainButton title="Pulse" help={SIGNAL_SECTION_HELP.pulse} />}>
           <NumberField
             label="Pulse duration T"
             unit={UNITS.pulse_duration.label}
@@ -47,7 +49,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             min={0}
           />
         </Group>
-        <Group title="Window">
+        <Group title="Window" help={<ExplainButton title="Window" help={SIGNAL_SECTION_HELP.window} />}>
           <SelectField
             label="Smoothing window"
             value={value.window}
@@ -81,7 +83,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             </>
           )}
         </Group>
-        <Group title="Compression">
+        <Group title="Compression" help={<ExplainButton title="Compression" help={SIGNAL_SECTION_HELP.compression} />}>
           <SelectField
             label="Matched filter design"
             value={value.filterDesign}
@@ -95,7 +97,10 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             onChange={(v) => set("targetDelayNs", v)}
           />
         </Group>
-        <Group title="Point-target analysis">
+        <Group
+          title="Point-target analysis"
+          help={<ExplainButton title="Point-target analysis" help={SIGNAL_SECTION_HELP.pointTarget} />}
+        >
           <SelectField
             label="Chip size (samples)"
             value={value.chipSize}
@@ -115,7 +120,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             min={0}
           />
         </Group>
-        <Group title="Phase error">
+        <Group title="Phase error" help={<ExplainButton title="Phase error" help={SIGNAL_SECTION_HELP.phaseError} />}>
           <NumberField
             label="Filter chirp-rate error ΔK/K"
             unit="%"

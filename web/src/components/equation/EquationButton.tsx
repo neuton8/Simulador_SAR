@@ -24,7 +24,7 @@ export function EquationButton({ primitives, title, catalog: catalogProp, compac
   const entries = catalog ? primitives.flatMap((name) => catalog.get(name) ?? []) : [];
 
   return (
-    <HelpPopover label={`Show equations${title ? ` for ${title}` : ""}`} compact={compact}>
+    <HelpPopover label={`Show equations${title ? ` for ${title}` : ""}`} title={title ?? "Equations"} compact={compact}>
       {catalog === null && <p className="text-[var(--color-muted)]">Loading equations…</p>}
       {catalog !== null && entries.length === 0 && (
         <p className="text-[var(--color-muted)]">Equations are unavailable.</p>
