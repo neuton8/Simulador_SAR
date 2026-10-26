@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import * as d3 from "d3";
 import { LinePlot } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
 import { RasterPlot } from "@/components/plots/RasterPlot";
@@ -88,7 +89,7 @@ export function AnalysisView({ analysis, primitives }: { analysis: PointTargetAn
         <div className="grid gap-6 xl:grid-cols-3">
           <PlotCard
             title={`Target ${target.index + 1}: chip`}
-            subtitle="0 to −50 dB from the peak, centred on the expected position"
+            subtitle="Centred on the expected position"
             primitives={primitives}
           >
             <RasterPlot
@@ -98,6 +99,12 @@ export function AnalysisView({ analysis, primitives }: { analysis: PointTargetAn
               xLabel="Slant range R − R₀ (m)"
               yLabel="Along-track x − x₀ (m)"
               height={300}
+              colorbar={{
+                domain: [-analysis.dynamic_range_db, 0],
+                interpolate: d3.interpolateViridis,
+                label: "dB",
+                ticks: d3.range(-analysis.dynamic_range_db, 1, 10),
+              }}
             />
           </PlotCard>
           <PlotCard title="Azimuth cut" primitives={primitives}>

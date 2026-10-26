@@ -16,8 +16,8 @@ export type RawTargetOut = components["schemas"]["RawTargetOut"];
 export type ProcessingRequest = components["schemas"]["ProcessingRequest"];
 export type ProcessingNode = ProcessingRequest["nodes"][number];
 export type ProcessingOut = components["schemas"]["ProcessingOut"];
-export type PhaseRequest = components["schemas"]["PhaseRequest"];
-export type PhaseOut = components["schemas"]["PhaseOut"];
+export type ImageRequest = components["schemas"]["ImageRequest"];
+export type ImageOut = components["schemas"]["ImageOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
 export type NodeView = components["schemas"]["NodeView"];
 export type AxisOut = components["schemas"]["AxisOut"];
@@ -87,9 +87,9 @@ export async function runProcessing(body: ProcessingRequest, signal?: AbortSigna
   return unwrap(await api.POST("/processing/run", { body: body as never, signal }));
 }
 
-export async function runNodePhase(body: PhaseRequest, signal?: AbortSignal) {
+export async function runNodeImage(body: ImageRequest, signal?: AbortSignal) {
   // Same cast as runProcessing: the source node's `input?: null`.
-  return unwrap(await api.POST("/processing/phase", { body: body as never, signal }));
+  return unwrap(await api.POST("/processing/image", { body: body as never, signal }));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

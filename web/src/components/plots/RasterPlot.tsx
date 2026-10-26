@@ -15,18 +15,33 @@ interface RasterPlotProps {
   height?: number;
   /** Called with the dragged rectangle, in displayed units (each pair sorted). */
   onSelect?: (x: [number, number], y: [number, number]) => void;
+  /** Colour scale drawn beside the raster. */
+  colorbar?: ColorbarSpec;
+}
+
+export interface ColorbarSpec {
+  /** Values at the bottom and the top of the bar. */
+  domain: [number, number];
+  /** Colour at t in [0, 1] (0 = bottom): the same map the API used for the PNG. */
+  interpolate: (t: number) => string;
+  label: string;
+  ticks?: number[];
+  tickFormat?: (value: number) => string;
 }
 
 const MARGIN = { top: 12, right: 16, bottom: 44, left: 62 };
+const MARGIN_RIGHT_BAR = 76;
+const BAR_WIDTH = 12;
+const BAR_GAP = 16;
 const GRID = "rgba(255,255,255,0.12)";
 const AXIS = "rgba(255,255,255,0.28)";
 const MUTED = "#8b97ab";
-const format = d3.format(".4~g");
 const formatExp = d3.format(".2~e");
+const formatFull = d3.format(".7~g");
 
 function formatTick(value: number): string {
   const magnitude = Math.abs(value);
-  return magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e5) ? formatExp(value) : format(value);
+  return magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e7) ? formatExp(value) : formatFull(value);
 }
 
 function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
@@ -43,16 +58,27 @@ interface Rectangle {
 }
 
 /** Opaque Canvas raster with D3 axes; drag a rectangle to ask for a zoomed re-render. */
-export function RasterPlot({ src, xDomain, yDomain, xLabel, yLabel, height = 320, onSelect }: RasterPlotProps) {
+export function RasterPlot({
+  src,
+  xDomain,
+  yDomain,
+  xLabel,
+  yLabel,
+  height = 320,
+  onSelect,
+  colorbar,
+}: RasterPlotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gxRef = useRef<SVGGElement>(null);
   const gyRef = useRef<SVGGElement>(null);
+  const gbRef = useRef<SVGGElement>(null);
   const [width, setWidth] = useState(0);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [drag, setDrag] = useState<Rectangle | null>(null);
 
-  const innerW = Math.max(0, width - MARGIN.left - MARGIN.right);
+  const marginRight = colorbar ? MARGIN_RIGHT_BAR : MARGIN.right;
+  const innerW = Math.max(0, width - MARGIN.left - marginRight);
   const innerH = height - MARGIN.top - MARGIN.bottom;
 
   const xs = useMemo(() => d3.scaleLinear().domain(xDomain).range([0, innerW]), [xDomain, innerW]);
@@ -103,6 +129,19 @@ export function RasterPlot({ src, xDomain, yDomain, xLabel, yLabel, height = 320
   }, [xs, ys, innerW, innerH]);
 
   useEffect(() => {
+    if (!gbRef.current || !colorbar) return;
+    const scale = d3.scaleLinear().domain(colorbar.domain).range([innerH, 0]);
+    const axis = d3.axisRight(scale).tickSize(4).tickPadding(4);
+    if (colorbar.ticks) axis.tickValues(colorbar.ticks);
+    else axis.ticks(Math.max(2, Math.floor(innerH / 36)));
+    const tickFormat = colorbar.tickFormat;
+    axis.tickFormat((value) => (tickFormat ? tickFormat(Number(value)) : formatTick(Number(value))));
+    const gb = d3.select(gbRef.current);
+    gb.call(axis);
+    styleAxis(gb);
+  }, [colorbar, innerH]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || innerW <= 0) return;
     const dpr = window.devicePixelRatio || 1;
@@ -118,7 +157,18 @@ export function RasterPlot({ src, xDomain, yDomain, xLabel, yLabel, height = 320
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(image, MARGIN.left, MARGIN.top, innerW, innerH);
     }
-  }, [image, width, height, innerW, innerH]);
+    if (colorbar) {
+      const barX = MARGIN.left + innerW + BAR_GAP;
+      const rows = Math.max(1, Math.round(innerH));
+      for (let i = 0; i < rows; i++) {
+        ctx.fillStyle = colorbar.interpolate(1 - (i + 0.5) / rows);
+        ctx.fillRect(barX, MARGIN.top + (i * innerH) / rows, BAR_WIDTH, innerH / rows + 0.5);
+      }
+      ctx.strokeStyle = AXIS;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX + 0.5, MARGIN.top + 0.5, BAR_WIDTH - 1, innerH - 1);
+    }
+  }, [image, colorbar, width, height, innerW, innerH]);
 
   const local = (event: PointerEvent<SVGRectElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -150,6 +200,19 @@ export function RasterPlot({ src, xDomain, yDomain, xLabel, yLabel, height = 320
         <svg width={width} height={height} className="absolute inset-0 select-none">
           <g transform={`translate(${MARGIN.left},${MARGIN.top + innerH})`} ref={gxRef} />
           <g transform={`translate(${MARGIN.left},${MARGIN.top})`} ref={gyRef} />
+          {colorbar && (
+            <>
+              <g transform={`translate(${MARGIN.left + innerW + BAR_GAP + BAR_WIDTH},${MARGIN.top})`} ref={gbRef} />
+              <text
+                transform={`translate(${width - 8},${MARGIN.top + innerH / 2}) rotate(90)`}
+                textAnchor="middle"
+                fill={MUTED}
+                fontSize={11}
+              >
+                {colorbar.label}
+              </text>
+            </>
+          )}
           <text x={MARGIN.left + innerW / 2} y={height - 6} textAnchor="middle" fill={MUTED} fontSize={11}>
             {xLabel}
           </text>

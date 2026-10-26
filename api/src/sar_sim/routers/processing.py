@@ -11,9 +11,11 @@ from fastapi import APIRouter
 from sar_sim.core.blocks import AxisState, ProcessingData, get_block
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.core.graph import NodeSpec, evaluate, node_keys, order_graph
+from sar_sim.render.colormaps import VIRIDIS
 from sar_sim.render.profiles import magnitude_db
 from sar_sim.render.raster import (
     DYNAMIC_RANGE_DB,
+    apply_colormap,
     block_max,
     db_gray,
     decimation_stride,
@@ -24,10 +26,11 @@ from sar_sim.schemas.catalog import DomainsOut
 from sar_sim.schemas.processing import (
     AxisOut,
     ChipAxisOut,
+    ImageComponent,
+    ImageOut,
+    ImageRequest,
     NodeResultOut,
     NodeView,
-    PhaseOut,
-    PhaseRequest,
     PointTargetAnalysisOut,
     ProcessingNode,
     ProcessingOut,
@@ -77,7 +80,7 @@ def _axis_out(a: AxisState) -> AxisOut:
 
 
 def _render(data: ProcessingData) -> NodeView:
-    """dB magnitude PNG of a matrix, decimated by block maximum."""
+    """Viridis dB magnitude PNG of a matrix, decimated by block maximum."""
     rows, cols = data.data.shape
     row_stride = decimation_stride(rows)
     col_stride = decimation_stride(cols)
@@ -96,15 +99,54 @@ def _render(data: ProcessingData) -> NodeView:
         image_height=image.shape[0],
         peak_magnitude=peak,
         dynamic_range_db=DYNAMIC_RANGE_DB,
-        magnitude_png=png_data_url(db_gray(image, peak)),
+        magnitude_png=png_data_url(apply_colormap(db_gray(image, peak), VIRIDIS)),
     )
 
 
-def _render_phase(data: ProcessingData) -> str:
-    """Phase PNG of a matrix (-pi to pi), subsampled with the strides of its magnitude view."""
-    rows, cols = data.data.shape
-    phase = np.angle(data.data[:: decimation_stride(rows), :: decimation_stride(cols)])
-    return png_data_url(to_gray(phase, -np.pi, np.pi))
+def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, int]:
+    """Half-open window clamped to ``size``, or the whole axis for None (raises ValueError)."""
+    if bounds is None:
+        return 0, size
+    start, stop = bounds
+    if start >= size:
+        raise ValueError(f"The {axis} window starts at {start}, past the last sample {size - 1}.")
+    return start, min(stop, size)
+
+
+def _render_image(
+    data: ProcessingData, component: ImageComponent, rows: tuple[int, int], cols: tuple[int, int]
+) -> ImageOut:
+    """PNG of one component of a window: block maximum for magnitude, subsampling otherwise."""
+    (r0, r1), (c0, c1) = rows, cols
+    row_stride = decimation_stride(r1 - r0)
+    col_stride = decimation_stride(c1 - c0)
+    window = data.data[r0:r1, c0:c1]
+    if component == "magnitude":
+        limit = float(np.abs(data.data).max())
+        block = block_max(np.abs(window), row_stride, col_stride)
+        pixels = apply_colormap(db_gray(block, limit), VIRIDIS)
+    elif component == "phase":
+        limit = float(np.pi)
+        pixels = to_gray(np.angle(window[::row_stride, ::col_stride]), -np.pi, np.pi)
+    else:
+        limit = float(np.abs(data.data.real).max())
+        part = window[::row_stride, ::col_stride].real
+        if limit > 0:
+            pixels = to_gray(part, -limit, limit)
+        else:
+            pixels = np.full(part.shape, 128, dtype=np.uint8)
+    return ImageOut(
+        png=png_data_url(pixels),
+        row_start=r0,
+        row_stop=r1,
+        col_start=c0,
+        col_stop=c1,
+        row_stride=row_stride,
+        col_stride=col_stride,
+        image_width=pixels.shape[1],
+        image_height=pixels.shape[0],
+        limit=limit,
+    )
 
 
 def _chip_axis(axis: np.ndarray) -> ChipAxisOut:
@@ -112,7 +154,7 @@ def _chip_axis(axis: np.ndarray) -> ChipAxisOut:
 
 
 def _render_analysis(report: PointTargetReport) -> PointTargetAnalysisOut:
-    """dB PNG of each chip (0 to -50 dB from its peak), dB cuts and the metrics."""
+    """Viridis dB PNG of each chip (0 to -40 dB from its peak), dB cuts and the metrics."""
     targets = []
     for t in report.targets:
         fields = {name: getattr(t, name) for name in _QUALITY_FIELDS}
@@ -123,7 +165,9 @@ def _render_analysis(report: PointTargetReport) -> PointTargetAnalysisOut:
         targets.append(
             TargetQualityOut(
                 **fields,
-                chip_png=png_data_url(db_gray(magnitude, float(magnitude.max()))),
+                chip_png=png_data_url(
+                    apply_colormap(db_gray(magnitude, float(magnitude.max())), VIRIDIS)
+                ),
                 chip_azimuth_axis=_chip_axis(t.chip_along_track),
                 chip_range_axis=_chip_axis(t.chip_range),
                 cut_azimuth_db=magnitude_db(t.cut_azimuth, floor_db=CUT_FLOOR_DB),
@@ -216,20 +260,26 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
     )
 
 
-@router.post("/phase", operation_id="node_phase", response_model=PhaseOut)
-def node_phase(request: PhaseRequest) -> PhaseOut:
-    """Phase PNG of one node, from the matrix the run cached (computed again if evicted)."""
+@router.post("/image", operation_id="node_image", response_model=ImageOut)
+def node_image(request: ImageRequest) -> ImageOut:
+    """PNG of one component of a window of one node, from the matrix the run cached."""
     order, keys = _ordered(request.scenario, request.nodes)
     by_id = {n.id: n for n in order}
     if request.node not in by_id:
         raise ValueError(f"Unknown node {request.node!r}.")
     if get_block(by_id[request.node].block).sink:
-        raise ValueError(f"Node {request.node!r} is an analysis block and has no phase.")
-    key = f"{keys[request.node]}|phase"
+        raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
+    key = f"{keys[request.node]}|{request.component}|{request.rows}|{request.cols}"
     with _RUN_LOCK:
         cached = NODE_VIEW_CACHE.get(key)
         if cached is None:
             data = evaluate(request.node, by_id, keys, _fields(request.scenario), MATRIX_CACHE)
-            cached = PhaseOut(phase_png=_render_phase(data))
+            num_rows, num_cols = data.data.shape
+            cached = _render_image(
+                data,
+                request.component,
+                _window(request.rows, num_rows, "row"),
+                _window(request.cols, num_cols, "column"),
+            )
             NODE_VIEW_CACHE.put(key, cached)
     return cached

@@ -1,19 +1,44 @@
 import type { AxisOut, ChipAxisOut } from "@/lib/api/client";
 
-/** Plot domain and label of a node's matrix axis (µs or MHz for range, s or Hz for azimuth). */
-export function axisDisplay(axis: AxisOut, kind: "range" | "azimuth"): { domain: [number, number]; label: string } {
-  let scale = 1;
-  let label: string;
+export const SPEED_OF_LIGHT = 299_792_458; // m/s, as api/src/sar_sim/core/constants.py
+
+/** Displayed-unit scale and label: range time → slant range R = cτ/2 (m), range frequency → MHz,
+ *  slow time → azimuth position x = V_r η (m), Doppler → Hz. */
+export function axisScale(
+  axis: AxisOut,
+  kind: "range" | "azimuth",
+  velocity: number,
+): { scale: number; label: string } {
   if (kind === "range") {
-    scale = axis.domain === "time" ? 1e6 : 1e-6;
-    label = axis.domain === "time" ? "Fast time τ (µs)" : "Range frequency f_τ (MHz)";
-  } else {
-    label = axis.domain === "time" ? "Slow time η (s)" : "Doppler frequency f_η (Hz)";
+    return axis.domain === "time"
+      ? { scale: SPEED_OF_LIGHT / 2, label: "Slant range R (m)" }
+      : { scale: 1e-6, label: "Range frequency f_τ (MHz)" };
   }
+  return axis.domain === "time"
+    ? { scale: velocity, label: "Azimuth position x = V_r η (m)" }
+    : { scale: 1, label: "Doppler frequency f_η (Hz)" };
+}
+
+/** Displayed domain of samples [k0, k1) (the whole axis by default). */
+export function axisDisplay(
+  axis: AxisOut,
+  kind: "range" | "azimuth",
+  velocity: number,
+  window?: [number, number],
+): { domain: [number, number]; label: string } {
+  const { scale, label } = axisScale(axis, kind, velocity);
+  const [k0, k1] = window ?? [0, axis.count];
   return {
-    domain: [axis.start * scale, (axis.start + axis.count * axis.step) * scale],
+    domain: [(axis.start + k0 * axis.step) * scale, (axis.start + k1 * axis.step) * scale],
     label,
   };
+}
+
+/** Sample index of a displayed value, floor((value / scale − start) / step), clamped to [0, count]. */
+export function sampleIndex(axis: AxisOut, kind: "range" | "azimuth", velocity: number, value: number): number {
+  const { scale } = axisScale(axis, kind, velocity);
+  const index = Math.floor((value / scale - axis.start) / axis.step);
+  return Math.min(axis.count, Math.max(0, index));
 }
 
 /** Chip axis relative to the expected position `origin`. */

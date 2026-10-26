@@ -485,6 +485,188 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImageOut": {
+        "description": "PNG data URL of one component of a window of a node's matrix and how it was sampled.",
+        "properties": {
+          "col_start": {
+            "title": "Col Start",
+            "type": "integer"
+          },
+          "col_stop": {
+            "title": "Col Stop",
+            "type": "integer"
+          },
+          "col_stride": {
+            "title": "Col Stride",
+            "type": "integer"
+          },
+          "image_height": {
+            "title": "Image Height",
+            "type": "integer"
+          },
+          "image_width": {
+            "title": "Image Width",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "number"
+          },
+          "png": {
+            "title": "Png",
+            "type": "string"
+          },
+          "row_start": {
+            "title": "Row Start",
+            "type": "integer"
+          },
+          "row_stop": {
+            "title": "Row Stop",
+            "type": "integer"
+          },
+          "row_stride": {
+            "title": "Row Stride",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "png",
+          "row_start",
+          "row_stop",
+          "col_start",
+          "col_stop",
+          "row_stride",
+          "col_stride",
+          "image_width",
+          "image_height",
+          "limit"
+        ],
+        "title": "ImageOut",
+        "type": "object"
+      },
+      "ImageRequest": {
+        "description": "A processing request plus the node, component and sample window of the image wanted.",
+        "properties": {
+          "cols": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cols"
+          },
+          "component": {
+            "default": "magnitude",
+            "enum": [
+              "magnitude",
+              "phase",
+              "real"
+            ],
+            "title": "Component",
+            "type": "string"
+          },
+          "node": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Node",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "azimuth_compression": "#/components/schemas/AzimuthCompressionNode",
+                  "azimuth_fft": "#/components/schemas/AzimuthFftNode",
+                  "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
+                  "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
+                  "range_compression": "#/components/schemas/RangeCompressionNode",
+                  "range_fft": "#/components/schemas/RangeFftNode",
+                  "range_ifft": "#/components/schemas/RangeIfftNode",
+                  "raw_data": "#/components/schemas/RawDataNode",
+                  "rcmc": "#/components/schemas/RcmcNode"
+                },
+                "propertyName": "block"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RawDataNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthFftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthIfftNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RcmcNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
+                }
+              ]
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/RawDataParams"
+          }
+        },
+        "required": [
+          "scenario",
+          "nodes",
+          "node"
+        ],
+        "title": "ImageRequest",
+        "type": "object"
+      },
       "NodeResultOut": {
         "description": "Outcome of one node: its views (or analysis, for a sink), or the error that stopped it.",
         "properties": {
@@ -886,91 +1068,6 @@
           "sampling_rate"
         ],
         "title": "PhaseErrorParams",
-        "type": "object"
-      },
-      "PhaseOut": {
-        "description": "Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view.",
-        "properties": {
-          "phase_png": {
-            "title": "Phase Png",
-            "type": "string"
-          }
-        },
-        "required": [
-          "phase_png"
-        ],
-        "title": "PhaseOut",
-        "type": "object"
-      },
-      "PhaseRequest": {
-        "description": "A processing request plus the id of the node whose phase image is wanted.",
-        "properties": {
-          "node": {
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "title": "Node",
-            "type": "string"
-          },
-          "nodes": {
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "azimuth_compression": "#/components/schemas/AzimuthCompressionNode",
-                  "azimuth_fft": "#/components/schemas/AzimuthFftNode",
-                  "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
-                  "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
-                  "range_compression": "#/components/schemas/RangeCompressionNode",
-                  "range_fft": "#/components/schemas/RangeFftNode",
-                  "range_ifft": "#/components/schemas/RangeIfftNode",
-                  "raw_data": "#/components/schemas/RawDataNode",
-                  "rcmc": "#/components/schemas/RcmcNode"
-                },
-                "propertyName": "block"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/RawDataNode"
-                },
-                {
-                  "$ref": "#/components/schemas/RangeFftNode"
-                },
-                {
-                  "$ref": "#/components/schemas/RangeIfftNode"
-                },
-                {
-                  "$ref": "#/components/schemas/AzimuthFftNode"
-                },
-                {
-                  "$ref": "#/components/schemas/AzimuthIfftNode"
-                },
-                {
-                  "$ref": "#/components/schemas/RangeCompressionNode"
-                },
-                {
-                  "$ref": "#/components/schemas/RcmcNode"
-                },
-                {
-                  "$ref": "#/components/schemas/AzimuthCompressionNode"
-                },
-                {
-                  "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
-                }
-              ]
-            },
-            "maxItems": 32,
-            "minItems": 1,
-            "title": "Nodes",
-            "type": "array"
-          },
-          "scenario": {
-            "$ref": "#/components/schemas/RawDataParams"
-          }
-        },
-        "required": [
-          "scenario",
-          "nodes",
-          "node"
-        ],
-        "title": "PhaseRequest",
         "type": "object"
       },
       "PipelineOut": {
@@ -2794,15 +2891,15 @@
         ]
       }
     },
-    "/processing/phase": {
+    "/processing/image": {
       "post": {
-        "description": "Phase PNG of one node, from the matrix the run cached (computed again if evicted).",
-        "operationId": "node_phase",
+        "description": "PNG of one component of a window of one node, from the matrix the run cached.",
+        "operationId": "node_image",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PhaseRequest"
+                "$ref": "#/components/schemas/ImageRequest"
               }
             }
           },
@@ -2813,7 +2910,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhaseOut"
+                  "$ref": "#/components/schemas/ImageOut"
                 }
               }
             },
@@ -2830,7 +2927,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Node Phase",
+        "summary": "Node Image",
         "tags": [
           "processing"
         ]

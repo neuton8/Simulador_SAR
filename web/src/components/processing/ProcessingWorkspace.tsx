@@ -51,7 +51,7 @@ export function ProcessingWorkspace() {
           <div>
             <h1 className="text-sm font-semibold">Processing</h1>
             <p className="text-xs text-[var(--color-muted)]">
-              Drag blocks from the palette and wire them; each block shows its output in dB (0 to −50 dB from its
+              Drag blocks from the palette and wire them; each block shows its output in dB (0 to −40 dB from its
               peak). The graph reruns 300 ms after any change.
             </p>
           </div>

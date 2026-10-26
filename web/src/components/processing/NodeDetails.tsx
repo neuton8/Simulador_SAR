@@ -4,6 +4,7 @@ import Link from "next/link";
 import { StepsButton } from "@/components/equation/StepsButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
+import type { NodeView } from "@/lib/api/client";
 import { useStageCatalog, type ProcessingCatalog } from "@/lib/api/CatalogProvider";
 import { linkedValues, type BlockInstance } from "@/lib/processing/blocks";
 import {
@@ -19,7 +20,6 @@ import {
 import { isConnected } from "@/lib/processing/request";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue } from "@/lib/units";
-import { useNodePhase } from "@/lib/useNodePhase";
 import { currentResult, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
@@ -45,13 +45,18 @@ const BUTTON =
 const PRESUM_TEXT =
   "Presum k low-pass filters the pulses around the Doppler centroid and keeps every k-th one, so the matrix has k times fewer rows. Use it when the raw data is over the 2^24-sample limit, and keep PRF/k above the Doppler bandwidth (≈ 0.886·2V/Lₐ).";
 
+/** Remount key of NodeViews: the zoom resets when the node or the shape of its matrix changes. */
+function viewKey(nodeId: string, view: NodeView): string {
+  return `${nodeId}:${view.num_rows}x${view.num_cols}:${view.range_axis.domain}:${view.azimuth_axis.domain}`;
+}
+
 function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNodeModel }) {
-  const { graph, catalog, run, connected, onGraphChange, onSelect } = props;
+  const { graph, scenario, catalog, run, connected, onGraphChange, onSelect } = props;
   const stages = useStageCatalog();
   const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {} };
   const statuses = group.blocks.map((_, i) => nodeStatus(run, childId(group.id, i), isConnected(connected, group.id)));
   const lastId = childId(group.id, group.blocks.length - 1);
-  const phase = useNodePhase(run.outKey, lastId, !run.running && Boolean(currentResult(run, lastId)?.view));
+  const lastEnabled = !run.running && Boolean(currentResult(run, lastId)?.view);
   const last = run.lastGood[lastId]?.view;
   const lastStage = catalog?.blocks.get(group.blocks[group.blocks.length - 1].block)?.stage;
   return (
@@ -108,7 +113,18 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
           rewire.
         </p>
       </GlassPanel>
-      {last && <NodeViews view={last} phase={phase} primitives={lastStage ? (stages?.get(lastStage)?.primitives ?? []) : []} />}
+      {last && (
+        <NodeViews
+          key={viewKey(lastId, last)}
+          view={last}
+          block={group.blocks[group.blocks.length - 1].block}
+          nodeId={lastId}
+          runKey={run.outKey}
+          enabled={lastEnabled}
+          velocity={scenario.scene.velocityMps}
+          primitives={lastStage ? (stages?.get(lastStage)?.primitives ?? []) : []}
+        />
+      )}
     </div>
   );
 }
@@ -117,7 +133,6 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
 export function NodeDetails(props: NodeDetailsProps) {
   const { flowId, graph, scenario, catalog, run, connected, onGraphChange } = props;
   const stages = useStageCatalog();
-  const phase = useNodePhase(run.outKey, flowId, !run.running && Boolean(currentResult(run, flowId)?.view));
   const ref = instanceRef(graph, flowId);
   if (!ref) return null;
   if (ref.node.kind === "group" && ref.index === null) return <GroupDetails {...props} group={ref.node} />;
@@ -245,7 +260,16 @@ export function NodeDetails(props: NodeDetailsProps) {
           {good?.analysis ? (
             <AnalysisView analysis={good.analysis} primitives={stage?.primitives ?? []} />
           ) : view ? (
-            <NodeViews view={view} phase={phase} primitives={stage?.primitives ?? []} />
+            <NodeViews
+              key={viewKey(flowId, view)}
+              view={view}
+              block={instance.block}
+              nodeId={flowId}
+              runKey={run.outKey}
+              enabled={!run.running && Boolean(current?.view)}
+              velocity={scenario.scene.velocityMps}
+              primitives={stage?.primitives ?? []}
+            />
           ) : (
             <p className="text-sm text-[var(--color-muted)]">{run.running ? "Computing…" : "No result yet."}</p>
           )}

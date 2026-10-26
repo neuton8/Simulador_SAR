@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from sar_sim.schemas.catalog import DomainsOut
 from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut
@@ -10,6 +10,7 @@ from sar_sim.schemas.signal import FilterDesign, WindowName
 
 NodeId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ReferenceRange = Literal["per_bin", "scene_centre"]
+ImageComponent = Literal["magnitude", "phase", "real"]
 
 
 class RawDataNode(BaseModel, frozen=True):
@@ -122,16 +123,35 @@ class ProcessingRequest(BaseModel, frozen=True):
     nodes: list[ProcessingNode] = Field(min_length=1, max_length=32)
 
 
-class PhaseRequest(ProcessingRequest, frozen=True):
-    """A processing request plus the id of the node whose phase image is wanted."""
+class ImageRequest(ProcessingRequest, frozen=True):
+    """A processing request plus the node, component and sample window of the image wanted."""
 
     node: NodeId
+    component: ImageComponent = "magnitude"
+    rows: tuple[int, int] | None = None  # half-open [start, stop) pulse indices; None = all
+    cols: tuple[int, int] | None = None  # half-open [start, stop) range-sample indices; None = all
+
+    @field_validator("rows", "cols")
+    @classmethod
+    def _check_window(cls, value: tuple[int, int] | None) -> tuple[int, int] | None:
+        if value is not None and not 0 <= value[0] < value[1]:
+            raise ValueError("A window must satisfy 0 <= start < stop.")
+        return value
 
 
-class PhaseOut(BaseModel):
-    """Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view."""
+class ImageOut(BaseModel):
+    """PNG data URL of one component of a window of a node's matrix and how it was sampled."""
 
-    phase_png: str
+    png: str
+    row_start: int
+    row_stop: int
+    col_start: int
+    col_stop: int
+    row_stride: int
+    col_stride: int
+    image_width: int
+    image_height: int
+    limit: float  # colour scale: matrix peak (magnitude), pi (phase) or max |real part| (real)
 
 
 class AxisOut(BaseModel):

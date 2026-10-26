@@ -1,5 +1,6 @@
 import base64
 import inspect
+import math
 import struct
 import typing
 
@@ -61,10 +62,15 @@ def _by_id(response):
     return {n["id"]: n for n in response.json()["nodes"]}
 
 
-def _phase(node, nodes=CHAIN, scenario=SCENARIO):
+def _image(node, nodes=CHAIN, scenario=SCENARIO, **extra):
     return client.post(
-        "/processing/phase", json={"scenario": scenario, "nodes": nodes, "node": node}
+        "/processing/image",
+        json={"scenario": scenario, "nodes": nodes, "node": node, **extra},
     )
+
+
+def _png(response):
+    return base64.b64decode(response.json()["png"].split(",", 1)[1])
 
 
 class TestChain:
@@ -137,7 +143,7 @@ class TestRda:
         analysis = pta["analysis"]
         assert analysis["range_resolution"] == pytest.approx(1.328081, rel=1e-5)
         assert analysis["azimuth_resolution"] == 0.5
-        assert analysis["dynamic_range_db"] == 50
+        assert analysis["dynamic_range_db"] == 40
 
     def test_target_quality_with_the_default_windows(self, nodes):
         analysis = nodes["pta"]["analysis"]
@@ -203,41 +209,76 @@ class TestCache:
         assert MATRIX_CACHE.misses - misses == 4
 
 
-class TestPhase:
-    def test_phase_of_a_node(self):
-        response = _phase("ri")
+class TestImage:
+    def test_magnitude_is_viridis_by_default(self):
+        response = _image("raw")
         assert response.status_code == 200
-        assert response.json()["phase_png"].startswith("data:image/png;base64,")
+        png = _png(response)
+        assert png[25] == 2
+        assert struct.unpack(">II", png[16:24]) == (616, 919)
+        data = response.json()
+        assert (data["row_stride"], data["col_stride"]) == (5, 2)
 
-    def test_size_matches_the_magnitude_view(self):
-        png = base64.b64decode(_phase("raw").json()["phase_png"].split(",", 1)[1])
-        width, height = struct.unpack(">II", png[16:24])
-        assert (width, height) == (616, 919)
+    def test_phase_is_gray(self):
+        response = _image("raw", component="phase")
+        png = _png(response)
+        assert png[25] == 0
+        assert struct.unpack(">II", png[16:24]) == (616, 919)
+        assert response.json()["limit"] == pytest.approx(math.pi)
+
+    def test_real_part_is_gray(self):
+        response = _image("raw", component="real")
+        assert _png(response)[25] == 0
+        assert response.json()["limit"] > 0
+
+    def test_window_at_full_resolution(self):
+        data = _image("ri", rows=[3500, 3600], cols=[550, 650]).json()
+        assert (data["row_start"], data["row_stop"]) == (3500, 3600)
+        assert (data["col_start"], data["col_stop"]) == (550, 650)
+        assert (data["row_stride"], data["col_stride"]) == (1, 1)
+        assert data["image_width"] == data["image_height"] == 100
+
+    def test_window_colours_use_the_peak_of_the_whole_matrix(self):
+        peak = _by_id(_run(CHAIN))["ri"]["view"]["peak_magnitude"]
+        data = _image("ri", rows=[3500, 3600], cols=[550, 650]).json()
+        assert data["limit"] == pytest.approx(peak)
+
+    def test_window_is_clamped(self):
+        assert _image("ri", rows=[4500, 99999]).json()["row_stop"] == 4591
+
+    def test_window_past_the_end(self):
+        response = _image("ri", rows=[5000, 5100])
+        assert response.status_code == 422
+        assert "row window" in response.json()["detail"]
+
+    def test_empty_or_negative_window(self):
+        assert _image("ri", rows=[10, 10]).status_code == 422
+        assert _image("ri", rows=[-1, 5]).status_code == 422
 
     def test_reuses_the_matrices_of_the_run(self):
         _run(CHAIN)
         misses = MATRIX_CACHE.misses
-        assert _phase("ri").status_code == 200
+        assert _image("ri", component="phase").status_code == 200
         assert MATRIX_CACHE.misses == misses
 
     def test_repeat_request_hits_the_view_cache(self):
-        first = _phase("rf").json()
+        first = _image("rf", component="phase").json()
         hits = NODE_VIEW_CACHE.hits
-        assert _phase("rf").json() == first
+        assert _image("rf", component="phase").json() == first
         assert NODE_VIEW_CACHE.hits == hits + 1
 
     def test_unknown_node(self):
-        response = _phase("nope")
+        response = _image("nope")
         assert response.status_code == 422
         assert "Unknown node" in response.json()["detail"]
 
-    def test_analysis_node_has_no_phase(self):
-        response = _phase("pta", RDA)
+    def test_analysis_node_has_no_image(self):
+        response = _image("pta", RDA)
         assert response.status_code == 422
         assert "analysis" in response.json()["detail"]
 
     def test_graph_error(self):
-        response = _phase("rf", [*CHAIN, {"id": "raw2", "block": "raw_data"}])
+        response = _image("rf", [*CHAIN, {"id": "raw2", "block": "raw_data"}])
         assert response.status_code == 422
 
 

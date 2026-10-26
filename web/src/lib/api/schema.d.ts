@@ -24,7 +24,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/processing/phase": {
+    "/processing/image": {
         parameters: {
             query?: never;
             header?: never;
@@ -34,10 +34,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Node Phase
-         * @description Phase PNG of one node, from the matrix the run cached (computed again if evicted).
+         * Node Image
+         * @description PNG of one component of a window of one node, from the matrix the run cached.
          */
-        post: operations["node_phase"];
+        post: operations["node_image"];
         delete?: never;
         options?: never;
         head?: never;
@@ -376,6 +376,59 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * ImageOut
+         * @description PNG data URL of one component of a window of a node's matrix and how it was sampled.
+         */
+        ImageOut: {
+            /** Col Start */
+            col_start: number;
+            /** Col Stop */
+            col_stop: number;
+            /** Col Stride */
+            col_stride: number;
+            /** Image Height */
+            image_height: number;
+            /** Image Width */
+            image_width: number;
+            /** Limit */
+            limit: number;
+            /** Png */
+            png: string;
+            /** Row Start */
+            row_start: number;
+            /** Row Stop */
+            row_stop: number;
+            /** Row Stride */
+            row_stride: number;
+        };
+        /**
+         * ImageRequest
+         * @description A processing request plus the node, component and sample window of the image wanted.
+         */
+        ImageRequest: {
+            /** Cols */
+            cols?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Component
+             * @default magnitude
+             * @enum {string}
+             */
+            component: "magnitude" | "phase" | "real";
+            /** Node */
+            node: string;
+            /** Nodes */
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            /** Rows */
+            rows?: [
+                number,
+                number
+            ] | null;
+            scenario: components["schemas"]["RawDataParams"];
+        };
+        /**
          * NodeResultOut
          * @description Outcome of one node: its views (or analysis, for a sink), or the error that stopped it.
          */
@@ -530,25 +583,6 @@ export interface components {
              * @enum {string}
              */
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
-        };
-        /**
-         * PhaseOut
-         * @description Phase of a node's matrix: PNG data URL, -pi to pi, subsampled like its magnitude view.
-         */
-        PhaseOut: {
-            /** Phase Png */
-            phase_png: string;
-        };
-        /**
-         * PhaseRequest
-         * @description A processing request plus the id of the node whose phase image is wanted.
-         */
-        PhaseRequest: {
-            /** Node */
-            node: string;
-            /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
-            scenario: components["schemas"]["RawDataParams"];
         };
         /**
          * PipelineOut
@@ -1281,7 +1315,7 @@ export interface operations {
             };
         };
     };
-    node_phase: {
+    node_image: {
         parameters: {
             query?: never;
             header?: never;
@@ -1290,7 +1324,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PhaseRequest"];
+                "application/json": components["schemas"]["ImageRequest"];
             };
         };
         responses: {
@@ -1300,7 +1334,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhaseOut"];
+                    "application/json": components["schemas"]["ImageOut"];
                 };
             };
             /** @description Validation Error */

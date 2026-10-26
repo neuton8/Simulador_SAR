@@ -5,11 +5,14 @@ import zlib
 import numpy as np
 import pytest
 
+from sar_sim.render.colormaps import VIRIDIS
 from sar_sim.render.raster import (
+    apply_colormap,
     block_max,
     db_gray,
     decimation_stride,
     encode_png_gray,
+    encode_png_rgb,
     png_data_url,
     to_gray,
 )
@@ -68,6 +71,44 @@ class TestEncodePng:
             encode_png_gray(np.zeros((0, 3), dtype=np.uint8))
 
 
+class TestEncodePngRgb:
+    def test_round_trip(self):
+        pixels = np.arange(18, dtype=np.uint8).reshape(2, 3, 3)
+        data = encode_png_rgb(pixels)
+        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+        width, height, depth, color = struct.unpack(">IIBB", data[16:26])
+        assert (width, height, depth, color) == (3, 2, 8, 2)
+        idat = data.index(b"IDAT")
+        length = struct.unpack(">I", data[idat - 4 : idat])[0]
+        raw = zlib.decompress(data[idat + 4 : idat + 4 + length])
+        rows = np.frombuffer(raw, dtype=np.uint8).reshape(2, 10)
+        assert np.all(rows[:, 0] == 0)
+        np.testing.assert_array_equal(rows[:, 1:], pixels.reshape(2, 9))
+        assert data.endswith(b"IEND\xaeB`\x82")
+
+    def test_validation(self):
+        with pytest.raises(ValueError, match="uint8"):
+            encode_png_rgb(np.zeros((2, 2), dtype=np.uint8))
+        with pytest.raises(ValueError, match="uint8"):
+            encode_png_rgb(np.zeros((2, 2, 4), dtype=np.uint8))
+        with pytest.raises(ValueError, match="uint8"):
+            encode_png_rgb(np.zeros((2, 2, 3), dtype=float))
+        with pytest.raises(ValueError, match="empty"):
+            encode_png_rgb(np.zeros((0, 2, 3), dtype=np.uint8))
+
+
+class TestApplyColormap:
+    def test_endpoints(self):
+        out = apply_colormap(np.array([[0, 255]], dtype=np.uint8), VIRIDIS)
+        np.testing.assert_array_equal(out, [[[68, 1, 84], [253, 231, 37]]])
+
+    def test_validation(self):
+        with pytest.raises(ValueError, match="gray"):
+            apply_colormap(np.zeros((2, 2)), VIRIDIS)
+        with pytest.raises(ValueError, match="lut"):
+            apply_colormap(np.zeros((2, 2), dtype=np.uint8), VIRIDIS[:255])
+
+
 class TestPngDataUrl:
     def test_prefix_and_payload(self):
         pixels = np.zeros((2, 2), dtype=np.uint8)
@@ -75,6 +116,11 @@ class TestPngDataUrl:
         prefix = "data:image/png;base64,"
         assert url.startswith(prefix)
         assert base64.b64decode(url[len(prefix) :]) == encode_png_gray(pixels)
+
+    def test_truecolour_for_a_3d_array(self):
+        pixels = np.zeros((2, 2, 3), dtype=np.uint8)
+        url = png_data_url(pixels)
+        assert base64.b64decode(url.split(",", 1)[1]) == encode_png_rgb(pixels)
 
 
 class TestBlockMax:
@@ -103,6 +149,9 @@ class TestDbGray:
         out = db_gray(np.array([1.0, 0.1, 0.01, 0.0]), 1.0, 50.0)
         np.testing.assert_array_equal(out, [255, 153, 51, 0])
         assert out.dtype == np.uint8
+
+    def test_default_range_is_40_db(self):
+        np.testing.assert_array_equal(db_gray(np.array([1.0, 0.01]), 1.0), [255, 0])
 
     def test_zero_peak_is_black(self):
         np.testing.assert_array_equal(db_gray(np.zeros((2, 2)), 0.0), np.zeros((2, 2)))
