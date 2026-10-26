@@ -12,6 +12,7 @@ import {
   setTargets,
   useHydrated,
   useScenario,
+  useScenarioRevision,
 } from "@/lib/scenario/scenarioStore";
 import { useAntennaPattern } from "@/lib/useAntennaPattern";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
@@ -39,6 +40,7 @@ const ROSE = "#f472b6";
 export function SceneWorkspace() {
   const { signal: ui, scene, targets, flight } = useScenario();
   const hydrated = useHydrated();
+  const revision = useScenarioRevision();
   const debouncedScene = useDebouncedValue(scene, 300);
   const debouncedTargets = useDebouncedValue(targets, 300);
   const debouncedFlight = useDebouncedValue(flight, 300);
@@ -78,9 +80,9 @@ export function SceneWorkspace() {
   return (
     <div className="grid gap-6 px-6 pt-24 pb-10 lg:grid-cols-[320px_1fr]">
       <div className="self-start lg:sticky lg:top-24">
-        {/* NumberField copies its value into state once; remount after hydration so the stored scenario shows. */}
+        {/* NumberField copies its value into state once; remount after hydration and after a preset so the values show. */}
         <SceneParameterPanel
-          key={hydrated ? "stored" : "default"}
+          key={`${hydrated ? "stored" : "default"}-${revision}`}
           value={scene}
           onChange={setSceneParams}
         />
@@ -101,7 +103,7 @@ export function SceneWorkspace() {
           <>
             <SceneView3D geometry={geometry} scene={applied} targets={targets} />
             <TargetPlacementCard
-              key={hydrated ? "stored" : "default"}
+              key={`${hydrated ? "stored" : "default"}-${revision}`}
               targets={targets}
               geometry={geometry}
               onChange={setTargets}

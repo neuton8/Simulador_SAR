@@ -2,7 +2,14 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_FLIGHT, parseFlight, type FlightUi } from "./flight";
 import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
 import { BEAM_PATTERNS, DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
-import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
+import {
+  CHIP_SIZES,
+  DEFAULT_SIGNAL_PARAMS,
+  FILTER_DESIGNS,
+  UPSAMPLE_FACTORS,
+  WINDOW_NAMES,
+  type SignalUiParams,
+} from "./signalParams";
 import { DEFAULT_TARGETS, parseTargets, type TargetUi } from "./targets";
 
 /** Everything the workspaces design; each workspace reads what the previous ones produced. */
@@ -45,30 +52,41 @@ function pick<T extends object>(defaults: T, stored: unknown): T {
   return result as T;
 }
 
+/** A scenario from stored or imported JSON; each invalid or missing part falls back to its default. */
+export function parseScenario(stored: unknown): Scenario {
+  const body = (typeof stored === "object" && stored !== null ? stored : {}) as {
+    signal?: unknown;
+    scene?: unknown;
+    targets?: unknown;
+    flight?: unknown;
+    graph?: unknown;
+  };
+  const signal = pick(DEFAULT_SIGNAL_PARAMS, body.signal);
+  if (!WINDOW_NAMES.includes(signal.window)) signal.window = DEFAULT_SIGNAL_PARAMS.window;
+  if (!FILTER_DESIGNS.includes(signal.filterDesign)) signal.filterDesign = DEFAULT_SIGNAL_PARAMS.filterDesign;
+  if (!CHIP_SIZES.includes(signal.chipSize)) signal.chipSize = DEFAULT_SIGNAL_PARAMS.chipSize;
+  if (!UPSAMPLE_FACTORS.includes(signal.upsampleFactor)) {
+    signal.upsampleFactor = DEFAULT_SIGNAL_PARAMS.upsampleFactor;
+  }
+  const scene = pick(DEFAULT_SCENE_PARAMS, body.scene);
+  if (!BEAM_PATTERNS.some((pattern) => pattern.value === scene.beamPattern)) {
+    scene.beamPattern = DEFAULT_SCENE_PARAMS.beamPattern;
+  }
+  return {
+    signal,
+    scene,
+    targets: parseTargets(body.targets),
+    flight: parseFlight(body.flight),
+    graph: parseGraph(body.graph),
+  };
+}
+
 function load(): Scenario {
   try {
     const raw = [STORAGE_KEY, ...LEGACY_KEYS]
       .map((key) => localStorage.getItem(key))
       .find((value) => value !== null);
-    if (raw === undefined) return DEFAULT_SCENARIO;
-    const stored = JSON.parse(raw) as {
-      signal?: unknown;
-      scene?: unknown;
-      targets?: unknown;
-      flight?: unknown;
-      graph?: unknown;
-    };
-    const scene = pick(DEFAULT_SCENE_PARAMS, stored.scene);
-    if (!BEAM_PATTERNS.some((pattern) => pattern.value === scene.beamPattern)) {
-      scene.beamPattern = DEFAULT_SCENE_PARAMS.beamPattern;
-    }
-    return {
-      signal: pick(DEFAULT_SIGNAL_PARAMS, stored.signal),
-      scene,
-      targets: parseTargets(stored.targets),
-      flight: parseFlight(stored.flight),
-      graph: parseGraph(stored.graph),
-    };
+    return raw === undefined ? DEFAULT_SCENARIO : parseScenario(JSON.parse(raw));
   } catch {
     return DEFAULT_SCENARIO;
   }
@@ -116,6 +134,27 @@ export function setFlight(flight: FlightUi): void {
 
 export function setGraph(graph: ProcessingGraph): void {
   commit({ ...getSnapshot(), graph });
+}
+
+let revision = 0;
+
+/** Replaces the whole scenario (a preset) and remounts the forms so they show its values. */
+export function setScenario(next: Scenario): void {
+  revision += 1;
+  commit(next);
+}
+
+function getRevision(): number {
+  return revision;
+}
+
+function getServerRevision(): number {
+  return 0;
+}
+
+/** Counts whole-scenario replacements; forms add it to their key. */
+export function useScenarioRevision(): number {
+  return useSyncExternalStore(subscribe, getRevision, getServerRevision);
 }
 
 /** The browser scenario; the server and the first client render see the defaults. */

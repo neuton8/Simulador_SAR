@@ -6,7 +6,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { useProcessingCatalog } from "@/lib/api/CatalogProvider";
 import { DEFAULT_GRAPH, instanceRef, type ProcessingGraph } from "@/lib/processing/graph";
 import { connectedIds, toProcessingRequest } from "@/lib/processing/request";
-import { setGraph, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
+import { setGraph, useHydrated, useScenario, useScenarioRevision } from "@/lib/scenario/scenarioStore";
 import { useProcessingRun } from "@/lib/useProcessingRun";
 import { NodeDetails } from "./NodeDetails";
 
@@ -23,6 +23,7 @@ const ProcessingCanvas = dynamic(() => import("./ProcessingCanvas").then((module
 export function ProcessingWorkspace() {
   const scenario = useScenario();
   const hydrated = useHydrated();
+  const scenarioRevision = useScenarioRevision();
   const catalog = useProcessingCatalog();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -66,6 +67,7 @@ export function ProcessingWorkspace() {
         </GlassPanel>
       )}
       <ProcessingCanvas
+        key={scenarioRevision}
         graph={scenario.graph}
         catalog={catalog}
         run={run}
@@ -77,7 +79,7 @@ export function ProcessingWorkspace() {
       />
       {selection && selectedId ? (
         <NodeDetails
-          key={`${hydrated}-${selectedId}-${revision}`}
+          key={`${hydrated}-${selectedId}-${revision}-${scenarioRevision}`}
           flowId={selectedId}
           graph={scenario.graph}
           scenario={scenario}

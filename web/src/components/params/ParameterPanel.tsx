@@ -1,19 +1,19 @@
 "use client";
 
 import { GlassPanel } from "@/components/glass/GlassPanel";
-import type { FilterDesign, WindowName } from "@/lib/api/client";
 import { UNITS } from "@/lib/units";
-import type { SignalUiParams } from "@/lib/scenario/signalParams";
+import {
+  CHIP_SIZES,
+  FILTER_DESIGNS,
+  UPSAMPLE_FACTORS,
+  WINDOW_NAMES,
+  type SignalUiParams,
+} from "@/lib/scenario/signalParams";
 import { ExplainButton } from "@/components/equation/ExplainButton";
 import { SIGNAL_SECTION_HELP } from "@/lib/help/signalHelp";
 import { Group } from "./Group";
 import { NumberField } from "./NumberField";
 import { SelectField } from "./SelectField";
-
-const WINDOWS: WindowName[] = ["rectangular", "kaiser", "hamming", "hann", "taylor"];
-const FILTERS: FilterDesign[] = ["replica", "analytic"];
-const CHIP_SIZES = [16, 32, 64, 128];
-const UPSAMPLE_FACTORS = [8, 16, 32];
 
 interface ParameterPanelProps {
   value: SignalUiParams;
@@ -53,7 +53,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
           <SelectField
             label="Smoothing window"
             value={value.window}
-            options={WINDOWS}
+            options={WINDOW_NAMES}
             onChange={(v) => set("window", v)}
           />
           {value.window === "kaiser" && (
@@ -87,7 +87,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
           <SelectField
             label="Matched filter design"
             value={value.filterDesign}
-            options={FILTERS}
+            options={FILTER_DESIGNS}
             onChange={(v) => set("filterDesign", v)}
           />
           <NumberField

@@ -6,7 +6,7 @@ import { DerivedValues } from "@/components/params/DerivedValues";
 import { ParameterPanel } from "@/components/params/ParameterPanel";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { setSignalParams, useHydrated, useScenario } from "@/lib/scenario/scenarioStore";
+import { setSignalParams, useHydrated, useScenario, useScenarioRevision } from "@/lib/scenario/scenarioStore";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useSignalWorkspace } from "@/lib/useSignalWorkspace";
 import { formatPhase, formatValue } from "@/lib/units";
@@ -31,6 +31,7 @@ const orDash = (v: number | null, show: (x: number) => string) => (v === null ? 
 export function SignalWorkspace() {
   const ui = useScenario().signal;
   const hydrated = useHydrated();
+  const revision = useScenarioRevision();
   const debounced = useDebouncedValue(ui, 300);
   const { signal, pointTarget, phaseError, error, loading } = useSignalWorkspace(debounced);
 
@@ -130,8 +131,8 @@ export function SignalWorkspace() {
   return (
     <div className="grid gap-6 px-6 pt-24 pb-10 lg:grid-cols-[320px_1fr]">
       <div className="self-start lg:sticky lg:top-24">
-        {/* NumberField copies its value into state once; remount after hydration so the stored scenario shows. */}
-        <ParameterPanel key={hydrated ? "stored" : "default"} value={ui} onChange={setSignalParams} />
+        {/* NumberField copies its value into state once; remount after hydration and after a preset so the values show. */}
+        <ParameterPanel key={`${hydrated ? "stored" : "default"}-${revision}`} value={ui} onChange={setSignalParams} />
       </div>
       <div className="min-w-0 space-y-6">
         <DerivedValues signal={signal} pointTarget={pointTarget} />

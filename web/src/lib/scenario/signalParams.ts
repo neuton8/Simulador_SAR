@@ -43,6 +43,12 @@ export const DEFAULT_SIGNAL_PARAMS: SignalUiParams = {
   chirpRateErrorPercent: 0.2,
 };
 
+/** Options of the Signal form's select fields; stored or imported values outside them fall back to the default. */
+export const WINDOW_NAMES: readonly WindowName[] = ["rectangular", "kaiser", "hamming", "hann", "taylor"];
+export const FILTER_DESIGNS: readonly FilterDesign[] = ["replica", "analytic"];
+export const CHIP_SIZES: readonly number[] = [16, 32, 64, 128];
+export const UPSAMPLE_FACTORS: readonly number[] = [8, 16, 32];
+
 export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {
   return {
     pulse_duration: toSI("pulse_duration", ui.pulseDurationUs),

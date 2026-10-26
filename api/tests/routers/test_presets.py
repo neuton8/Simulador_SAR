@@ -1,0 +1,144 @@
+"""The built-in presets of the web app (web/src/lib/scenario/presets.ts), pinned through the API."""
+
+import math
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
+from sar_sim.main import app
+from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
+
+client = TestClient(app)
+
+CENTRE = [(0.0, 0.0, 1.0)]
+
+
+def _scene(duration, rate, sampling, h, v, f0, prf, length, height, look, squint):
+    """SI scene from the table of presets.ts: µs, MHz/µs, MHz, km, GHz, degrees."""
+    return {
+        "altitude": h * 1e3,
+        "look_angle": math.radians(look),
+        "squint": math.radians(squint),
+        "velocity": v,
+        "carrier_frequency": f0 * 1e9,
+        "antenna_length": length,
+        "antenna_height": height,
+        "prf": prf,
+        "pulse_duration": duration * 1e-6,
+        "chirp_rate": rate * 1e12,
+        "sampling_rate": sampling * 1e6,
+    }
+
+
+# name -> (scene, targets, blocks, (first_pulse, num_pulses, first_sample, num_samples))
+PRESETS = {
+    "x_band": (
+        _scene(10, 10, 120, 10, 250, 9.4, 600, 1, 0.24, 70.5, 1),
+        CENTRE,
+        RDA_BLOCKS,
+        (-3551, 4591, 23382, 1231),
+    ),
+    "t5_0": (
+        _scene(25, 0.25, 7.5, 10, 150, 5.3, 104, 3.32, 0.3, 60, 0),
+        CENTRE,
+        RDA_BLOCKS,
+        (-237, 475, 906, 190),
+    ),
+    "t5_228": (
+        _scene(25, 0.25, 7.5, 10, 150, 5.3, 104, 3.32, 0.3, 57.2, 22.8),
+        CENTRE,
+        RDA_SQUINT_BLOCKS,
+        (-5639, 515, 901, 204),
+    ),
+    "t6_35": (
+        _scene(2.5, 20, 60, 10, 150, 5.3, 100, 3.32, 0.3, 59.9, 3.5),
+        CENTRE,
+        RDA_SQUINT_BLOCKS,
+        (-1041, 457, 7914, 168),
+    ),
+    "t6_219": (
+        _scene(2.5, 20, 60, 10, 150, 5.3, 100, 3.32, 0.3, 57.4, 21.9),
+        CENTRE,
+        RDA_SQUINT_BLOCKS,
+        (-5221, 491, 7879, 261),
+    ),
+    "drone": (
+        _scene(1, 200, 240, 0.5, 20, 9.6, 500, 0.1, 0.1, 45, 0),
+        [(0.0, 0.0, 1.0), (-20.0, -30.0, 1.0), (25.0, 40.0, 1.0)],
+        RDA_SQUINT_BLOCKS,
+        (-6039, 12605, 978, 382),
+    ),
+    "ers": (
+        _scene(37.12, 0.41891, 18.96, 790, 7030, 5.3, 1679.9, 10, 1, 20.3, 0),
+        CENTRE,
+        RDA_BLOCKS,
+        (-1139, 2279, 106190, 708),
+    ),
+    "radarsat": (
+        _scene(41.75, 0.72135, 32.317, 798, 7062, 5.3, 1256.98, 15, 1.5, 37.8, -1.584),
+        CENTRE,
+        RDA_SQUINT_BLOCKS,
+        (4292, 1359, 217123, 1397),
+    ),
+    "uavsar": (
+        _scene(30, 2.6667, 100, 8, 230, 1.2575, 320, 1.6, 0.5, 45, 0),
+        CENTRE,
+        RDA_BLOCKS,
+        (-2363, 4727, 6047, 3087),
+    ),
+}
+NAMES = list(PRESETS)
+
+
+def _targets(targets):
+    return [{"along_track": x, "cross_track": y, "amplitude": a} for x, y, a in targets]
+
+
+def _body(name):
+    scene, targets, _, _ = PRESETS[name]
+    return {**scene, "beam_pattern": "sinc2", "targets": _targets(targets)}
+
+
+@pytest.fixture(autouse=True)
+def clear_caches():
+    MATRIX_CACHE.clear()
+    NODE_VIEW_CACHE.clear()
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_scene_geometry(name):
+    response = client.post("/stages/scene_geometry", json=PRESETS[name][0])
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_raw_data_grid(name):
+    response = client.post("/stages/raw_data_grid", json=_body(name))
+    assert response.status_code == 200
+    data = response.json()
+    grid = (data["first_pulse"], data["num_pulses"], data["first_sample"], data["num_samples"])
+    assert grid == PRESETS[name][3]
+    assert data["num_pulses"] * data["num_samples"] <= 2**24
+
+
+@pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])
+def test_focuses(name):
+    # UAVSAR is left out: about 60 s and 2 GiB per run.
+    blocks = PRESETS[name][2]
+    nodes = [{"id": "raw", "block": "raw_data"}]
+    previous = "raw"
+    for block in blocks:
+        nodes.append({"id": block, "block": block, "input": previous})
+        previous = block
+    nodes.append({"id": "pta", "block": "point_target_analysis_2d", "input": previous})
+    response = client.post("/processing/run", json={"scenario": _body(name), "nodes": nodes})
+    assert response.status_code == 200
+    by_id = {n["id"]: n for n in response.json()["nodes"]}
+    assert {n["status"] for n in by_id.values()} == {"done"}, by_id
+    targets = by_id["pta"]["analysis"]["targets"]
+    assert len(targets) == len(PRESETS[name][1])
+    for t in targets:
+        assert t["error"] is None
+        assert abs(t["azimuth_error"]) < 0.2
+        assert abs(t["range_error"]) < 0.2

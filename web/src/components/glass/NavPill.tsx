@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PresetsMenu } from "@/components/presets/PresetsMenu";
 import { GlassPanel } from "./GlassPanel";
 
 const LINKS = [
@@ -32,6 +33,10 @@ export function NavPill() {
               </li>
             );
           })}
+          <li aria-hidden className="mx-1 h-5 w-px bg-white/15" />
+          <li>
+            <PresetsMenu />
+          </li>
         </ul>
       </GlassPanel>
     </div>
