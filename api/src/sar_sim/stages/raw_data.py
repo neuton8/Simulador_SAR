@@ -16,10 +16,17 @@ from sar_sim.primitives.echo.antenna import (
     two_way_pattern,
 )
 from sar_sim.primitives.echo.raw_data import point_target_echo
-from sar_sim.primitives.echo.sampling import pulse_support, pulse_window, range_gate, sample_times
+from sar_sim.primitives.echo.sampling import (
+    flight_pulse_window,
+    pulse_support,
+    pulse_window,
+    range_gate,
+    sample_times,
+)
 from sar_sim.primitives.geometry.acquisition import (
     beam_center_crossing_time,
     ground_range,
+    platform_position,
     range_equation,
     wavelength,
 )
@@ -71,13 +78,22 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
             r"Pulses leave at $\eta'_n = n/\mathrm{PRF}$ with the platform at "
             r"$(V_r\eta'_n,\ 0,\ H)$, so it advances $V_r/\mathrm{PRF}$ between pulses "
             r"(0.42 m in the default scene). Only the pulses that see a target inside the "
-            r"azimuth main lobe are simulated."
+            r"azimuth main lobe are simulated. With the Auto flight the matrix spans the union "
+            r"of the targets' main lobes; a manual flight keeps only the pulses fired while the "
+            r"platform is between $x_a$ and $x_b$, so a target it cuts loses part of its "
+            r"synthetic aperture and its azimuth resolution coarsens."
         ),
         equation=(
             r"\eta'_{a,b} = \eta_{ca} - \frac{R_0}{V_r}"
             r"\tan\left(\theta_{r,c} \pm \theta_{s}\right)"
         ),
-        primitives=(main_lobe_interval, pulse_window, sample_times),
+        primitives=(
+            main_lobe_interval,
+            pulse_window,
+            flight_pulse_window,
+            platform_position,
+            sample_times,
+        ),
     ),
     Step(
         title="Stop-and-go",
@@ -197,6 +213,18 @@ PRESUM_STEP = Step(
         Param("sampling_rate", unit="Hz", symbol="f_s"),
         Param("beam_pattern", unit="", description="name of the one-way pattern"),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+        Param(
+            "flight_start",
+            unit="m",
+            symbol="x_a",
+            description="platform x where recording starts (None = auto)",
+        ),
+        Param(
+            "flight_stop",
+            unit="m",
+            symbol="x_b",
+            description="platform x where recording stops (None = auto)",
+        ),
     ],
     primitives=[
         wavelength,
@@ -215,6 +243,8 @@ PRESUM_STEP = Step(
         sinc_support_angle,
         main_lobe_interval,
         pulse_window,
+        flight_pulse_window,
+        platform_position,
         sample_times,
         relative_slow_time,
         range_equation,
@@ -235,12 +265,15 @@ def raw_data_grid(
     sampling_rate: float,
     targets: Sequence[tuple[float, float, float]],
     beam_pattern: str = "sinc2",
+    flight_start: float | None = None,
+    flight_stop: float | None = None,
 ) -> dict[str, np.ndarray | float | int]:
     """Size the raw data of point targets and check them, without computing any sample.
 
     Pulses are at ``n / PRF`` (absolute slow time eta', zero at x = 0) over the union of the
-    targets' azimuth main lobes, and range samples at ``m / f_s`` from the earliest to the
-    latest echo. Each target's illumination is evaluated on its own pulses only.
+    targets' azimuth main lobes, or over the pulses fired between ``flight_start`` and
+    ``flight_stop``, and range samples at ``m / f_s`` from the earliest to the latest echo.
+    Each target's illumination is evaluated on its own pulses only, inside the flight.
 
     Parameters
     ----------
@@ -272,6 +305,11 @@ def raw_data_grid(
         ``MAX_TARGETS`` targets.
     beam_pattern : str, default "sinc2"
         Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
+    flight_start : float or None, default None
+        Platform along-track position in meters where recording starts.
+    flight_stop : float or None, default None
+        Platform along-track position in meters where recording stops. Both None (Auto) record
+        the union of the targets' main lobes.
 
     Returns
     -------
@@ -283,15 +321,22 @@ def raw_data_grid(
         ``target_ground_range`` (y, m), ``target_amplitude``, ``target_closest_range`` (m),
         ``target_zero_doppler_time`` (s), ``target_beam_center_time`` (eta_c relative to zero
         Doppler, s), ``target_elevation_angle`` (rad), ``target_elevation_weight`` (p_el
-        squared), ``target_elevation_pattern`` (one-way p_el), and the integers
-        ``target_first_pulse`` and ``target_num_pulses`` of each target's own pulse window.
+        squared), ``target_elevation_pattern`` (one-way p_el), the integers
+        ``target_first_pulse`` and ``target_num_pulses`` of each target's own pulse window
+        (clipped to the flight), ``target_illumination_start`` and ``target_illumination_end``
+        (platform x that sees the target in the azimuth main lobe, m) and
+        ``target_aperture_fraction`` (lit pulses inside the flight over those of the whole main
+        lobe); ``flight_start`` and ``flight_stop`` (the recorded interval, m) and
+        ``auto_flight_start`` and ``auto_flight_stop`` (the union of the main lobes, m).
 
     Raises
     ------
     ValueError
         If an argument is invalid, ``beam_pattern`` is unknown, there is no target or more
         than ``MAX_TARGETS``, a target lies outside the near/far edges of the footprint or is
-        not illuminated, or the echoes span more range samples than the receive window holds.
+        not illuminated, only one flight bound is set, the flight holds no pulse, a target has
+        no lit pulse inside it, or the echoes span more range samples than the receive window
+        holds.
     """
     lam = wavelength(carrier_frequency)
     az_bw = beamwidth(lam, antenna_length)
@@ -307,6 +352,15 @@ def raw_data_grid(
         raise ValueError("At least one target is required.")
     if len(targets) > MAX_TARGETS:
         raise ValueError(f"At most {MAX_TARGETS} targets, got {len(targets)}.")
+    manual = flight_start is not None or flight_stop is not None
+    if manual and (flight_start is None or flight_stop is None):
+        raise ValueError("Set both flight_start and flight_stop, or neither.")
+    if manual:
+        f_first, f_count = flight_pulse_window(flight_start, flight_stop, velocity, prf)
+        if f_count < 1:
+            raise ValueError(
+                f"The flight from {flight_start:.1f} m to {flight_stop:.1f} m holds no pulse."
+            )
 
     rows = []
     for i, (dx, dy, amplitude) in enumerate(targets, start=1):
@@ -329,6 +383,18 @@ def raw_data_grid(
         lit = weight > 0
         if not lit.any():
             raise ValueError(f"Target {i} is not illuminated by any pulse.")
+        lit_full = int(np.count_nonzero(lit))
+        if manual:
+            pulses = t_first + np.arange(t_count)
+            lit &= (pulses >= f_first) & (pulses < f_first + f_count)
+            if not lit.any():
+                raise ValueError(
+                    f"Target {i} is not illuminated during the flight (x from "
+                    f"{flight_start / 1e3:.3f} to {flight_stop / 1e3:.3f} km)."
+                )
+            lo = max(t_first, f_first)
+            t_count = min(t_first + t_count, f_first + f_count) - lo
+            t_first = lo
         r = range_equation(r0, velocity, relative_slow_time(t_slow[lit], eta_ca))
         rows.append(
             {
@@ -343,13 +409,21 @@ def raw_data_grid(
                 "elevation_pattern": p_el,
                 "first_pulse": t_first,
                 "num_pulses": t_count,
+                "illumination_start": float(platform_position(start, velocity, altitude)[0]),
+                "illumination_end": float(platform_position(end, velocity, altitude)[0]),
+                "aperture_fraction": int(np.count_nonzero(lit)) / lit_full,
                 "min_range": float(r.min()),
                 "max_range": float(r.max()),
             }
         )
 
-    first_pulse = min(row["first_pulse"] for row in rows)
-    last_pulse = max(row["first_pulse"] + row["num_pulses"] for row in rows)
+    auto_start = min(row["illumination_start"] for row in rows)
+    auto_stop = max(row["illumination_end"] for row in rows)
+    if manual:
+        first_pulse, last_pulse = f_first, f_first + f_count
+    else:
+        first_pulse = min(row["first_pulse"] for row in rows)
+        last_pulse = max(row["first_pulse"] + row["num_pulses"] for row in rows)
     first_sample, num_samples = range_gate(
         min(row["min_range"] for row in rows),
         max(row["max_range"] for row in rows),
@@ -372,6 +446,10 @@ def raw_data_grid(
         "scene_ground_range": g0,
         "azimuth_beamwidth": az_bw,
         "elevation_beamwidth": el_bw,
+        "flight_start": flight_start if manual else auto_start,
+        "flight_stop": flight_stop if manual else auto_stop,
+        "auto_flight_start": auto_start,
+        "auto_flight_stop": auto_stop,
     }
     for key in (
         "along_track",
@@ -385,6 +463,9 @@ def raw_data_grid(
         "elevation_pattern",
         "first_pulse",
         "num_pulses",
+        "illumination_start",
+        "illumination_end",
+        "aperture_fraction",
     ):
         grid[f"target_{key}"] = np.array([row[key] for row in rows])
     return grid
@@ -407,6 +488,18 @@ def raw_data_grid(
         Param("sampling_rate", unit="Hz", symbol="f_s"),
         Param("beam_pattern", unit="", description="name of the one-way pattern"),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+        Param(
+            "flight_start",
+            unit="m",
+            symbol="x_a",
+            description="platform x where recording starts (None = auto)",
+        ),
+        Param(
+            "flight_stop",
+            unit="m",
+            symbol="x_b",
+            description="platform x where recording stops (None = auto)",
+        ),
         Param("pulse_rows", unit="", description="rows (pulse indices into the grid) to compute"),
         Param(
             "sample_grid",
@@ -431,6 +524,8 @@ def raw_data_grid(
         sinc_support_angle,
         main_lobe_interval,
         pulse_window,
+        flight_pulse_window,
+        platform_position,
         sample_times,
         relative_slow_time,
         range_equation,
@@ -455,6 +550,8 @@ def raw_data(
     sampling_rate: float,
     targets: Sequence[tuple[float, float, float]],
     beam_pattern: str = "sinc2",
+    flight_start: float | None = None,
+    flight_stop: float | None = None,
     pulse_rows: np.ndarray | Sequence[int] | None = None,
     sample_grid: tuple[int, int, int] | None = None,
 ) -> dict[str, np.ndarray | float | int | tuple[int, int, int]]:
@@ -494,6 +591,11 @@ def raw_data(
         ``MAX_TARGETS`` targets.
     beam_pattern : str, default "sinc2"
         Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
+    flight_start : float or None, default None
+        Platform along-track position in meters where recording starts.
+    flight_stop : float or None, default None
+        Platform along-track position in meters where recording stops. Both None (Auto) record
+        the union of the targets' main lobes; see :func:`raw_data_grid`.
     pulse_rows : array_like of int or None, default None
         Rows to compute, as pulse indices into the grid, in ``[0, num_pulses)``; all when None.
     sample_grid : tuple of int or None, default None
@@ -527,6 +629,8 @@ def raw_data(
         sampling_rate,
         targets,
         beam_pattern,
+        flight_start=flight_start,
+        flight_stop=flight_stop,
     )
     first_pulse = int(grid["first_pulse"])
     num_pulses = int(grid["num_pulses"])
@@ -619,6 +723,8 @@ RAW_DATA_FIELDS: tuple[str, ...] = (
     "sampling_rate",
     "targets",
     "beam_pattern",
+    "flight_start",
+    "flight_stop",
 )
 
 
@@ -631,11 +737,12 @@ def _min_presum(first_pulse: int, num_pulses: int, num_samples: int) -> int | No
     return None
 
 
-def _cap_hint(factor: int | None, verb: str) -> str:
+def _cap_hint(factor: int | None, verb: str, manual_flight: bool) -> str:
     """How to bring an oversized raw matrix under the cap."""
+    shrink = "shorten the flight" if manual_flight else "move the targets closer together"
     if factor is None:
-        return "Lower the PRF or move the targets closer together."
-    return f"{verb} at least {factor}, lower the PRF or move the targets closer together."
+        return f"Lower the PRF or {shrink}."
+    return f"{verb} at least {factor}, lower the PRF or {shrink}."
 
 
 @block(
@@ -662,6 +769,18 @@ def _cap_hint(factor: int | None, verb: str) -> str:
         Param("sampling_rate", unit="Hz", symbol="f_s"),
         Param("beam_pattern", unit="", description="name of the one-way pattern"),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+        Param(
+            "flight_start",
+            unit="m",
+            symbol="x_a",
+            description="platform x where recording starts (None = auto)",
+        ),
+        Param(
+            "flight_stop",
+            unit="m",
+            symbol="x_b",
+            description="platform x where recording stops (None = auto)",
+        ),
         Param("presum", unit="", symbol="k", description="azimuth presum factor (1 = none)"),
     ],
     primitives=[
@@ -681,6 +800,8 @@ def _cap_hint(factor: int | None, verb: str) -> str:
         sinc_support_angle,
         main_lobe_interval,
         pulse_window,
+        flight_pulse_window,
+        platform_position,
         sample_times,
         relative_slow_time,
         range_equation,
@@ -709,6 +830,8 @@ def raw_data_source(
     sampling_rate: float,
     targets: Sequence[tuple[float, float, float]],
     beam_pattern: str = "sinc2",
+    flight_start: float | None = None,
+    flight_stop: float | None = None,
     presum: int = 1,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
@@ -719,7 +842,7 @@ def raw_data_source(
 
     Parameters
     ----------
-    See :func:`raw_data` for the scene arguments.
+    See :func:`raw_data` for the scene and flight arguments.
     presum : int, default 1
         Azimuth presum factor k, in ``[1, MAX_PRESUM]``; 1 keeps every pulse.
 
@@ -752,6 +875,8 @@ def raw_data_source(
         sampling_rate,
         targets,
         beam_pattern,
+        flight_start=flight_start,
+        flight_stop=flight_stop,
     )
     first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
     first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
@@ -764,6 +889,7 @@ def raw_data_source(
                 + _cap_hint(
                     _min_presum(first_pulse, num_pulses, num_samples),
                     "Set the presum factor of the Raw data block to",
+                    flight_start is not None,
                 )
             )
         r = raw_data(
@@ -780,6 +906,8 @@ def raw_data_source(
             sampling_rate,
             targets,
             beam_pattern,
+            flight_start=flight_start,
+            flight_stop=flight_stop,
         )
         return ProcessingData(
             data=r["data"],
@@ -789,8 +917,12 @@ def raw_data_source(
     if num_pulses * num_samples > MAX_PRESUM_INPUT_SAMPLES:
         raise ValueError(
             f"The raw data would hold {num_pulses} x {num_samples} samples before presumming; "
-            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or move the targets closer "
-            "together."
+            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or "
+            + (
+                "shorten the flight."
+                if flight_start is not None
+                else "move the targets closer together."
+            )
         )
     first_out, count = presum_window(first_pulse, num_pulses, presum)
     if count < 1:
@@ -800,7 +932,9 @@ def raw_data_source(
             f"The presummed raw data would hold {count} x {num_samples} samples; the limit is "
             f"{MAX_RAW_SAMPLES}. "
             + _cap_hint(
-                _min_presum(first_pulse, num_pulses, num_samples), "Raise the presum factor to"
+                _min_presum(first_pulse, num_pulses, num_samples),
+                "Raise the presum factor to",
+                flight_start is not None,
             )
         )
     centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
@@ -829,6 +963,8 @@ def raw_data_source(
                 sampling_rate,
                 targets,
                 beam_pattern,
+                flight_start=flight_start,
+                flight_stop=flight_stop,
                 pulse_rows=rows[inside],
             )["data"]
         data[q_start - first_out : q_stop - first_out] = presum_lines(lines, taps, presum)

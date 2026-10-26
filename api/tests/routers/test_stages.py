@@ -172,3 +172,49 @@ class TestAntennaPattern:
     def test_unknown_pattern(self):
         response = client.post("/stages/antenna_pattern", json={**PATTERN, "beam_pattern": "rect"})
         assert response.status_code == 422
+
+
+RAW = {
+    **AIRCRAFT,
+    "beam_pattern": "sinc2",
+    "targets": [{"along_track": 0.0, "cross_track": 0.0, "amplitude": 1.0}],
+}
+
+
+class TestRawDataGrid:
+    def test_auto(self):
+        response = client.post("/stages/raw_data_grid", json=RAW)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["num_pulses"] == 4591
+        assert data["num_samples"] == 1231
+        assert data["sample_limit"] == 16777216
+        assert data["auto_flight_start"] == pytest.approx(-1479.48, abs=0.5)
+        assert data["targets"][0]["aperture_fraction"] == 1.0
+        assert data["targets"][0]["illumination_end"] == pytest.approx(432.6, abs=0.5)
+
+    def test_partial_flight(self):
+        body = {**RAW, "flight_start": -1000.0, "flight_stop": 433.0}
+        data = client.post("/stages/raw_data_grid", json=body).json()
+        assert data["num_pulses"] == 3440
+        assert data["flight_start"] == -1000.0
+        assert data["targets"][0]["aperture_fraction"] == pytest.approx(0.7494, abs=1e-3)
+
+    def test_flight_without_a_lit_pulse(self):
+        body = {**RAW, "flight_start": 1000.0, "flight_stop": 2000.0}
+        response = client.post("/stages/raw_data_grid", json=body)
+        assert response.status_code == 422
+        assert "not illuminated during the flight" in response.json()["detail"]
+
+    def test_one_flight_bound(self):
+        response = client.post("/stages/raw_data_grid", json={**RAW, "flight_start": 0.0})
+        assert response.status_code == 422
+        assert "Set both" in response.text
+
+    def test_flight_order(self):
+        body = {**RAW, "flight_start": 100.0, "flight_stop": 100.0}
+        assert client.post("/stages/raw_data_grid", json=body).status_code == 422
+
+    def test_target_outside_the_footprint(self):
+        body = {**RAW, "targets": [{"along_track": 0.0, "cross_track": 7000.0, "amplitude": 1.0}]}
+        assert client.post("/stages/raw_data_grid", json=body).status_code == 422

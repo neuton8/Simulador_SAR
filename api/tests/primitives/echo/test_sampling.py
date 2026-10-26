@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from sar_sim.primitives.echo.sampling import (
+    flight_pulse_window,
     pulse_support,
     pulse_window,
     range_gate,
@@ -42,6 +43,27 @@ class TestPulseWindow:
 
     def test_metadata(self):
         _check_metadata(pulse_window)
+
+
+class TestFlightPulseWindow:
+    def test_hand_values(self):
+        # ceil(-3600.0) = -3600, floor(1200.0) = 1200, 1200 + 3600 + 1
+        assert flight_pulse_window(-1500.0, 500.0, 250.0, PRF) == (-3600, 4801)
+
+    def test_matches_the_auto_grid(self):
+        # ceil(-3551.04) = -3551, floor(1039.2) = 1039
+        assert flight_pulse_window(-1479.6, 433.0, 250.0, PRF) == (-3551, 4591)
+
+    def test_shorter_than_the_pulse_spacing(self):
+        assert flight_pulse_window(0.1, 0.3, 250.0, PRF) == (1, 0)
+
+    def test_returns_ints(self):
+        first, count = flight_pulse_window(-1.0, 1.0, 250.0, PRF)
+        assert isinstance(first, int)
+        assert isinstance(count, int)
+
+    def test_metadata(self):
+        _check_metadata(flight_pulse_window)
 
 
 class TestRangeGate:
@@ -131,6 +153,26 @@ class TestValidation:
     def test_window_prf(self):
         with pytest.raises(ValueError, match="prf"):
             pulse_window(0.0, 1.0, 0.0)
+
+    def test_flight_start(self):
+        with pytest.raises(ValueError, match="start must be finite"):
+            flight_pulse_window(float("nan"), 1.0, 250.0, PRF)
+
+    def test_flight_stop(self):
+        with pytest.raises(ValueError, match="stop must be finite"):
+            flight_pulse_window(0.0, float("inf"), 250.0, PRF)
+
+    def test_flight_order(self):
+        with pytest.raises(ValueError, match="stop must be > start"):
+            flight_pulse_window(1.0, 1.0, 250.0, PRF)
+
+    def test_flight_velocity(self):
+        with pytest.raises(ValueError, match="velocity"):
+            flight_pulse_window(0.0, 1.0, 0.0, PRF)
+
+    def test_flight_prf(self):
+        with pytest.raises(ValueError, match="prf"):
+            flight_pulse_window(0.0, 1.0, 250.0, 0.0)
 
     def test_gate_min_range(self):
         with pytest.raises(ValueError, match="min_range"):

@@ -11,6 +11,12 @@ from sar_sim.render.profiles import (
     wrapped_phase,
 )
 from sar_sim.schemas.antenna import AntennaPatternOut, AntennaPatternParams
+from sar_sim.schemas.raw_data import (
+    RawDataGridOut,
+    RawDataParams,
+    simulated_targets,
+    stage_fields,
+)
 from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
 from sar_sim.schemas.signal import (
     PhaseErrorOut,
@@ -23,6 +29,7 @@ from sar_sim.schemas.signal import (
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
+from sar_sim.stages.raw_data import MAX_RAW_SAMPLES, raw_data_grid
 from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
@@ -172,3 +179,25 @@ def run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     return STAGE_CACHE.get_or_compute(
         "antenna_pattern", params, lambda: _run_antenna_pattern(params)
     )
+
+
+def _run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
+    grid = raw_data_grid(**stage_fields(params))
+    return RawDataGridOut(
+        first_pulse=int(grid["first_pulse"]),
+        num_pulses=int(grid["num_pulses"]),
+        first_sample=int(grid["first_sample"]),
+        num_samples=int(grid["num_samples"]),
+        sample_limit=MAX_RAW_SAMPLES,
+        flight_start=float(grid["flight_start"]),
+        flight_stop=float(grid["flight_stop"]),
+        auto_flight_start=float(grid["auto_flight_start"]),
+        auto_flight_stop=float(grid["auto_flight_stop"]),
+        targets=simulated_targets(params, grid),
+    )
+
+
+@router.post("/raw_data_grid", operation_id="run_raw_data_grid", response_model=RawDataGridOut)
+def run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
+    """Size the raw data of the scenario and each target's illumination, without any sample."""
+    return STAGE_CACHE.get_or_compute("raw_data_grid", params, lambda: _run_raw_data_grid(params))

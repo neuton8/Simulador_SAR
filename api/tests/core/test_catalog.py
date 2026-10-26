@@ -70,6 +70,7 @@ EXPECTED_PRIMITIVES = {
     "main_lobe_interval",
     "ground_grid",
     "pulse_window",
+    "flight_pulse_window",
     "range_gate",
     "sample_times",
     "pulse_support",
@@ -123,7 +124,7 @@ def test_modules_listed():
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 104
+    assert len(EXPECTED_PRIMITIVES) == 105
 
 
 def test_stage_names():

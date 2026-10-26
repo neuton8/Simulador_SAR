@@ -393,6 +393,15 @@ class TestSchemaMatchesRegistry:
             parameters -= {"data"} | set(meta.scenario)
             assert fields == parameters, meta.name
 
+    def test_manual_flight_shortens_the_raw_matrix(self):
+        scenario = {**SCENARIO, "flight_start": -1000.0, "flight_stop": 433.0}
+        response = _run(CHAIN, scenario)
+        assert response.status_code == 200
+        data = response.json()
+        assert _by_id(response)["raw"]["view"]["num_rows"] == 3440
+        assert data["first_pulse"] == -2400
+        assert data["targets"][0]["aperture_fraction"] == pytest.approx(0.7494, abs=1e-3)
+
     def test_raw_data_scenario_fields(self):
         parameters = set(inspect.signature(list_blocks()[0].function).parameters)
         assert list_blocks()[0].name == "raw_data"

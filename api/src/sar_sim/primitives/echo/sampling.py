@@ -67,6 +67,68 @@ def pulse_window(start_time: float, end_time: float, prf: float) -> tuple[int, i
 
 
 @primitive(
+    name="flight_pulse_window",
+    group="echo",
+    equation=(
+        r"n_0 = \left\lceil \frac{x_a\,\mathrm{PRF}}{V_r} \right\rceil, \quad "
+        r"N_a = \left\lfloor \frac{x_b\,\mathrm{PRF}}{V_r} \right\rfloor - n_0 + 1"
+    ),
+    symbols={
+        "n_0": "index of the first recorded pulse",
+        "N_a": "number of recorded pulses (azimuth lines)",
+        "x_a": "platform along-track position where recording starts (m)",
+        "x_b": "platform along-track position where recording stops (m)",
+        "V_r": "platform velocity (m/s)",
+        "\\mathrm{PRF}": "pulse repetition frequency (Hz)",
+    },
+    params=[
+        Param("start", unit="m", symbol="x_a"),
+        Param("stop", unit="m", symbol="x_b"),
+        Param("velocity", unit="m/s", symbol="V_r"),
+        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
+    ],
+)
+def flight_pulse_window(start: float, stop: float, velocity: float, prf: float) -> tuple[int, int]:
+    """Pulses fired while the platform is between ``start`` and ``stop``.
+
+    Pulses leave at ``n / PRF`` with the platform at ``x = V_r n / PRF``.
+
+    Parameters
+    ----------
+    start : float
+        Platform along-track position x_a in meters where recording starts, finite.
+    stop : float
+        Platform along-track position x_b in meters where recording stops, finite, > ``start``.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    prf : float
+        Pulse repetition frequency in Hz, > 0.
+
+    Returns
+    -------
+    tuple of int
+        ``(first_pulse, num_pulses)``: the index n_0 of the first recorded pulse and N_a.
+        ``num_pulses`` is 0 when the flight is shorter than the pulse spacing and holds no pulse.
+
+    Raises
+    ------
+    ValueError
+        If a position is not finite, ``stop <= start``, ``velocity <= 0`` or ``prf <= 0``.
+    """
+    if not math.isfinite(start):
+        raise ValueError(f"start must be finite, got {start}.")
+    if not math.isfinite(stop):
+        raise ValueError(f"stop must be finite, got {stop}.")
+    if stop <= start:
+        raise ValueError(f"stop must be > start, got {stop} <= {start}.")
+    _check_positive("velocity", velocity)
+    _check_positive("prf", prf)
+    first = math.ceil(start * prf / velocity)
+    last = math.floor(stop * prf / velocity)
+    return first, last - first + 1
+
+
+@primitive(
     name="range_gate",
     group="echo",
     equation=(

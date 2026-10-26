@@ -42,12 +42,55 @@ class TestRawDataGrid:
         assert "data" not in g
         assert g["target_num_pulses"][0] == 4591
         assert g["target_first_pulse"][0] == -3551
+        assert g["auto_flight_start"] == g["flight_start"] == pytest.approx(-1479.4843, abs=1e-3)
+        assert g["auto_flight_stop"] == g["flight_stop"] == pytest.approx(432.6012, abs=1e-3)
+        assert g["target_aperture_fraction"][0] == 1.0
+        assert g["target_illumination_start"][0] == pytest.approx(-1479.4843, abs=1e-3)
 
     def test_far_apart_targets_need_no_matrix(self):
         # eta_ca = -8 s and +8 s: 16 s x 600 Hz = 9600 more pulses than one target
         g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
         assert g["num_pulses"] > 4591 + 9000
         assert g["num_pulses"] * g["num_samples"] > 2**24
+
+
+class TestFlight:
+    def test_covering_flight_matches_auto(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE, flight_start=-1479.6, flight_stop=433.0)
+        assert r["first_pulse"] == -3551
+        assert r["num_pulses"] == 4591
+        assert r["num_samples"] == 1231
+        assert np.array_equal(r["data"], raw_data(**AIRCRAFT, targets=CENTRE)["data"])
+
+    def test_partial_flight_grid(self):
+        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=-1000.0, flight_stop=433.0)
+        assert g["first_pulse"] == -2400
+        assert g["num_pulses"] == 3440
+        assert g["first_sample"] == 23382
+        assert g["num_samples"] == 1215
+        assert g["target_aperture_fraction"][0] == pytest.approx(3439 / 4589)
+        assert g["flight_start"] == -1000.0
+        assert g["auto_flight_start"] == pytest.approx(-1479.4843, abs=1e-3)
+
+    def test_wide_flight_adds_empty_pulses(self):
+        r = raw_data(**AIRCRAFT, targets=CENTRE, flight_start=-1500.0, flight_stop=500.0)
+        assert r["num_pulses"] == 4801
+        assert r["target_aperture_fraction"][0] == 1.0
+        # pulses -3600 .. -3552 come before the first lit one (-3551)
+        assert not np.any(r["data"][: -3551 - r["first_pulse"]])
+
+    def test_cut_outside_the_3db_band_keeps_the_resolution(self):
+        data = raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-1000.0, flight_stop=433.0)
+        assert _quality(data).irw_azimuth == pytest.approx(0.6475, abs=2e-3)
+
+    def test_half_aperture_coarsens_the_azimuth_resolution(self):
+        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=-523.0, flight_stop=433.0)
+        assert g["target_aperture_fraction"][0] == pytest.approx(2294 / 4589)
+        data = raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-523.0, flight_stop=433.0)
+        quality = _quality(data)
+        assert quality.irw_azimuth == pytest.approx(1.1536, abs=0.01)
+        assert quality.irw_range == pytest.approx(1.563, abs=0.01)
+        assert quality.peak_magnitude == pytest.approx(9.154e-5, rel=0.02)
 
 
 class TestRawData:
@@ -173,6 +216,26 @@ class TestErrors:
     def test_too_many_samples(self):
         with pytest.raises(ValueError, match="the limit is 16777216"):
             raw_data(**AIRCRAFT, targets=[(-20000.0, 0.0, 1.0), (20000.0, 0.0, 1.0)])
+
+    def test_flight_without_a_lit_pulse(self):
+        with pytest.raises(ValueError, match="not illuminated during the flight"):
+            raw_data(**AIRCRAFT, targets=CENTRE, flight_start=1000.0, flight_stop=2000.0)
+
+    def test_flight_misses_the_second_target(self):
+        with pytest.raises(ValueError, match="Target 1 is not illuminated during the flight"):
+            raw_data_grid(**AIRCRAFT, targets=FAR_APART, flight_start=-1000.0, flight_stop=433.0)
+
+    def test_one_flight_bound(self):
+        with pytest.raises(ValueError, match="Set both flight_start and flight_stop"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=0.0)
+
+    def test_flight_without_a_pulse(self):
+        with pytest.raises(ValueError, match="holds no pulse"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=0.1, flight_stop=0.3)
+
+    def test_long_flight_suggests_shortening_it(self):
+        with pytest.raises(ValueError, match="shorten the flight"):
+            raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-20000.0, flight_stop=20000.0)
 
     def test_gate_wider_than_the_receive_window(self):
         with pytest.raises(ValueError, match="receive window holds only"):
