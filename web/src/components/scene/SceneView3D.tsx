@@ -3,9 +3,8 @@
 import { CameraControls, Grid, Html, Line } from "@react-three/drei";
 import { Canvas, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from "react";
-import * as d3 from "d3";
 import * as THREE from "three";
-import type { AntennaPatternOut, SceneGeometryOut } from "@/lib/api/client";
+import type { SceneGeometryOut } from "@/lib/api/client";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { TargetUi } from "@/lib/scenario/targets";
 import {
@@ -148,68 +147,6 @@ function Fan({ id, apex, ring, color, base, ctx }: { id: ElementId; apex: Vec3; 
   );
 }
 
-/** dB below which the illumination is drawn fully transparent. */
-const ILLUMINATION_FLOOR_DB = -40;
-
-/**
- * Two-way beam pattern projected on the ground (as seen from P1), drawn as a heat-map texture.
- * `ground_x` is stretched like the rest of the scene, so it stays under the footprint.
- */
-function Illumination({
-  pattern,
-  azimuthScale,
-  ctx,
-}: {
-  pattern: AntennaPatternOut;
-  azimuthScale: number;
-  ctx: DrawContext;
-}) {
-  const texture = useMemo(() => {
-    const height = pattern.ground_y.length;
-    const width = pattern.ground_x.length;
-    const data = new Uint8Array(width * height * 4);
-    for (let row = 0; row < height; row += 1) {
-      for (let column = 0; column < width; column += 1) {
-        const weight = pattern.ground_pattern[row][column];
-        const level = weight > 0 ? (20 * Math.log10(weight) - ILLUMINATION_FLOOR_DB) / -ILLUMINATION_FLOOR_DB : 0;
-        const v = Math.min(1, Math.max(0, level));
-        const color = d3.rgb(d3.interpolateInferno(v));
-        const offset = (row * width + column) * 4;
-        data[offset] = color.r;
-        data[offset + 1] = color.g;
-        data[offset + 2] = color.b;
-        data[offset + 3] = weight > 0 ? Math.round(255 * (0.25 + 0.6 * v)) : 0;
-      }
-    }
-    const result = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
-    result.colorSpace = THREE.SRGBColorSpace;
-    result.magFilter = THREE.LinearFilter;
-    result.minFilter = THREE.LinearFilter;
-    result.needsUpdate = true;
-    return result;
-  }, [pattern]);
-  useEffect(() => () => texture.dispose(), [texture]);
-
-  const xs = pattern.ground_x;
-  const ys = pattern.ground_y;
-  const width = ((xs[xs.length - 1] - xs[0]) * azimuthScale) / 1e3;
-  const depth = (ys[ys.length - 1] - ys[0]) / 1e3;
-  const center = toThree([((xs[0] + xs[xs.length - 1]) / 2) * azimuthScale, (ys[0] + ys[ys.length - 1]) / 2, 0]);
-  return (
-    // Rotated so the plane's local +y is the SAR +y; hover is left to the legend (the plane is wide).
-    <mesh position={[center[0], 0.0015, center[2]]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-      <planeGeometry args={[width, depth]} />
-      <meshBasicMaterial
-        map={texture}
-        transparent
-        opacity={lit("illumination", ctx) ? 1 : 0.15}
-        depthWrite={false}
-        side={THREE.DoubleSide}
-      />
-    </mesh>
-  );
-}
-
 interface ViewRequest {
   preset: Preset | "fit";
   nonce: number;
@@ -256,17 +193,7 @@ function Rig({ model, request }: { model: SceneModel; request: ViewRequest }) {
 }
 
 /** Everything drawn in the 3D view, from the (possibly exaggerated) drawing model. */
-function GeometryScene({
-  model,
-  ctx,
-  pattern,
-  azimuthScale,
-}: {
-  model: SceneModel;
-  ctx: DrawContext;
-  pattern?: AntennaPatternOut;
-  azimuthScale: number;
-}) {
+function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) {
   const { p1, p2, nadir1, nadir2, target, footprint, near, far } = model;
   const spanKm = model.span / 1e3;
   const radius = spanKm * 0.012;
@@ -374,7 +301,6 @@ function GeometryScene({
       {model.targets.map((point, index) => (
         <Dot key={index} id="target" at={point} color={ROSE} radius={radius * 0.8} ctx={ctx} />
       ))}
-      {pattern && <Illumination pattern={pattern} azimuthScale={azimuthScale} ctx={ctx} />}
     </>
   );
 }
@@ -392,8 +318,6 @@ interface SceneView3DProps {
   scene: SceneUiParams;
   /** Point targets drawn on the ground. */
   targets: TargetUi[];
-  /** Two-way beam pattern projected on the ground; no illumination is drawn without it. */
-  pattern?: AntennaPatternOut;
 }
 
 /**
@@ -401,10 +325,9 @@ interface SceneView3DProps {
  * The drawing is schematic by default (azimuth stretched, small squints enlarged); the legend
  * always shows the true values.
  */
-export function SceneView3D({ geometry, scene, targets, pattern }: SceneView3DProps) {
+export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
   const [azimuthMode, setAzimuthMode] = useState<"auto" | number>("auto");
   const [highlight, setHighlight] = useState<ElementId | null>(null);
-  const [showIllumination, setShowIllumination] = useState(true);
   const [request, setRequest] = useState<ViewRequest>({ preset: "three-quarter", nonce: 0 });
   const portal = useRef<HTMLDivElement>(null);
 
@@ -428,12 +351,7 @@ export function SceneView3D({ geometry, scene, targets, pattern }: SceneView3DPr
         <div className="absolute inset-0 overflow-hidden rounded-2xl">
           <Canvas camera={{ fov: 40, near: 0.01, far: 5000, position: initialPosition }} dpr={[1, 2]}>
             <Rig model={model} request={request} />
-            <GeometryScene
-              model={model}
-              ctx={ctx}
-              pattern={showIllumination ? pattern : undefined}
-              azimuthScale={azimuthScale}
-            />
+            <GeometryScene model={model} ctx={ctx} />
           </Canvas>
         </div>
         <div ref={portal} className="pointer-events-none absolute inset-0" />
@@ -465,14 +383,6 @@ export function SceneView3D({ geometry, scene, targets, pattern }: SceneView3DPr
           >
             True scale
           </button>
-          <button
-            type="button"
-            onClick={() => setShowIllumination((value) => !value)}
-            aria-pressed={showIllumination}
-            className={showIllumination ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
-          >
-            Illumination
-          </button>
         </div>
         {model.exaggerated && (
           <span className="absolute top-12 left-3 z-40 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] text-amber-300">
@@ -497,7 +407,7 @@ export function SceneView3D({ geometry, scene, targets, pattern }: SceneView3DPr
           Drag to rotate · scroll to zoom · right-drag to pan · hover the legend to highlight
         </p>
       </div>
-      <div className="border-t border-white/10 xl:border-t-0 xl:border-l">
+      <div className="border-t border-white/10 xl:h-[640px] xl:overflow-y-auto xl:rounded-r-2xl xl:border-t-0 xl:border-l [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
         <SceneLegend elements={elements} highlight={highlight} onHighlight={setHighlight} />
       </div>
     </section>

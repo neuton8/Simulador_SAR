@@ -17,7 +17,6 @@ export type ElementId =
   | "alongTrack"
   | "beam"
   | "footprint"
-  | "illumination"
   | "near"
   | "far"
   | "swath"
@@ -76,7 +75,6 @@ export function sceneElements(g: SceneGeometryOut, scene: SceneUiParams): SceneE
     { id: "target", group: "Geometry", color: ROSE, label: "Reference target", value: "beam centre", primitives: ["ground_range"] },
     { id: "beam", group: "Beam and footprint", color: AMBER, label: "Beamwidths θaz / θel", value: `${deg(g.azimuth_beamwidth)} / ${deg(g.elevation_beamwidth)}`, primitives: ["beamwidth", "beam_edge_angles"] },
     { id: "footprint", group: "Beam and footprint", color: AMBER, label: "Footprint (azimuth × ground)", value: `${m(g.real_aperture_resolution, 0)} × ${km(g.ground_swath)}`, primitives: ["footprint_boundary", "real_aperture_resolution"] },
-    { id: "illumination", group: "Beam and footprint", color: AMBER, label: "Beam illumination (two-way, at P1)", value: scene.beamPattern === "sinc2" ? "sinc² main lobe" : scene.beamPattern, primitives: ["beam_angles", "sinc_beam_pattern", "two_way_pattern"] },
     { id: "near", group: "Beam and footprint", color: AMBER, tag: "Near", label: "Near edge (G · R)", value: `${km(g.near_ground_range)} · ${km(g.near_beam_center_range)}`, primitives: ["beam_edge_angles", "ground_range", "beam_center_range"] },
     { id: "far", group: "Beam and footprint", color: AMBER, tag: "Far", label: "Far edge (G · R)", value: `${km(g.far_ground_range)} · ${km(g.far_beam_center_range)}`, primitives: ["beam_edge_angles", "ground_range", "beam_center_range"] },
     { id: "swath", group: "Beam and footprint", color: AMBER, label: "Swath (ground · slant)", value: `${km(g.ground_swath)} · ${km(g.slant_swath)}`, primitives: ["swath_width"] },
