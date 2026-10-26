@@ -1,0 +1,25 @@
+# Production images of the API and the web app: docker compose up --build, then open http://localhost:3000.
+# API_PORT / WEB_PORT override the host ports as in ./dev.sh; a new API_PORT needs --build (the URL is in the web bundle).
+services:
+  api:
+    build: ./api
+    environment:
+      SAR_SIM_CORS_ORIGINS: http://localhost:${WEB_PORT:-3000},http://127.0.0.1:${WEB_PORT:-3000}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/catalog')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-8000}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy

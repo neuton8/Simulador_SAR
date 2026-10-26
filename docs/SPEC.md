@@ -28,6 +28,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 - `POST /processing/image` takes `{scenario, nodes, node, component, rows, cols}`: `component` is `magnitude` (default, viridis, dB relative to the peak of the whole matrix so a zoomed window keeps the colours of the full view), `phase` (gray, -pi to pi) or `real` (gray, symmetric about zero); `rows` and `cols` are optional half-open `[start, stop)` sample windows (the whole axis when omitted), clamped to the matrix and decimated to at most 1024 pixels per axis (block maximum for magnitude, subsampling otherwise). It returns `{png, row_start, row_stop, col_start, col_stop, row_stride, col_stride, image_width, image_height, limit}`. It uses the matrix the run cached, or computes it again if it was evicted, and caches the PNG in the view cache. An unknown node, an analysis node, a window with `start >= stop` or `start < 0`, a window starting past the last sample or a graph error is rejected with 422.
 - CORS origins come from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`); the web app reads `NEXT_PUBLIC_API_URL`.
 - Run: `./dev.sh` starts both (API :8000 with reload, web :3000; `API_PORT`/`WEB_PORT` override; Ctrl+C stops both). Separately: `cd api && uv run uvicorn sar_sim.main:app --port 8000`; `cd web && pnpm dev` (Node 24 via nvm, pnpm via corepack).
+- Docker: `docker compose up --build` builds and runs production images: `api/Dockerfile` (python:3.14-slim, uv, one uvicorn worker) and `web/Dockerfile` (node:24-slim, Next `output: "standalone"`). Ports bind to 127.0.0.1; `API_PORT`/`WEB_PORT` override as in `./dev.sh`. `NEXT_PUBLIC_API_URL` is baked into the web bundle at build time, so a new `API_PORT` needs `--build`. No hot reload: develop with `./dev.sh`. See `README.md`.
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
 - The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`: `signal`, `scene`, `targets`, `flight`, `graph`), persisted in `localStorage` under `sar-sim:scenario:v5` (bump the suffix whenever `Scenario` changes shape; `v4`, which had no flight, `v3`, which had no graph, and `v2`, which had no targets, are read once when `v5` is missing). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
@@ -172,12 +173,15 @@ Shared agent rules live in `AGENTS.md`, which Codex and Copilot read natively an
 Simulador_SAR/
 ├── AGENTS.md                  # agent rules shared by Claude Code, Codex, Gemini CLI, Copilot
 ├── CLAUDE.md                  # imports AGENTS.md + Claude Code notes
+├── README.md                  # quick start: Docker, ./dev.sh, tests
 ├── .claude/                   # skills/, agents/, agent-memory/, settings.json
 ├── .agents/skills             # symlink to .claude/skills (Codex, Gemini CLI)
 ├── .gemini/settings.json      # makes Gemini CLI read AGENTS.md
 ├── dev.sh                     # starts API + web together
+├── compose.yaml               # production images of api + web (docker compose up --build)
 ├── docs/                      # SPEC.md, DECISIONS.md, PLANNING_TEMPLATE.md
 ├── api/                       # Python / FastAPI (uv project)
+│   ├── Dockerfile             # python:3.14-slim + uv, uvicorn
 │   ├── pyproject.toml
 │   ├── src/sar_sim/
 │   │   ├── main.py
@@ -191,6 +195,7 @@ Simulador_SAR/
 │   ├── scenarios/
 │   └── tests/                 # mirrors primitives/ and stages/
 └── web/                       # Next.js (pnpm)
+    ├── Dockerfile             # node:24-slim, Next standalone server
     └── src/
         ├── app/               # signal/ scene/ processing/
         ├── components/        # glass/ params/ plots/ equation/ presets/ signal/ scene/ processing/ stepper/
