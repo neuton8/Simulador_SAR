@@ -11,6 +11,8 @@ FILTER_DESIGNS: tuple[str, ...] = ("replica", "analytic")
 
 _FS = Param("sampling_rate", unit="Hz", symbol="f_s")
 
+ROW_BLOCK = 256  # rows of the azimuth filter computed per block, to bound memory
+
 
 def _check_same_shape(**arrays: np.ndarray) -> None:
     """Raise ValueError unless all arrays are 1D, non-empty and share one shape."""
@@ -305,7 +307,9 @@ def range_matched_filtering(spectrum: np.ndarray, matched_filter: np.ndarray) ->
             f"matched_filter has {matched_filter.shape[0]} samples but the spectrum has "
             f"{spectrum.shape[1]} columns."
         )
-    return (spectrum * matched_filter[None, :]).astype(np.complex64)
+    return (spectrum * matched_filter.astype(np.complex64)[None, :]).astype(
+        np.complex64, copy=False
+    )
 
 
 @primitive(
@@ -329,6 +333,8 @@ def azimuth_matched_filter(
 
     The carrier phase ``exp(-j 4 pi R(eta) / lambda)`` is an azimuth chirp of rate ``-K_a``;
     its spectrum is ``exp(+j pi f^2 / K_a)`` by stationary phase, so this filter focuses it.
+    The phase is computed in float64, ``ROW_BLOCK`` rows at a time, straight into the complex64
+    output.
 
     Parameters
     ----------
@@ -365,7 +371,13 @@ def azimuth_matched_filter(
         raise ValueError(
             f"window must have the shape of doppler_frequency {f.shape}, got {w.shape}."
         )
-    return (w[:, None] * np.exp(-1j * np.pi * f[:, None] ** 2 / k[None, :])).astype(np.complex64)
+    h = np.empty((f.size, k.size), dtype=np.complex64)
+    for a in range(0, f.size, ROW_BLOCK):
+        b = min(a + ROW_BLOCK, f.size)
+        phase = -np.pi * f[a:b, None] ** 2 / k[None, :]
+        h[a:b].real = w[a:b, None] * np.cos(phase)
+        h[a:b].imag = w[a:b, None] * np.sin(phase)
+    return h
 
 
 @primitive(
@@ -409,4 +421,4 @@ def azimuth_matched_filtering(spectrum: np.ndarray, matched_filter: np.ndarray) 
         raise ValueError(
             f"matched_filter must have the shape of the spectrum {s.shape}, got {h.shape}."
         )
-    return (s * h).astype(np.complex64)
+    return (s * h).astype(np.complex64, copy=False)

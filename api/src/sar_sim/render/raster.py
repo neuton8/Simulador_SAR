@@ -40,10 +40,26 @@ def to_gray(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return np.round(255 * scaled).astype(np.uint8)
 
 
+def _runs_max(x: np.ndarray, stride: int, axis: int) -> np.ndarray:
+    """Maximum of each run of ``stride`` samples along ``axis`` of a 2D array; the last run may
+    be shorter."""
+    index = [slice(None), slice(None)]
+    index[axis] = slice(0, None, stride)
+    out = x[tuple(index)].copy()
+    for offset in range(1, stride):
+        index[axis] = slice(offset, None, stride)
+        part = x[tuple(index)]
+        index[axis] = slice(0, part.shape[axis])
+        head = out[tuple(index)]
+        np.maximum(head, part, out=head)
+    return out
+
+
 def block_max(x: np.ndarray, row_stride: int, col_stride: int) -> np.ndarray:
     """Maximum of each ``row_stride`` x ``col_stride`` block, so decimation keeps the peaks.
 
-    The array is padded at the edges by repeating its border samples.
+    The last block along each axis may be shorter, which equals padding the edges by repeating
+    the border samples.
 
     Raises
     ------
@@ -55,11 +71,7 @@ def block_max(x: np.ndarray, row_stride: int, col_stride: int) -> np.ndarray:
         raise ValueError(f"x must be a non-empty 2D array, got shape {x.shape}.")
     if row_stride < 1 or col_stride < 1:
         raise ValueError(f"Strides must be >= 1, got {row_stride} and {col_stride}.")
-    rows, cols = x.shape
-    padded = np.pad(x, ((0, -rows % row_stride), (0, -cols % col_stride)), mode="edge")
-    return padded.reshape(
-        padded.shape[0] // row_stride, row_stride, padded.shape[1] // col_stride, col_stride
-    ).max(axis=(1, 3))
+    return _runs_max(_runs_max(x, col_stride, 1), row_stride, 0)
 
 
 def db_gray(

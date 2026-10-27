@@ -123,6 +123,12 @@ class TestPngDataUrl:
         assert base64.b64decode(url.split(",", 1)[1]) == encode_png_rgb(pixels)
 
 
+def _reference_block_max(x, rs, cs):
+    rows, cols = x.shape
+    padded = np.pad(x, ((0, -rows % rs), (0, -cols % cs)), mode="edge")
+    return padded.reshape(padded.shape[0] // rs, rs, padded.shape[1] // cs, cs).max(axis=(1, 3))
+
+
 class TestBlockMax:
     def test_values(self):
         x = np.arange(12).reshape(3, 4)
@@ -135,6 +141,20 @@ class TestBlockMax:
     def test_unit_strides_keep_the_array(self):
         x = np.arange(6).reshape(2, 3)
         np.testing.assert_array_equal(block_max(x, 1, 1), x)
+
+    @pytest.mark.parametrize("shape", [(1, 1), (7, 5), (10, 10), (9, 13)])
+    @pytest.mark.parametrize("strides", [(1, 1), (2, 3), (4, 4), (3, 5), (9, 13)])
+    def test_matches_edge_padding(self, shape, strides):
+        x = np.random.default_rng(1).standard_normal(shape).astype(np.float32)
+        out = block_max(x, *strides)
+        np.testing.assert_array_equal(out, _reference_block_max(x, *strides))
+        assert out.dtype == np.float32
+
+    def test_input_is_not_modified(self):
+        x = np.arange(20.0).reshape(4, 5)
+        copy = x.copy()
+        block_max(x, 3, 2)
+        np.testing.assert_array_equal(x, copy)
 
     def test_validation(self):
         with pytest.raises(ValueError, match="2D"):

@@ -334,7 +334,8 @@ def squint_corrected_azimuth_matched_filter(
 
     It is the conjugate range-Doppler phase ``-4 pi R_0 cos(theta_eta) / lambda`` without its
     value and slope at 0 Hz, so each target focuses at its beam-centre crossing. The quadratic
-    term is ``-pi f^2 / K_a``.
+    term is ``-pi f^2 / K_a``. The phase is computed in float64, ``ROW_BLOCK`` rows at a time,
+    straight into the complex64 output.
 
     Parameters
     ----------
@@ -385,5 +386,10 @@ def squint_corrected_azimuth_matched_filter(
     bracket = (
         np.sqrt(1 - sine**2) - math.cos(squint) + wavelength * f * math.tan(squint) / (2 * velocity)
     )
-    phase = 4 * np.pi * r0[None, :] * bracket[:, None] / wavelength
-    return (w[:, None] * np.exp(1j * phase)).astype(np.complex64)
+    h = np.empty((f.size, r0.size), dtype=np.complex64)
+    for a in range(0, f.size, ROW_BLOCK):
+        b = min(a + ROW_BLOCK, f.size)
+        phase = 4 * np.pi * r0[None, :] * bracket[a:b, None] / wavelength
+        h[a:b].real = w[a:b, None] * np.cos(phase)
+        h[a:b].imag = w[a:b, None] * np.sin(phase)
+    return h

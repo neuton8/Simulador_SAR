@@ -4,6 +4,7 @@ import pytest
 from sar_sim.primitives.geometry.acquisition import range_equation, wavelength
 from sar_sim.primitives.geometry.azimuth import azimuth_fm_rate
 from sar_sim.primitives.processing.matched_filter import (
+    ROW_BLOCK,
     analytic_matched_filter,
     azimuth_matched_filter,
     azimuth_matched_filtering,
@@ -143,6 +144,16 @@ class TestRangeMatchedFiltering:
         assert out.dtype == np.complex64
         np.testing.assert_allclose(out, spectrum * h[None, :], rtol=1e-5)
 
+    def test_complex64_spectrum_with_a_complex128_filter(self):
+        rng = np.random.default_rng(3)
+        spectrum = (rng.standard_normal((4, 6)) + 1j * rng.standard_normal((4, 6))).astype(
+            np.complex64
+        )
+        h = rng.standard_normal(6) + 1j * rng.standard_normal(6)
+        out = range_matched_filtering(spectrum, h)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, spectrum.astype(complex) * h[None, :], rtol=1e-5)
+
     def test_metadata(self):
         _check_metadata(range_matched_filtering)
 
@@ -235,6 +246,16 @@ class TestAzimuthMatchedFilter:
             np.array([10.0, 0.0]), np.array([100.0, 50.0]), np.array([0.5, 1.0])
         )
         np.testing.assert_allclose(np.abs(h), [[0.5, 0.5], [1.0, 1.0]], atol=1e-6)
+
+    def test_matches_the_closed_form_across_row_blocks(self):
+        n = 2 * ROW_BLOCK + 3
+        f = np.linspace(-300.0, 300.0, n)
+        k = np.array([100.0, 130.0, 150.0])
+        w = np.random.default_rng(2).uniform(0.5, 1.0, n)
+        expected = w[:, None] * np.exp(-1j * np.pi * f[:, None] ** 2 / k[None, :])
+        h = azimuth_matched_filter(f, k, w)
+        assert h.dtype == np.complex64
+        np.testing.assert_allclose(h, expected, rtol=0, atol=1e-6)
 
     def test_focuses_the_carrier_phase_of_the_raw_data(self):
         n, fs = 4096, 1200.0

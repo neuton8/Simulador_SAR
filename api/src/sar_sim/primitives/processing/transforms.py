@@ -23,6 +23,13 @@ def _check_axis_args(x: np.ndarray, sampling_rate: float, axis: int) -> None:
         raise ValueError(f"sampling_rate must be > 0, got {sampling_rate}.")
 
 
+def _along(ndim: int, axis: int, s: slice) -> tuple[slice, ...]:
+    """Index that applies slice ``s`` along ``axis`` and takes everything along the other axes."""
+    index = [slice(None)] * ndim
+    index[axis] = s
+    return tuple(index)
+
+
 @primitive(
     name="padded_length",
     group="processing",
@@ -210,16 +217,32 @@ def fourier_transform_axis(
     n = x.shape[axis]
     if length < n:
         raise ValueError(f"length must be >= {n}, got {length}.")
+    half = length // 2
     shape = list(x.shape)
     shape[axis] = length
-    padded = np.zeros(shape, dtype=np.complex64)
-    index = [slice(None)] * x.ndim
-    index[axis] = slice(0, n)
-    padded[tuple(index)] = x
-    spectrum = np.fft.fftshift(
-        scipy.fft.fft(np.fft.ifftshift(padded, axes=axis), axis=axis, workers=-1), axes=axis
+    # Zero-padded input already in ifftshift order: sample m sits at index (m - N//2) mod N.
+    rotated = np.zeros(shape, dtype=np.complex64)
+    head = min(n, half)
+    rotated[_along(x.ndim, axis, slice(length - half, length - half + head))] = x[
+        _along(x.ndim, axis, slice(0, head))
+    ]
+    if n > half:
+        rotated[_along(x.ndim, axis, slice(0, n - half))] = x[_along(x.ndim, axis, slice(half, n))]
+    spectrum = scipy.fft.fft(rotated, axis=axis, workers=-1, overwrite_x=True)
+    # fftshift and the roll by -k_c are one roll by s = (N//2 - k_c) mod N, scaled on the way.
+    s = (half - center_bin) % length
+    out = np.empty(shape, dtype=np.complex64)
+    np.divide(
+        spectrum[_along(x.ndim, axis, slice(length - s, length))],
+        sampling_rate,
+        out=out[_along(x.ndim, axis, slice(0, s))],
     )
-    return (np.roll(spectrum, -center_bin, axis=axis) / sampling_rate).astype(np.complex64)
+    np.divide(
+        spectrum[_along(x.ndim, axis, slice(0, length - s))],
+        sampling_rate,
+        out=out[_along(x.ndim, axis, slice(s, length))],
+    )
+    return out
 
 
 @primitive(
@@ -276,14 +299,31 @@ def inverse_fourier_transform_axis(
     n = spectrum.shape[axis]
     if not 1 <= length <= n:
         raise ValueError(f"length must lie in [1, {n}], got {length}.")
-    signal = np.fft.fftshift(
-        scipy.fft.ifft(
-            np.fft.ifftshift(np.roll(spectrum, center_bin, axis=axis), axes=axis),
-            axis=axis,
-            workers=-1,
-        ),
-        axes=axis,
+    half = n // 2
+    # The roll by k_c and ifftshift are one roll by s = (k_c - N//2) mod N.
+    s = (center_bin - half) % n
+    rotated = np.empty(spectrum.shape, dtype=np.result_type(spectrum.dtype, np.complex64))
+    rotated[_along(spectrum.ndim, axis, slice(0, s))] = spectrum[
+        _along(spectrum.ndim, axis, slice(n - s, n))
+    ]
+    rotated[_along(spectrum.ndim, axis, slice(s, n))] = spectrum[
+        _along(spectrum.ndim, axis, slice(0, n - s))
+    ]
+    signal = scipy.fft.ifft(rotated, axis=axis, workers=-1, overwrite_x=True)
+    # fftshift, then keep the first `length` samples: output i reads signal[(i - N//2) mod N].
+    shape = list(spectrum.shape)
+    shape[axis] = length
+    out = np.empty(shape, dtype=np.complex64)
+    head = min(length, half)
+    np.multiply(
+        signal[_along(spectrum.ndim, axis, slice(n - half, n - half + head))],
+        sampling_rate,
+        out=out[_along(spectrum.ndim, axis, slice(0, head))],
     )
-    index = [slice(None)] * spectrum.ndim
-    index[axis] = slice(0, length)
-    return (signal[tuple(index)] * sampling_rate).astype(np.complex64)
+    if length > half:
+        np.multiply(
+            signal[_along(spectrum.ndim, axis, slice(0, length - half))],
+            sampling_rate,
+            out=out[_along(spectrum.ndim, axis, slice(half, length))],
+        )
+    return out

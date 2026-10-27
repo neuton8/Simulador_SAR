@@ -6,6 +6,8 @@ import pytest
 from sar_sim.primitives.geometry.acquisition import closest_approach_range
 from sar_sim.primitives.geometry.azimuth import doppler_bandwidth
 from sar_sim.primitives.processing.squint import (
+    ROW_BLOCK,
+    _sine_instantaneous,
     range_walk_correction,
     squint_corrected_azimuth_matched_filter,
     squint_corrected_closest_range,
@@ -176,6 +178,19 @@ class TestSquintCorrectedAzimuthMatchedFilter:
         assert h.dtype == np.complex64
         assert np.allclose(np.abs(h), w[:, None], rtol=1e-6)
         assert np.allclose(h[4], w[4])
+
+    def test_matches_the_closed_form_across_row_blocks(self):
+        n = 2 * ROW_BLOCK + 3
+        f = np.linspace(-300.0, 300.0, n) + 10.0
+        r0 = np.array([2.9e4, 3.0e4, 3.1e4])
+        w = np.random.default_rng(4).uniform(0.5, 1.0, n)
+        v = 250.0
+        sine = _sine_instantaneous(f, LAM, v, SQ)
+        bracket = np.sqrt(1 - sine**2) - math.cos(SQ) + LAM * f * math.tan(SQ) / (2 * v)
+        expected = w[:, None] * np.exp(1j * 4 * np.pi * r0[None, :] * bracket[:, None] / LAM)
+        h = squint_corrected_azimuth_matched_filter(f, r0, LAM, v, SQ, w)
+        assert h.dtype == np.complex64
+        np.testing.assert_allclose(h, expected, rtol=0, atol=1e-6)
 
     def test_quadratic_limit(self):
         f = np.linspace(-5, 5, 11)

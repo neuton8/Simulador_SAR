@@ -31,6 +31,29 @@ def _signal(shape, seed=0):
     return (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)).astype(np.complex64)
 
 
+def _reference_forward(x, fs, axis, length, kc):
+    shape = list(x.shape)
+    shape[axis] = length
+    padded = np.zeros(shape, dtype=np.complex64)
+    index = [slice(None)] * x.ndim
+    index[axis] = slice(0, x.shape[axis])
+    padded[tuple(index)] = x
+    spectrum = np.fft.fftshift(
+        scipy.fft.fft(np.fft.ifftshift(padded, axes=axis), axis=axis), axes=axis
+    )
+    return np.roll(spectrum, -kc, axis=axis) / fs
+
+
+def _reference_inverse(spectrum, fs, axis, length, kc):
+    signal = np.fft.fftshift(
+        scipy.fft.ifft(np.fft.ifftshift(np.roll(spectrum, kc, axis=axis), axes=axis), axis=axis),
+        axes=axis,
+    )
+    index = [slice(None)] * spectrum.ndim
+    index[axis] = slice(0, length)
+    return signal[tuple(index)] * fs
+
+
 def _is_smooth(m):
     for p in (2, 3, 5, 7, 11):
         while m % p == 0:
@@ -114,6 +137,31 @@ class TestFourierTransformAxis:
         out = fourier_transform_axis(x[None, :], 3.0, 1, 7)[0]
         np.testing.assert_allclose(out, expected, atol=1e-5 * np.abs(expected).max())
 
+    @pytest.mark.parametrize("shape", [(7, 10), (10, 7), (1, 3)])
+    @pytest.mark.parametrize("axis", [0, 1])
+    @pytest.mark.parametrize("extra", [0, 1, 4, 9])
+    @pytest.mark.parametrize("kc", [0, -3, 5, 40])
+    def test_matches_the_shift_formula(self, shape, axis, extra, kc):
+        x = _signal(shape)
+        length = shape[axis] + extra
+        ref = _reference_forward(x, 8.0, axis, length, kc)
+        out = fourier_transform_axis(x, 8.0, axis, length, kc)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, ref, rtol=0, atol=1e-6 * np.abs(ref).max())
+
+    def test_real_input(self):
+        x = np.arange(12.0).reshape(3, 4)
+        ref = _reference_forward(x, 2.0, 1, 9, 2)
+        out = fourier_transform_axis(x, 2.0, 1, 9, 2)
+        assert out.dtype == np.complex64
+        np.testing.assert_allclose(out, ref, rtol=0, atol=1e-6 * np.abs(ref).max())
+
+    def test_input_is_not_modified(self):
+        x = _signal((4, 6))
+        copy = x.copy()
+        fourier_transform_axis(x, 2.0, 1, 12, 3)
+        np.testing.assert_array_equal(x, copy)
+
     def test_metadata(self):
         _check_metadata(fourier_transform_axis)
 
@@ -136,6 +184,25 @@ class TestInverseFourierTransformAxis:
         out = inverse_fourier_transform_axis(_signal((2, 12)), 4.0, 1, 5)
         assert out.shape == (2, 5)
         assert out.dtype == np.complex64
+
+    @pytest.mark.parametrize("n", [1, 7, 8, 12])
+    @pytest.mark.parametrize("axis", [0, 1])
+    @pytest.mark.parametrize("kc", [0, -3, 5, 40])
+    @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+    def test_matches_the_shift_formula(self, n, axis, kc, dtype):
+        shape = (n, 3) if axis == 0 else (3, n)
+        s = _signal(shape).astype(dtype)
+        for length in sorted({1, max(1, n // 2), n // 2 + 1 if n > 1 else 1, n}):
+            ref = _reference_inverse(s, 8.0, axis, length, kc)
+            out = inverse_fourier_transform_axis(s, 8.0, axis, length, kc)
+            assert out.dtype == np.complex64
+            np.testing.assert_allclose(out, ref, rtol=0, atol=1e-6 * np.abs(ref).max())
+
+    def test_input_is_not_modified(self):
+        s = _signal((4, 12))
+        copy = s.copy()
+        inverse_fourier_transform_axis(s, 2.0, 1, 5, 3)
+        np.testing.assert_array_equal(s, copy)
 
     def test_metadata(self):
         _check_metadata(inverse_fourier_transform_axis)

@@ -83,9 +83,8 @@ def _render(data: ProcessingData) -> NodeView:
     rows, cols = data.data.shape
     row_stride = decimation_stride(rows)
     col_stride = decimation_stride(cols)
-    magnitude = np.abs(data.data)
-    peak = float(magnitude.max())
-    image = block_max(magnitude, row_stride, col_stride)
+    image = block_max(np.abs(data.data), row_stride, col_stride)
+    peak = float(image.max())  # the block maxima hold the maximum of the whole matrix
     return NodeView(
         domains=DomainsOut(range=data.range.domain, azimuth=data.azimuth.domain),
         num_rows=rows,
