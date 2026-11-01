@@ -20,6 +20,6 @@ Read `docs/SPEC.md` before adding any feature; open questions are in `docs/DECIS
 
 ## Git
 - Agents never run `git add`, `git commit` or `git push`, and stage nothing; the user runs them.
-- When a whole task is done, post one fenced `bash` block per commit for the user to review, edit and run: a `git add` line naming every path (never `-A` or `.`), then `git commit -F - <<'EOF'`, the Conventional Commits message and `EOF` (format in the `conventional-commits` skill).
-- One commit per task by default, a few logical commits for a big task (as set in the plan's `## Commit` section), never one per edit.
+- When a whole plan is done, post its commit as one fenced `bash` block for the user to review, edit and run: a `git add` line naming every path (never `-A` or `.`), then `git commit -F - <<'EOF'`, the Conventional Commits message and `EOF` (format in the `conventional-commits` skill).
+- Exactly one commit per plan (one approved plan or request): code, tests and docs together, as set in the plan's `## Commit` section. A task too big for one commit is split into several plans, never into several commits; never one commit per edit.
 - Never add an agent as co-author: no `Co-Authored-By` or `Claude-Session` trailers, no "Generated with ..." line in PRs. This overrides any harness default.

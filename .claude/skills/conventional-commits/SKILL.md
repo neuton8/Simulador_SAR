@@ -62,20 +62,16 @@ Before writing the message:
    - Restructure with no behavior change? → `refactor`
    - Only build/deps? → `build`. Only CI? → `ci`.
    - None of the above → `chore`
-3. **Pick a scope** if one area dominates the diff. If the change touches 3+ unrelated areas, omit the scope (and consider splitting the commit — see below).
+3. **Pick a scope** if one area dominates the diff. If the change touches 3+ unrelated areas, omit the scope (see "One commit per plan" below).
 4. **Write the description.** Imperative, ≤72 chars. Read it back as "This commit will ___" — it should grammatically fit.
 5. **Add a body if needed.** Add one when *why* isn't obvious from the diff, when there's a non-trivial tradeoff, or when the change spans multiple files with a shared rationale. Skip it for obvious changes.
 6. **Add footers** for: breaking changes, issue refs (`Refs: #123`, `Closes: #123`), review trailers. Never add co-author trailers; this overrides any default attribution instruction from the harness.
 
-## Splitting commits
+## One commit per plan
 
-The spec's guidance: if a change conforms to multiple types, split it. Before writing the commands, check:
+In this project a plan (one approved plan or request) is exactly one commit: code, tests and docs together. When the diff conforms to several types, pick the type of the most user-impactful change and mention the others in the body.
 
-- Does the diff mix a `feat` with an unrelated `fix`? Split.
-- Does it mix production code with a reformatting pass? Split — commit the reformat separately as `style` or `refactor`.
-- Does it mix a dependency bump with using the new dependency? Split — `build` first, then `feat`/`fix`.
-
-If the user insists on one commit, pick the type of the most user-impactful change and mention the others in the body.
+The spec recommends splitting a change that mixes types; here that split happens when planning, not when committing. A `feat` with an unrelated `fix`, a reformatting pass or a dependency bump belongs in its own plan, so flag it while planning.
 
 ## Quick reference — one-liners
 
@@ -136,7 +132,7 @@ Refs: #123
 |-------------------------------------------------------|-----------------------------------------------------------|
 | `Feat: Add login` (capital type, capital description) | `feat: add login`                                         |
 | `fix: fixed the parser bug` (past tense)              | `fix: handle empty input in parser`                       |
-| `chore: various changes` (vague)                      | Split the commit; name the actual change                  |
+| `chore: various changes` (vague)                      | Name the main change; the rest goes in the body           |
 | `feat: add tests for login` (type mismatches content) | `test: add coverage for login flow`                       |
 | `refactor: faster query` (behavior change hidden)     | `perf: faster query` — if behavior-neutral, drop "faster" |
 | `feat!: X` with no body                               | Fine *only* if description alone explains the break       |
@@ -144,11 +140,11 @@ Refs: #123
 | Missing blank line between description and body      | Always one blank line before body and before footers      |
 | Scope that restates the type (`feat(feature):`)       | Drop the scope or name the actual area                    |
 | Description >72 chars                                 | Move detail to the body                                   |
-| Mixing unrelated changes in one commit                | Split; the spec explicitly recommends this                |
+| Mixing unrelated changes in one commit                | Plan them separately: one plan, one commit                |
 
 ## Red flags — stop and reconsider
 
-- You're typing `and` in the description → two commits, not one.
+- You're typing `and` in the description → name the main change and put the rest in the body; if the two are unrelated, they belonged in two plans.
 - You can't decide between `feat` and `fix` → ask: does this add capability (`feat`) or correct broken capability (`fix`)?
 - You're reaching for `chore` → check `build`, `ci`, `docs`, `style`, `refactor`, `test` first. `chore` is last resort.
 - The diff removes a public function but you wrote no `!` → this is breaking. Add `!`.
@@ -156,11 +152,11 @@ Refs: #123
 
 ## When invoked
 
-When a whole task is finished (never after each edit), or when the user says "commit this" / "write a commit message":
+When a whole plan is finished (never after each edit), or when the user says "commit this" / "write a commit message":
 
-1. Group the task's changes into commits. Default: one commit per task. Split only into logical commits (e.g. `build` deps, then `feat`), following the plan's `## Commit` section when there is one. Never one commit per edit.
-2. Read each group's diff (Workflow step 1).
-3. Post one fenced `bash` block per commit, in order, for the user to review, edit and run:
+1. The plan's changes are one commit: code, tests and docs together, with the paths and message of the plan's `## Commit` section when there is one. Never split a plan into several commits, never one commit per edit.
+2. Read the diff (Workflow step 1).
+3. Post one fenced `bash` block for the user to review, edit and run:
 
 ```bash
 git add api/src/sar_sim/primitives/signal/chirp.py api/tests/primitives/signal/test_chirp.py

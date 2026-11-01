@@ -27,4 +27,4 @@ pytest file path and the exact behaviors/assertions (inputs, expected outputs, t
 Commands to run (e.g. `cd api && uv run pytest tests/...`, `uv run ruff check`) and their expected result.
 
 ## Commit
-The commits this task ends with: one by default, a few logical ones for a big task, never one per step. For each, give the `git add <paths>` line and the Conventional Commits message. When the whole task is done, the implementer posts one fenced `bash` block per commit (`git add <paths>`, then `git commit -F - <<'EOF'` … `EOF`) following the `conventional-commits` skill. The user reviews, edits and runs them. Never run `git add`, `git commit` or `git push`.
+The one commit this plan ends with: code, tests and docs together (a task too big for one commit becomes several plans, never several commits). Give its `git add <paths>` line and its Conventional Commits message. When the whole plan is done, the implementer posts it as one fenced `bash` block (`git add <paths>`, then `git commit -F - <<'EOF'` … `EOF`) following the `conventional-commits` skill. The user reviews, edits and runs them. Never run `git add`, `git commit` or `git push`.
