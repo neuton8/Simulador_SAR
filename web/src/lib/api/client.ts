@@ -20,6 +20,8 @@ export type ProcessingOut = components["schemas"]["ProcessingOut"];
 export type JobOut = components["schemas"]["JobOut"];
 export type StoreOut = components["schemas"]["StoreOut"];
 export type MachineOut = components["schemas"]["MachineOut"];
+export type SystemOut = components["schemas"]["SystemOut"];
+export type GpuOut = components["schemas"]["GpuOut"];
 export type ImageRequest = components["schemas"]["ImageRequest"];
 export type ImageOut = components["schemas"]["ImageOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
@@ -40,9 +42,20 @@ export type BeamPattern = NonNullable<AntennaPatternParams["beam_pattern"]>;
 export type WindowName = NonNullable<SignalDesignParams["window"]>;
 export type FilterDesign = NonNullable<PointTargetParams["filter_design"]>;
 
-export const api = createClient<paths>({
-  baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000",
-});
+/** Base URL of the API (the value `api` is created with). */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export const api = createClient<paths>({ baseUrl: API_URL });
+
+/** True when the API URL's host is localhost, 127.0.0.1 or ::1 (the API runs on this PC). */
+export function isLocalApi(url: string = API_URL): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
 
 export class ApiError extends Error {}
 
@@ -119,6 +132,10 @@ export async function fetchStore(signal?: AbortSignal): Promise<StoreOut> {
 
 export async function fetchMachine(signal?: AbortSignal): Promise<MachineOut> {
   return unwrap(await api.GET("/processing/machine", { signal }));
+}
+
+export async function fetchSystem(signal?: AbortSignal): Promise<SystemOut> {
+  return unwrap(await api.GET("/system", { signal }));
 }
 
 export async function clearStore(): Promise<StoreOut> {

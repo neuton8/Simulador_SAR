@@ -1,6 +1,15 @@
+import os
+
 import pytest
 
-from sar_sim.core.machine import Machine, compute_limits, disk_free, pow2_floor, read_machine
+from sar_sim.core.machine import (
+    Machine,
+    compute_limits,
+    disk_free,
+    pow2_floor,
+    process_rss,
+    read_machine,
+)
 
 GIB = 2**30
 THIS_PC = Machine(physical_cores=4, total_ram=7 * GIB, available_ram=3 * GIB)
@@ -92,3 +101,14 @@ class TestReadMachine:
 
     def test_disk_free_of_a_missing_path_uses_its_parent(self, tmp_path):
         assert disk_free(tmp_path / "missing" / "deeper") > 0
+
+
+class TestProcessRss:
+    def test_this_process_has_resident_memory(self):
+        assert process_rss() > 0
+
+    def test_another_process_by_pid(self):
+        assert process_rss(os.getpid()) > 0
+
+    def test_unreadable_process_is_none(self):
+        assert process_rss(-1) is None

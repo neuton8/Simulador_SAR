@@ -138,3 +138,11 @@ def test_a_cancelled_job_leaves_a_temporary_folder_the_next_start_removes(manage
     manager.start(_request(CHAIN), _limits())
     assert _wait(manager).state == "done"
     assert not list(nodes.glob(".tmp-*"))
+
+
+def test_worker_pid_follows_the_running_job(manager):
+    assert manager.worker_pid() is None
+    manager.start(_request(CHAIN), _limits())
+    assert isinstance(manager.worker_pid(), int)
+    manager.cancel()
+    assert manager.worker_pid() is None

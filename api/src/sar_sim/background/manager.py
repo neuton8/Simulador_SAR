@@ -42,6 +42,11 @@ class JobManager:
         process = self._process
         return process is not None and process.is_alive()
 
+    def worker_pid(self) -> int | None:
+        """PID of the running worker, or None when no job runs."""
+        process = self._process
+        return process.pid if process is not None and process.is_alive() else None
+
     def _write(self, status: JobOut) -> None:
         assert self._status_path is not None
         temp = Path(f"{self._status_path}.tmp")

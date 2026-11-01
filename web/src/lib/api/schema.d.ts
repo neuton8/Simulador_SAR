@@ -310,6 +310,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Status
+         * @description RAM, GPUs and the simulator's memory, read now (no cache).
+         */
+        get: operations["system_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -515,6 +535,29 @@ export interface components {
             azimuth: ("time" | "frequency") | null;
             /** Range */
             range: ("time" | "frequency") | null;
+        };
+        /**
+         * GpuOut
+         * @description One GPU; memory in bytes and utilization in [0, 1], None when the driver does not say.
+         */
+        GpuOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "integrated" | "discrete" | "unknown";
+            /** Memory Total */
+            memory_total: number | null;
+            /** Memory Used */
+            memory_used: number | null;
+            /** Name */
+            name: string;
+            /** Pci Address */
+            pci_address: string;
+            /** Utilization */
+            utilization: number | null;
+            /** Vendor */
+            vendor: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1513,6 +1556,24 @@ export interface components {
             total_bytes: number;
         };
         /**
+         * SystemOut
+         * @description RAM and GPUs of the API machine and the memory the simulator uses (bytes).
+         */
+        SystemOut: {
+            /** Api Rss */
+            api_rss: number | null;
+            /** Available Ram */
+            available_ram: number;
+            /** Gpus */
+            gpus: components["schemas"]["GpuOut"][];
+            /** Hostname */
+            hostname: string;
+            /** Job Rss */
+            job_rss: number | null;
+            /** Total Ram */
+            total_ram: number;
+        };
+        /**
          * TargetQualityOut
          * @description Quality of one target (m, dB, rad); measured fields are None when not measurable.
          */
@@ -1995,6 +2056,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemOut"];
                 };
             };
         };

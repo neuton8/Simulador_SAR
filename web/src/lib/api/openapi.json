@@ -472,6 +472,76 @@
         "title": "DomainsOut",
         "type": "object"
       },
+      "GpuOut": {
+        "description": "One GPU; memory in bytes and utilization in [0, 1], None when the driver does not say.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "integrated",
+              "discrete",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "memory_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Total"
+          },
+          "memory_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Used"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pci_address": {
+            "title": "Pci Address",
+            "type": "string"
+          },
+          "utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utilization"
+          },
+          "vendor": {
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "vendor",
+          "kind",
+          "pci_address",
+          "memory_total",
+          "memory_used",
+          "utilization"
+        ],
+        "title": "GpuOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2959,6 +3029,62 @@
         "title": "StoreOut",
         "type": "object"
       },
+      "SystemOut": {
+        "description": "RAM and GPUs of the API machine and the memory the simulator uses (bytes).",
+        "properties": {
+          "api_rss": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Rss"
+          },
+          "available_ram": {
+            "title": "Available Ram",
+            "type": "integer"
+          },
+          "gpus": {
+            "items": {
+              "$ref": "#/components/schemas/GpuOut"
+            },
+            "title": "Gpus",
+            "type": "array"
+          },
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "job_rss": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Rss"
+          },
+          "total_ram": {
+            "title": "Total Ram",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostname",
+          "total_ram",
+          "available_ram",
+          "api_rss",
+          "job_rss",
+          "gpus"
+        ],
+        "title": "SystemOut",
+        "type": "object"
+      },
       "TargetQualityOut": {
         "description": "Quality of one target (m, dB, rad); measured fields are None when not measurable.",
         "properties": {
@@ -3751,6 +3877,28 @@
         "summary": "Run Signal Design",
         "tags": [
           "stages"
+        ]
+      }
+    },
+    "/system": {
+      "get": {
+        "description": "RAM, GPUs and the simulator's memory, read now (no cache).",
+        "operationId": "system_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Status",
+        "tags": [
+          "system"
         ]
       }
     }

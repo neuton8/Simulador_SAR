@@ -4,6 +4,7 @@ import "katex/dist/katex.min.css";
 import "@avenra/liquid-glass/styles";
 import { AmbientBackground } from "@/components/glass/AmbientBackground";
 import { NavPill } from "@/components/glass/NavPill";
+import { SystemStrip } from "@/components/glass/SystemStrip";
 
 export const metadata: Metadata = {
   title: "SAR Simulator",
@@ -15,6 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en">
       <body>
         <AmbientBackground />
+        <SystemStrip />
         <NavPill />
         <main>{children}</main>
       </body>

@@ -14,7 +14,7 @@ const LINKS = [
 export function NavPill() {
   const pathname = usePathname();
   return (
-    <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2">
+    <div className="fixed top-10 left-1/2 z-50 -translate-x-1/2">
       <GlassPanel as="nav" radius={999} className="px-2 py-1.5">
         <ul className="flex items-center gap-1">
           {LINKS.map(({ href, label }) => {

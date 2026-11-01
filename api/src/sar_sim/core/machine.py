@@ -55,6 +55,19 @@ def _available_ram(total: int) -> int:
     return max(1, total // 2)
 
 
+def process_rss(pid: int | None = None) -> int | None:
+    """Resident memory in bytes of a process (``VmRSS`` of ``/proc/<pid>/status``; this process
+    when None), or None when it cannot be read."""
+    status = Path("/proc") / ("self" if pid is None else str(pid)) / "status"
+    try:
+        for line in status.read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) * 1024
+    except OSError, ValueError, IndexError:
+        pass
+    return None
+
+
 def read_machine() -> Machine:
     """Read cores and memory: Linux ``/sys`` and ``/proc``, else portable fallbacks.
 

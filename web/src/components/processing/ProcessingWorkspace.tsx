@@ -62,7 +62,7 @@ export function ProcessingWorkspace() {
           : "Waiting";
 
   return (
-    <div className="space-y-6 px-6 pt-24 pb-10">
+    <div className="space-y-6 px-6 pt-32 pb-10">
       <GlassPanel radius={24} className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
