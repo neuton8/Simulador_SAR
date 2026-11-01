@@ -34,9 +34,10 @@ export interface Scenario {
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v6";
-/** v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v6 is missing. */
+const STORAGE_KEY = "sar-sim:scenario:v7";
+/** v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v7 is missing. */
 const LEGACY_KEYS = [
+  "sar-sim:scenario:v6",
   "sar-sim:scenario:v5",
   "sar-sim:scenario:v4",
   "sar-sim:scenario:v3",

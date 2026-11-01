@@ -43,6 +43,37 @@ export const ANTENNA_SECTION_HELP = {
       },
     ],
   },
+  weights: {
+    summary:
+      "The amplitude $a_m$ of each element, drawn as bars. Drag across the bars to paint them: the plane switches to Custom, and the pattern updates when you release. Only the shape matters, because the array factor divides by $\\sum a_m$.",
+    equation: "AF(u) = \\frac{\\sum_m a_m\\, e^{j 2\\pi x_m u/\\lambda}}{\\sum_m a_m}",
+    fields: [
+      {
+        label: "Paint",
+        text: "Press and drag. Each bar under the pointer takes the pointer height, from 0 to 1, and a fast drag fills the bars in between. A stroke that would leave every bar at 0 is discarded.",
+      },
+      {
+        label: "Mirror",
+        text: "On by default. Painting element $m$ also paints element $N-1-m$, so the taper stays symmetric, as the formula tapers are. With real weights the power pattern is symmetric either way, but an asymmetric taper tends to fill in the nulls.",
+      },
+      {
+        label: "Reset to <taper>",
+        text: "Drops the custom weights and returns to the formula taper they started from, with its settings.",
+      },
+      {
+        label: "Copy",
+        text: "Puts the shown weights on the clipboard as a comma-separated list with 4 decimals, for any taper.",
+      },
+      {
+        label: "Paste…",
+        text: "Values ≥ 0 separated by commas, semicolons, spaces or new lines, with a point for decimals. They are divided by their maximum, and their count sets $N$. The spacing $d$ stays, so $L = N d$ changes.",
+      },
+      {
+        label: "Changing N",
+        text: "Custom weights are resampled to the new number of elements, by linear interpolation from end to end.",
+      },
+    ],
+  },
   azimuth: {
     summary:
       "The array along track. $N$ elements spaced by $d$ make a physical length $L = N d$; the taper weights the elements. The azimuth beam sets the Doppler bandwidth and the azimuth resolution.",
@@ -50,7 +81,7 @@ export const ANTENNA_SECTION_HELP = {
     fields: [
       {
         label: "Elements $N$",
-        text: "Number of elements, 1 to 1024. At a fixed spacing, more elements make a longer array and a narrower beam. The default is 64.",
+        text: "Number of elements, 1 to 1024. At a fixed spacing, more elements make a longer array and a narrower beam. Custom weights are resampled. The default is 64.",
       },
       {
         label: "Spacing $d$ (mm)",
@@ -58,7 +89,7 @@ export const ANTENNA_SECTION_HELP = {
       },
       {
         label: "Taper",
-        text: "Amplitude weighting of the elements. uniform: the narrowest beam and the highest sidelobes (−13.3 dB). The other tapers lower the sidelobes and widen the main lobe, and lose some gain (the taper efficiency $\\eta$). hamming and hann: fixed tapers. taylor and chebyshev: set by a sidelobe level. kaiser: set by $\\beta$.",
+        text: "Amplitude weighting of the elements. uniform: the narrowest beam and the highest sidelobes (−13.3 dB). The other tapers lower the sidelobes and widen the main lobe, and lose some gain (the taper efficiency $\\eta$). hamming and hann: fixed tapers. taylor and chebyshev: set by a sidelobe level. kaiser: set by $\\beta$. custom: the weights you paint or paste on the plane card (see its \"?\").",
       },
       {
         label: "Taylor $\\bar{n}$ and sidelobe level (taylor only)",
@@ -81,7 +112,7 @@ export const ANTENNA_SECTION_HELP = {
     fields: [
       {
         label: "Elements $N$",
-        text: "Number of elements, 1 to 1024. At a fixed spacing, more elements make a taller array and a narrower beam. The default is 15.",
+        text: "Number of elements, 1 to 1024. At a fixed spacing, more elements make a taller array and a narrower beam. Custom weights are resampled. The default is 15.",
       },
       {
         label: "Spacing $d$ (mm)",
@@ -89,7 +120,7 @@ export const ANTENNA_SECTION_HELP = {
       },
       {
         label: "Taper",
-        text: "Amplitude weighting of the elements. uniform: the narrowest beam and the highest sidelobes. The other tapers lower the sidelobes and widen the main lobe, and lose some gain (the taper efficiency $\\eta$).",
+        text: "Amplitude weighting of the elements. uniform: the narrowest beam and the highest sidelobes. The other tapers lower the sidelobes and widen the main lobe, and lose some gain (the taper efficiency $\\eta$). custom: the weights you paint or paste on the plane card (see its \"?\").",
       },
       {
         label: "Taylor $\\bar{n}$ and sidelobe level (taylor only)",

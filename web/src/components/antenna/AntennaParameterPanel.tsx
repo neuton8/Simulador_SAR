@@ -5,23 +5,26 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import { NumberField } from "@/components/params/NumberField";
 import { SelectField } from "@/components/params/SelectField";
-import type { AntennaDesignOut, AntennaPlaneOut } from "@/lib/api/client";
+import type { AntennaDesignOut, AntennaPlaneOut, ArrayTaper } from "@/lib/api/client";
 import { ANTENNA_SECTION_HELP } from "@/lib/help/antennaHelp";
 import {
   ARRAY_TAPERS_UI,
   MAX_ARRAY_ELEMENTS,
   matchIdealAperture,
   planeLengthM,
+  selectTaper,
+  withElementCount,
   type AntennaMode,
   type AntennaUiParams,
   type ArrayPlaneUi,
-  type ArrayTaperUi,
 } from "@/lib/scenario/antennaParams";
 import { UNITS } from "@/lib/units";
 
 interface AntennaParameterPanelProps {
   value: AntennaUiParams;
   onChange: (next: AntennaUiParams) => void;
+  /** Saves an antenna changed by a button and remounts the fields so they show it. */
+  onReplace: (next: AntennaUiParams) => void;
   design?: AntennaDesignOut;
 }
 
@@ -30,13 +33,14 @@ const MODES: { value: AntennaMode; label: string }[] = [
   { value: "array", label: "Phased array" },
 ];
 
-const TAPER_LABELS: Record<ArrayTaperUi, string> = {
+const TAPER_LABELS: Record<ArrayTaper, string> = {
   uniform: "Uniform",
   taylor: "Taylor",
   chebyshev: "Chebyshev",
   kaiser: "Kaiser",
   hamming: "Hamming",
   hann: "Hann",
+  custom: "Custom",
 };
 
 interface PlaneFieldsProps {
@@ -58,7 +62,7 @@ function PlaneFields({ value, onChange, out }: PlaneFieldsProps) {
         value={value.numElements}
         step={1}
         range={[1, MAX_ARRAY_ELEMENTS]}
-        onChange={(v) => set("numElements", Math.round(v))}
+        onChange={(v) => onChange(withElementCount(value, Math.round(v)))}
       />
       <NumberField
         label="Spacing d"
@@ -76,8 +80,11 @@ function PlaneFields({ value, onChange, out }: PlaneFieldsProps) {
         value={value.taper}
         options={ARRAY_TAPERS_UI}
         format={(taper) => TAPER_LABELS[taper]}
-        onChange={(v) => set("taper", v)}
+        onChange={(taper) => onChange(selectTaper(value, taper, out?.weights))}
       />
+      {value.taper === "custom" && (
+        <p className="text-[11px] text-[var(--color-muted)]">Paint or paste the weights on the plane card.</p>
+      )}
       {value.taper === "taylor" && (
         <>
           <NumberField
@@ -112,7 +119,7 @@ function PlaneFields({ value, onChange, out }: PlaneFieldsProps) {
   );
 }
 
-export function AntennaParameterPanel({ value, onChange, design }: AntennaParameterPanelProps) {
+export function AntennaParameterPanel({ value, onChange, onReplace, design }: AntennaParameterPanelProps) {
   const set = <K extends keyof AntennaUiParams>(key: K, next: AntennaUiParams[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -155,7 +162,7 @@ export function AntennaParameterPanel({ value, onChange, design }: AntennaParame
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={() => onChange(matchIdealAperture(value))}
+                onClick={() => onReplace(matchIdealAperture(value))}
                 className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-[var(--color-muted)] hover:text-white"
               >
                 Match ideal aperture

@@ -16,7 +16,7 @@ A SAR (Synthetic Aperture Radar) simulator. You design the signal, define the im
 ## Features
 
 - **Signal**: linear FM chirp design (pulse duration, chirp rate, sampling rate), smoothing windows (rectangular, Kaiser, Hamming, Hann, Taylor), DFT versus stationary-phase spectrum, range compression, 1D point-target analysis (IRW, PSLR, ISLR) and the quadratic phase error sweep.
-- **Antenna**: the carrier and either an ideal aperture or a phased array with uniform, Taylor, Chebyshev, Kaiser, Hamming or Hann tapers; the measured beam, the one-way cuts, the metrics (beamwidth, first null, PSLR, ISLR, taper efficiency, directivity), grating-lobe warnings and the two-way beam pattern.
+- **Antenna**: the carrier and either an ideal aperture or a phased array with uniform, Taylor, Chebyshev, Kaiser, Hamming, Hann or custom tapers (weights painted on the bars, or copied and pasted as a list); the measured beam, the one-way cuts, the metrics (beamwidth, first null, PSLR, ISLR, taper efficiency, directivity), grating-lobe warnings and the two-way beam pattern.
 - **Scene**: side-looking airborne geometry (altitude, velocity, PRF, look and squint angles), point targets on the ground and a 3D view of the acquisition.
 - **Processing**: a block-diagram canvas fed by the simulated raw echo: range and azimuth FFT/IFFT, range compression, RCMC, azimuth compression, the Range-Doppler Algorithm and its squinted variant as collapsible groups, and a point-target analysis block (IRW, PSLR, ISLR, position error).
 - **Presets**: ten built-in scenarios (airborne X-band, an X-band phased array, squinted C-band cases, a drone, ERS-1/2, RADARSAT-1, UAVSAR), plus your own saved, exported and imported ones.

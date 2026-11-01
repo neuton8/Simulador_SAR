@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
+import { paintStroke, type PaintPoint } from "@/lib/scenario/customWeights";
 
 interface WeightBarsProps {
   /** Amplitude a_m of each element. */
   weights: number[];
   color: string;
   height?: number;
+  /** Makes the bars paintable: called once per stroke, on release, with the painted weights. */
+  onPaint?: (weights: number[]) => void;
+  /** While painting, bar m also paints bar N-1-m. */
+  mirror?: boolean;
 }
 
 const MARGIN = { top: 12, right: 16, bottom: 44, left: 58 };
@@ -23,15 +28,18 @@ function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
   g.select(".domain").attr("stroke", AXIS);
 }
 
-/** Opaque Canvas bar chart of the element weights with D3 axes and a hover readout; read-only. */
-export function WeightBars({ weights, color, height = 140 }: WeightBarsProps) {
+/** Opaque Canvas bar chart of the element weights with D3 axes and a hover readout; paintable when `onPaint` is given. */
+export function WeightBars({ weights, color, height = 140, onPaint, mirror = false }: WeightBarsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gxRef = useRef<SVGGElement>(null);
   const gyRef = useRef<SVGGElement>(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
+  const [draft, setDraft] = useState<number[] | null>(null);
+  const strokeRef = useRef<{ weights: number[]; last: PaintPoint } | null>(null);
 
+  const shown = draft ?? weights;
   const count = weights.length;
   const innerW = Math.max(0, width - MARGIN.left - MARGIN.right);
   const innerH = height - MARGIN.top - MARGIN.bottom;
@@ -94,13 +102,44 @@ export function WeightBars({ weights, color, height = 140 }: WeightBarsProps) {
     ctx.translate(MARGIN.left, MARGIN.top);
     ctx.fillStyle = color;
     const bandwidth = xs.bandwidth();
-    weights.forEach((weight, m) => {
+    shown.forEach((weight, m) => {
       const top = ys(Math.max(0, weight));
       ctx.fillRect(xs(m) ?? 0, top, Math.max(bandwidth, 1), innerH - top);
     });
-  }, [weights, color, xs, ys, width, height, innerW, innerH]);
+  }, [shown, color, xs, ys, width, height, innerW, innerH]);
 
-  const handleMove = (event: React.MouseEvent<SVGSVGElement>) => {
+  /** Element and weight under the pointer, or null before the first layout. */
+  const pointAt = (event: React.PointerEvent<SVGSVGElement>): PaintPoint | null => {
+    if (count === 0 || innerW <= 0) return null;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const px = event.clientX - rect.left - MARGIN.left;
+    const py = event.clientY - rect.top - MARGIN.top;
+    const m = Math.min(count - 1, Math.max(0, Math.floor((px / innerW) * count)));
+    const a = Math.min(1, Math.max(0, ys.invert(py)));
+    return { m, a };
+  };
+
+  const handleDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!onPaint || event.button !== 0) return;
+    const p = pointAt(event);
+    if (!p) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const painted = paintStroke(weights, p, p, mirror);
+    strokeRef.current = { weights: painted, last: p };
+    setDraft(painted);
+    setHover(p.m);
+  };
+
+  const handleMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const stroke = strokeRef.current;
+    const p = pointAt(event);
+    if (stroke && p) {
+      const painted = paintStroke(stroke.weights, stroke.last, p, mirror);
+      strokeRef.current = { weights: painted, last: p };
+      setDraft(painted);
+      setHover(p.m);
+      return;
+    }
     const rect = event.currentTarget.getBoundingClientRect();
     const px = event.clientX - rect.left - MARGIN.left;
     if (px < 0 || px > innerW || count === 0) {
@@ -108,6 +147,18 @@ export function WeightBars({ weights, color, height = 140 }: WeightBarsProps) {
       return;
     }
     setHover(Math.min(count - 1, Math.floor((px / innerW) * count)));
+  };
+
+  const handleUp = () => {
+    const stroke = strokeRef.current;
+    strokeRef.current = null;
+    setDraft(null);
+    if (stroke) onPaint?.(stroke.weights);
+  };
+
+  const handleCancel = () => {
+    strokeRef.current = null;
+    setDraft(null);
   };
 
   return (
@@ -124,12 +175,18 @@ export function WeightBars({ weights, color, height = 140 }: WeightBarsProps) {
           width={width}
           height={height}
           className="absolute inset-0 cursor-crosshair"
-          onMouseMove={handleMove}
-          onMouseLeave={() => setHover(null)}
+          style={{ touchAction: onPaint ? "none" : undefined }}
+          onPointerDown={handleDown}
+          onPointerMove={handleMove}
+          onPointerUp={handleUp}
+          onPointerCancel={handleCancel}
+          onPointerLeave={() => {
+            if (!strokeRef.current) setHover(null);
+          }}
         >
           <g transform={`translate(${MARGIN.left},${MARGIN.top + innerH})`} ref={gxRef} />
           <g transform={`translate(${MARGIN.left},${MARGIN.top})`} ref={gyRef} />
-          {hover !== null && weights[hover] !== undefined && (
+          {hover !== null && shown[hover] !== undefined && (
             <text
               x={MARGIN.left + innerW - 6}
               y={MARGIN.top + 14}
@@ -138,7 +195,7 @@ export function WeightBars({ weights, color, height = 140 }: WeightBarsProps) {
               textAnchor="end"
               pointerEvents="none"
             >
-              m = {hover} · a = {weights[hover].toFixed(3)}
+              m = {hover} · a = {shown[hover].toFixed(3)}
             </text>
           )}
           <text x={MARGIN.left + innerW / 2} y={height - 6} fill={MUTED} fontSize={11} textAnchor="middle">

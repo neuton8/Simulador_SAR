@@ -4,10 +4,10 @@ import { ExplainButton } from "@/components/equation/ExplainButton";
 import { TONES } from "@/components/params/DerivedValues";
 import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { WeightBars } from "@/components/plots/WeightBars";
 import type { AntennaPlaneOut } from "@/lib/api/client";
 import { ANTENNA_METRIC_HELP } from "@/lib/help/antennaHelp";
 import { taperLabel, type AntennaMode, type ArrayPlaneUi } from "@/lib/scenario/antennaParams";
+import { WeightEditor } from "./WeightEditor";
 
 const SKY = "#38bdf8";
 const ROSE = "#f472b6";
@@ -29,8 +29,11 @@ const IDEAL_PRIMITIVES = ["beamwidth", "sinc_support_angle", "sinc_pattern", "pa
 interface PlaneCardProps {
   plane: "azimuth" | "elevation";
   mode: AntennaMode;
+  /** The live plane from the store (the editor edits it). */
   ui: ArrayPlaneUi;
   out?: AntennaPlaneOut;
+  /** Saves a plane edited with the weights editor. */
+  onChange: (next: ArrayPlaneUi) => void;
 }
 
 interface Metric {
@@ -41,7 +44,7 @@ interface Metric {
 }
 
 /** One plane of the antenna: weights (array only), the one-way cuts and the measured metrics. */
-export function PlaneCard({ plane, mode, ui, out }: PlaneCardProps) {
+export function PlaneCard({ plane, mode, ui, out, onChange }: PlaneCardProps) {
   const isAzimuth = plane === "azimuth";
   const color = isAzimuth ? SKY : ROSE;
   const axis = isAzimuth ? "θaz (°)" : "θel (°)";
@@ -51,6 +54,7 @@ export function PlaneCard({ plane, mode, ui, out }: PlaneCardProps) {
 
   let content = <p className="text-sm text-[var(--color-muted)]">Computing…</p>;
   if (out) {
+    const shown = ui.taper === "custom" && ui.weights !== null ? ui.weights : out.weights;
     const full: Series[] = [{ label: "p (one-way)", color, x: out.angles, y: out.pattern_db }];
     const main: Series[] = [{ label: "p (main lobe)", color, x: out.main_angles, y: out.main_pattern_db }];
     const gratingLines = out.grating_lobes.map((angle) => ({ x: angle, label: `GL ${(angle * DEG).toFixed(1)}°` }));
@@ -82,9 +86,9 @@ export function PlaneCard({ plane, mode, ui, out }: PlaneCardProps) {
 
     content = (
       <div className="space-y-4">
-        {array && out.weights && (
+        {array && shown && (
           <div>
-            <WeightBars weights={out.weights} color={color} height={140} />
+            <WeightEditor ui={ui} shown={shown} color={color} onChange={onChange} />
             <p className="mt-1 text-xs text-[var(--color-muted)] tabular-nums">
               N = {ui.numElements} · d = {ui.spacingMm} mm
               {out.spacing_wavelengths !== null && ` (${out.spacing_wavelengths.toFixed(3)} λ)`} · {taperLabel(ui)}

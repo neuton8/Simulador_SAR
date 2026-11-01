@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { ExplainButton } from "@/components/equation/ExplainButton";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { BeamPatternCard } from "@/components/scene/BeamPatternCard";
 import { ANTENNA_METRIC_HELP } from "@/lib/help/antennaHelp";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import {
   setAntennaParams,
   useHydrated,
@@ -31,10 +33,17 @@ export function AntennaWorkspace() {
   const { antenna, scene } = useScenario();
   const hydrated = useHydrated();
   const revision = useScenarioRevision();
+  const [formRevision, setFormRevision] = useState(0);
   const debouncedAntenna = useDebouncedValue(antenna, 300);
   const debouncedScene = useDebouncedValue(scene, 300);
   const { design, error, loading } = useAntennaDesign(debouncedAntenna);
   const { pattern, error: patternError } = useAntennaPattern(debouncedScene, debouncedAntenna);
+
+  /** Saves an antenna changed outside the sidebar fields and remounts the sidebar so its NumberFields show it. */
+  const replaceAntenna = (next: AntennaUiParams) => {
+    setAntennaParams(next);
+    setFormRevision((r) => r + 1);
+  };
 
   const gratingWarnings = design
     ? (["azimuth", "elevation"] as const)
@@ -47,9 +56,10 @@ export function AntennaWorkspace() {
       <div className="self-start lg:sticky lg:top-24">
         {/* NumberField copies its value into state once; remount after hydration and after a preset so the values show. */}
         <AntennaParameterPanel
-          key={`${hydrated ? "stored" : "default"}-${revision}`}
+          key={`${hydrated ? "stored" : "default"}-${revision}-${formRevision}`}
           value={antenna}
           onChange={setAntennaParams}
+          onReplace={replaceAntenna}
           design={design}
         />
       </div>
@@ -66,12 +76,19 @@ export function AntennaWorkspace() {
           </GlassPanel>
         )}
         <div className="grid gap-6 xl:grid-cols-2">
-          <PlaneCard plane="azimuth" mode={debouncedAntenna.mode} ui={debouncedAntenna.azimuth} out={design?.azimuth} />
+          <PlaneCard
+            plane="azimuth"
+            mode={debouncedAntenna.mode}
+            ui={antenna.azimuth}
+            out={design?.azimuth}
+            onChange={(next) => replaceAntenna({ ...antenna, azimuth: next })}
+          />
           <PlaneCard
             plane="elevation"
             mode={debouncedAntenna.mode}
-            ui={debouncedAntenna.elevation}
+            ui={antenna.elevation}
             out={design?.elevation}
+            onChange={(next) => replaceAntenna({ ...antenna, elevation: next })}
           />
         </div>
         {design && (

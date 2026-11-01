@@ -231,6 +231,28 @@ class TestAntennaDesign:
         assert az["beamwidth"] == pytest.approx(0.035868, rel=1e-3)
         assert az["pslr"] == pytest.approx(-30.3, abs=0.2)
 
+    def _custom_azimuth(self, weights):
+        plane = {**TAYLOR["azimuth"], "taper": "custom", "weights": weights}
+        body = {**ANT, "beam_pattern": "array", "array": {**TAYLOR, "azimuth": plane}}
+        return client.post("/stages/antenna_design", json=body).json()["azimuth"]
+
+    def test_copied_weights_reproduce_the_taper(self):
+        body = {**ANT, "beam_pattern": "array", "array": TAYLOR}
+        taylor = client.post("/stages/antenna_design", json=body).json()["azimuth"]
+        az = self._custom_azimuth([round(w, 4) for w in taylor["weights"]])  # the web Copy format
+        assert az["beamwidth"] == pytest.approx(taylor["beamwidth"], rel=1e-4)
+        assert az["pslr"] == pytest.approx(taylor["pslr"], abs=0.01)
+        assert az["islr"] == pytest.approx(taylor["islr"], abs=0.01)
+        assert az["taper_efficiency"] == pytest.approx(taylor["taper_efficiency"], abs=1e-4)
+
+    def test_weight_scale_does_not_change_the_pattern(self):
+        weights = [0.2, 0.5, 0.8, 1.0, 1.0, 0.8, 0.5, 0.2] * 8
+        full = self._custom_azimuth(weights)
+        half = self._custom_azimuth([w / 2 for w in weights])
+        assert max(half["weights"]) == 1.0
+        assert half["beamwidth"] == full["beamwidth"]
+        assert half["pattern_db"] == pytest.approx(full["pattern_db"], abs=1e-9)
+
     @pytest.mark.parametrize(
         "body",
         [
