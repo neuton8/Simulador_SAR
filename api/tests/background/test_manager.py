@@ -1,0 +1,107 @@
+import time
+
+import pytest
+
+from sar_sim.background.manager import JobManager, JobRunningError
+from sar_sim.background.store import NodeStore
+from sar_sim.pipelines.rda import RDA_BLOCKS
+from sar_sim.schemas.processing import ProcessingRequest
+
+SCENARIO = {
+    "altitude": 10e3,
+    "look_angle": 1.230457,  # 70.5 deg
+    "squint": 0.01745329,  # 1 deg
+    "velocity": 250.0,
+    "carrier_frequency": 9.4e9,
+    "antenna_length": 1.0,
+    "antenna_height": 0.24,
+    "prf": 600.0,
+    "pulse_duration": 10e-6,
+    "chirp_rate": 10e12,
+    "sampling_rate": 120e6,
+    "beam_pattern": "sinc2",
+    "targets": [{"along_track": 0.0, "cross_track": 0.0, "amplitude": 1.0}],
+}
+CHAIN = [
+    {"id": "raw", "block": "raw_data"},
+    {"id": "rf", "block": "range_fft", "input": "raw"},
+    {"id": "rc", "block": "range_compression", "input": "rf"},
+    {"id": "ri", "block": "range_ifft", "input": "rc"},
+]
+RDA = [
+    {"id": "raw", "block": "raw_data"},
+    *[
+        {"id": name, "block": name, "input": "raw" if i == 0 else RDA_BLOCKS[i - 1]}
+        for i, name in enumerate(RDA_BLOCKS)
+    ],
+    {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_ifft"},
+]
+TIMEOUT = 120.0
+
+
+def _request(nodes):
+    return ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+
+
+@pytest.fixture
+def manager(disk_tmp):
+    jobs = JobManager(NodeStore(disk_tmp / "store", 2**30))
+    yield jobs
+    jobs.cancel()  # never leave a worker behind
+
+
+def _wait(manager):
+    deadline = time.monotonic() + TIMEOUT
+    while time.monotonic() < deadline:
+        status = manager.current()
+        if status.state != "running":
+            return status
+        time.sleep(0.2)
+    raise AssertionError("The job did not finish in time.")
+
+
+def test_fresh_manager_is_idle(manager):
+    assert manager.current().state == "idle"
+    assert not manager.running()
+
+
+def test_chain_runs_to_done(manager):
+    status = manager.start(_request(CHAIN))
+    assert status.state == "running"
+    assert status.nodes == {"raw": "queued", "rf": "queued", "rc": "queued", "ri": "queued"}
+    assert status.id is not None
+    final = _wait(manager)
+    assert final.state == "done"
+    assert set(final.nodes.values()) == {"done"}
+    assert manager.store.num_nodes() == 4
+    manager._process.join(30)  # the worker may still be exiting after its last write
+    assert not manager.running()
+
+
+def test_second_start_while_running_is_refused(manager):
+    manager.start(_request(RDA))
+    with pytest.raises(JobRunningError):
+        manager.start(_request(CHAIN))
+    assert manager.cancel().state == "cancelled"
+
+
+def test_cancel_stops_the_worker(manager):
+    manager.start(_request(RDA))
+    status = manager.cancel()
+    assert status.state == "cancelled"
+    assert status.finished_at is not None
+    assert not manager.running()
+    assert manager.current().state == "cancelled"
+
+
+def test_cancel_without_a_job_is_idle(manager):
+    assert manager.cancel().state == "idle"
+
+
+def test_killed_worker_is_reported_as_an_error(manager):
+    manager.start(_request(RDA))
+    manager._process.kill()
+    manager._process.join()
+    status = manager.current()
+    assert status.state == "error"
+    assert "exit code -9" in status.error

@@ -405,7 +405,7 @@ class TestSchemaMatchesRegistry:
     def test_raw_data_scenario_fields(self):
         parameters = set(inspect.signature(list_blocks()[0].function).parameters)
         assert list_blocks()[0].name == "raw_data"
-        assert parameters == set(RAW_DATA_FIELDS) | {"presum"}
+        assert parameters == set(RAW_DATA_FIELDS) | {"presum", "sample_limit"}
 
 
 class TestPresum:
@@ -419,8 +419,21 @@ class TestPresum:
         assert view["azimuth_axis"]["step"] == pytest.approx(1 / 600)
         assert view["azimuth_axis"]["start"] == pytest.approx(-3551 / 600)
 
-    def test_oversized_raw_names_the_presum(self):
-        nodes = _by_id(_run(CHAIN, self.FAST))
+    def test_over_the_live_cap_switches_to_background_mode(self):
+        response = _run(CHAIN, self.FAST)
+        assert response.json()["mode"] == "background"
+        assert response.json()["raw_samples"] == 18358 * 1231
+        assert [n["status"] for n in response.json()["nodes"]] == ["pending"] * 4
+
+    def test_over_the_background_cap_names_the_presum(self):
+        wide = {
+            **self.FAST,
+            "targets": [
+                {"along_track": -3000.0, "cross_track": 0.0, "amplitude": 1.0},
+                {"along_track": 3000.0, "cross_track": 0.0, "amplitude": 1.0},
+            ],
+        }
+        nodes = _by_id(_run(CHAIN, wide))
         assert nodes["raw"]["status"] == "error"
         assert "presum factor of the Raw data block to at least 2" in nodes["raw"]["error"]
         assert [nodes[i]["status"] for i in ("rf", "rc", "ri")] == ["blocked"] * 3

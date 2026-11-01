@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { runProcessing, type NodeResultOut, type ProcessingOut, type ProcessingRequest } from "@/lib/api/client";
+import {
+  runProcessing,
+  type JobOut,
+  type NodeResultOut,
+  type ProcessingOut,
+  type ProcessingRequest,
+} from "@/lib/api/client";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
-export type NodeStatus = "idle" | "running" | "done" | "error" | "blocked";
+export type NodeStatus = "idle" | "running" | "queued" | "pending" | "done" | "error" | "blocked";
 
 export interface ProcessingRun {
   out: ProcessingOut | undefined;
@@ -13,6 +19,8 @@ export interface ProcessingRun {
   outKey: string | undefined;
   /** Latest `done` result of every node id run so far: the last good image while running or on error. */
   lastGood: Record<string, NodeResultOut>;
+  /** Background job (set by the workspace); its node statuses count only when its request matches `out`. */
+  job?: JobOut;
 }
 
 interface RunState {
@@ -23,8 +31,11 @@ interface RunState {
   lastGood: Record<string, NodeResultOut>;
 }
 
-/** Runs the graph 300 ms after the request stops changing; one request in flight, aborted on change; null runs nothing. */
-export function useProcessingRun(request: ProcessingRequest | null): ProcessingRun {
+/**
+ * Runs the graph 300 ms after the request stops changing; one request in flight, aborted on change; null runs nothing.
+ * `refresh` refetches the same request (background mode: after the job stores nodes).
+ */
+export function useProcessingRun(request: ProcessingRequest | null, refresh = ""): ProcessingRun {
   const key = request ? JSON.stringify(request) : null;
   const debounced = useDebouncedValue(key, 300);
   const [state, setState] = useState<RunState>({ key: null, lastGood: {} });
@@ -50,7 +61,7 @@ export function useProcessingRun(request: ProcessingRequest | null): ProcessingR
         setState((previous) => ({ ...previous, key: debounced, error: message }));
       });
     return () => controller.abort();
-  }, [debounced]);
+  }, [debounced, refresh]);
 
   return {
     out: state.out,
@@ -65,8 +76,22 @@ export function currentResult(run: ProcessingRun, id: string): NodeResultOut | u
   return run.out?.nodes.find((node) => node.id === id);
 }
 
+/** The job of the shown result: it ran the same request (a changed graph has another key). */
+function matchingJob(run: ProcessingRun): JobOut | undefined {
+  return run.job && run.out && run.job.request_key === run.out.request_key ? run.job : undefined;
+}
+
 export function nodeStatus(run: ProcessingRun, id: string, connected: boolean): NodeStatus {
   if (!connected) return "idle";
   if (run.running) return "running";
+  const job = matchingJob(run);
+  const jobStatus = job?.nodes?.[id];
+  if (job?.state === "running" && jobStatus) return jobStatus;
+  if (job && (jobStatus === "error" || jobStatus === "blocked")) return jobStatus;
   return currentResult(run, id)?.status ?? "idle";
+}
+
+/** The message of a failed node: the job's when it ran this request, else the run's. */
+export function nodeError(run: ProcessingRun, id: string): string | undefined {
+  return matchingJob(run)?.errors?.[id] ?? currentResult(run, id)?.error ?? undefined;
 }

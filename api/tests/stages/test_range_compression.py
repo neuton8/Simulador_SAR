@@ -122,4 +122,4 @@ class TestRawDataSource:
     def test_block_metadata(self):
         meta = raw_data_source.__block__
         assert meta.stage == "raw_data_source"
-        assert meta.scenario == RAW_DATA_FIELDS
+        assert meta.scenario == (*RAW_DATA_FIELDS, "sample_limit")

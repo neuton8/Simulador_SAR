@@ -20,7 +20,7 @@ import {
 import { isConnected } from "@/lib/processing/request";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue } from "@/lib/units";
-import { currentResult, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
+import { currentResult, nodeError, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
 import { blockData } from "./flow";
@@ -121,6 +121,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
           nodeId={lastId}
           runKey={run.outKey}
           enabled={lastEnabled}
+          interactive={run.out?.mode !== "background"}
           velocity={scenario.scene.velocityMps}
           primitives={lastStage ? (stages?.get(lastStage)?.primitives ?? []) : []}
         />
@@ -152,7 +153,7 @@ export function NodeDetails(props: NodeDetailsProps) {
 
   let statusLine: string | null = null;
   if (!isConn) statusLine = "Not connected to Raw data: wire an input into it to run it.";
-  else if (status === "error") statusLine = current?.error ?? "Error";
+  else if (status === "error") statusLine = nodeError(run, flowId) ?? "Error";
   else if (status === "blocked") statusLine = "Not run: a block upstream failed.";
 
   const edit = (update: (b: BlockInstance) => BlockInstance) => onGraphChange(updateInstance(graph, flowId, update));
@@ -267,11 +268,18 @@ export function NodeDetails(props: NodeDetailsProps) {
               nodeId={flowId}
               runKey={run.outKey}
               enabled={!run.running && Boolean(current?.view)}
+              interactive={out?.mode !== "background"}
               velocity={scenario.scene.velocityMps}
               primitives={stage?.primitives ?? []}
             />
           ) : (
-            <p className="text-sm text-[var(--color-muted)]">{run.running ? "Computing…" : "No result yet."}</p>
+            <p className="text-sm text-[var(--color-muted)]">
+              {run.running
+                ? "Computing…"
+                : status === "pending"
+                  ? "Not run yet: press Run in background."
+                  : "No result yet."}
+            </p>
           )}
           {instance.block === "raw_data" && out && <TargetsTable targets={out.targets} />}
         </div>

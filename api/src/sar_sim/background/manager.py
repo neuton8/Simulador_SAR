@@ -1,0 +1,130 @@
+"""The one background job: a spawned worker process and its status file."""
+
+import multiprocessing
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from sar_sim.background.store import NODE_STORE, NodeStore
+from sar_sim.background.worker import run_job
+from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
+
+
+class JobRunningError(RuntimeError):
+    """A background job is already running."""
+
+
+class JobManager:
+    """The one background job: a spawned worker process and its status file."""
+
+    def __init__(self, store: NodeStore) -> None:
+        self._store = store
+        self._process: multiprocessing.process.BaseProcess | None = None
+        self._status_path: Path | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def store(self) -> NodeStore:
+        """The node store the worker writes to."""
+        return self._store
+
+    @property
+    def _jobs_dir(self) -> Path:
+        return self._store.root / "jobs"
+
+    def running(self) -> bool:
+        """True while the worker process is alive."""
+        process = self._process
+        return process is not None and process.is_alive()
+
+    def _write(self, status: JobOut) -> None:
+        assert self._status_path is not None
+        temp = Path(f"{self._status_path}.tmp")
+        temp.write_text(status.model_dump_json())
+        os.replace(temp, self._status_path)
+
+    def _read(self) -> JobOut:
+        assert self._status_path is not None
+        try:
+            return JobOut.model_validate_json(self._status_path.read_text())
+        except FileNotFoundError, ValueError:
+            return JobOut(state="idle")
+
+    def start(self, request: ProcessingRequest) -> JobOut:
+        """Start a worker for ``request`` (raises JobRunningError while one runs)."""
+        with self._lock:
+            if self.running():
+                raise JobRunningError("A background job is already running.")
+            order, _ = graph_order(request)
+            job_id = uuid.uuid4().hex
+            self._jobs_dir.mkdir(parents=True, exist_ok=True)
+            for old in self._jobs_dir.glob("*.json"):
+                old.unlink(missing_ok=True)
+            self._status_path = self._jobs_dir / f"{job_id}.json"
+            status = JobOut(
+                state="running",
+                id=job_id,
+                request_key=request_key(request),
+                nodes={n.id: "queued" for n in order},
+                started_at=time.time(),
+            )
+            self._write(status)
+            context = multiprocessing.get_context("spawn")
+            self._process = context.Process(
+                target=run_job,
+                args=(
+                    request.model_dump_json(),
+                    str(self._store.root),
+                    self._store.max_bytes,
+                    str(self._status_path),
+                    job_id,
+                ),
+                daemon=True,
+            )
+            self._process.start()
+            return status
+
+    def current(self) -> JobOut:
+        """The last job's status; ``idle`` when none started since the API started."""
+        with self._lock:
+            if self._status_path is None:
+                return JobOut(state="idle")
+            status = self._read()
+            process = self._process
+            if status.state == "running" and process is not None and not process.is_alive():
+                # The worker ends by writing done/error; a dead process still "running" crashed.
+                process.join()
+                status = self._read()  # it may have finished between the two reads
+                if status.state == "running":
+                    status.state = "error"
+                    status.error = (
+                        f"The background worker stopped (exit code {process.exitcode}); "
+                        "the machine may have run out of memory."
+                    )
+                    status.current_title = None
+                    status.finished_at = time.time()
+                    self._write(status)
+            return status
+
+    def cancel(self) -> JobOut:
+        """Stop the running worker (state ``cancelled``); the last status when none runs."""
+        with self._lock:
+            process = self._process
+            if process is None or not process.is_alive():
+                return self._read() if self._status_path is not None else JobOut(state="idle")
+            process.terminate()
+            process.join(5)
+            if process.is_alive():
+                process.kill()
+                process.join()
+            status = self._read()
+            status.state = "cancelled"
+            status.current_title = None
+            status.finished_at = time.time()
+            self._write(status)
+            return status
+
+
+JOBS = JobManager(NODE_STORE)

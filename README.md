@@ -33,6 +33,8 @@ Open http://localhost:3000. Stop with Ctrl+C, then `docker compose down`.
 
 Other ports: `API_PORT=8001 WEB_PORT=3001 docker compose up --build`. The API URL is built into the web image, so rebuild (`--build`) whenever `API_PORT` changes. The ports listen on 127.0.0.1 only.
 
+Background results go to `tmp/data` (bind-mounted at `/data`); run `mkdir -p tmp/data` before the first `docker compose up` so the folder is yours, not root's.
+
 ## Develop
 
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 from `api/.python-version`), Node 24 (`web/.nvmrc`, via [nvm](https://github.com/nvm-sh/nvm)) and pnpm 12 (`packageManager` in `web/package.json`).

@@ -1,9 +1,11 @@
 """Request and response models of the processing graph."""
 
+import hashlib
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from sar_sim.core.graph import NodeSpec, node_keys, order_graph
 from sar_sim.schemas.catalog import DomainsOut
 from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut
 from sar_sim.schemas.signal import FilterDesign, WindowName
@@ -11,6 +13,8 @@ from sar_sim.schemas.signal import FilterDesign, WindowName
 NodeId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ReferenceRange = Literal["per_bin", "scene_centre"]
 ImageComponent = Literal["magnitude", "phase", "real"]
+JobState = Literal["idle", "running", "done", "error", "cancelled"]
+JobNodeStatus = Literal["queued", "running", "done", "error", "blocked"]
 
 
 class RawDataNode(BaseModel, frozen=True):
@@ -132,6 +136,23 @@ class ProcessingRequest(BaseModel, frozen=True):
     nodes: list[ProcessingNode] = Field(min_length=1, max_length=32)
 
 
+def graph_order(request: ProcessingRequest) -> tuple[list[NodeSpec], dict[str, str]]:
+    """Nodes in evaluation order and the hash of each node's upstream (raises ValueError)."""
+    specs = [
+        NodeSpec(n.id, n.block, n.input, n.model_dump(exclude={"id", "block", "input"}))
+        for n in request.nodes
+    ]
+    order = order_graph(specs)
+    scenario_key = hashlib.sha256(request.scenario.model_dump_json().encode()).hexdigest()
+    return order, node_keys(order, scenario_key)
+
+
+def request_key(request: ProcessingRequest) -> str:
+    """sha256 of the canonical JSON of the scenario and the nodes (ignores ImageRequest fields)."""
+    plain = ProcessingRequest(scenario=request.scenario, nodes=request.nodes)
+    return hashlib.sha256(plain.model_dump_json().encode()).hexdigest()
+
+
 class ImageRequest(ProcessingRequest, frozen=True):
     """A processing request plus the node, component and sample window of the image wanted."""
 
@@ -234,10 +255,11 @@ class PointTargetAnalysisOut(BaseModel):
 
 
 class NodeResultOut(BaseModel):
-    """Outcome of one node: its views (or analysis, for a sink), or the error that stopped it."""
+    """Outcome of one node: its views (or analysis, for a sink), the error that stopped it, or
+    ``pending`` (background mode, not stored yet)."""
 
     id: str
-    status: Literal["done", "error", "blocked"]
+    status: Literal["done", "error", "blocked", "pending"]
     error: str | None = None
     view: NodeView | None = None
     analysis: PointTargetAnalysisOut | None = None
@@ -254,3 +276,31 @@ class ProcessingOut(BaseModel):
     first_sample: int
     prf: float
     sampling_rate: float
+    mode: Literal["live", "background"]  # background: over live_limit, nothing computed here
+    request_key: str  # sha256 of the request; a job with the same key ran this graph
+    raw_samples: int  # samples of the Raw data output (after presum)
+    live_limit: int
+    background_limit: int
+
+
+class JobOut(BaseModel):
+    """State of the background job: per-node status in evaluation order."""
+
+    state: JobState
+    id: str | None = None
+    request_key: str | None = None
+    nodes: dict[str, JobNodeStatus] = Field(default_factory=dict)
+    errors: dict[str, str] = Field(default_factory=dict)  # node id -> message
+    current_title: str | None = None  # title of the block running now
+    started_at: float | None = None  # Unix time, s
+    finished_at: float | None = None
+    error: str | None = None  # the job itself failed (worker crash, killed)
+
+
+class StoreOut(BaseModel):
+    """The on-disk store of background results."""
+
+    path: str
+    num_nodes: int
+    total_bytes: int
+    max_bytes: int

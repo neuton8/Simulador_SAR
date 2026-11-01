@@ -36,8 +36,70 @@ export interface paths {
         /**
          * Node Image
          * @description PNG of one component of a window of one node, from the matrix the run cached.
+         *
+         *     In background mode it serves the stored full-view ``phase`` or ``real`` image only.
          */
         post: operations["node_image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Job
+         * @description Run the graph in a background worker, storing every node on disk.
+         */
+        post: operations["start_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/jobs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Job
+         * @description Status of the last background job (``idle`` when none started since the API did).
+         */
+        get: operations["current_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/jobs/current/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job
+         * @description Stop the running background job; its stored nodes stay.
+         */
+        post: operations["cancel_job"];
         delete?: never;
         options?: never;
         head?: never;
@@ -56,8 +118,51 @@ export interface paths {
         /**
          * Run Processing
          * @description Run the processing graph on the raw data of the scenario and render every node.
+         *
+         *     Over ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported
+         *     ``done`` with its stored views or ``pending`` (see the background job endpoints).
          */
         post: operations["run_processing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store Info
+         * @description Size of the on-disk store of background results.
+         */
+        get: operations["store_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/store/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Store
+         * @description Delete every stored background result (409 while a job runs).
+         */
+        post: operations["clear_store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -449,8 +554,40 @@ export interface components {
             scenario: components["schemas"]["RawDataParams"];
         };
         /**
+         * JobOut
+         * @description State of the background job: per-node status in evaluation order.
+         */
+        JobOut: {
+            /** Current Title */
+            current_title?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Errors */
+            errors?: {
+                [key: string]: string;
+            };
+            /** Finished At */
+            finished_at?: number | null;
+            /** Id */
+            id?: string | null;
+            /** Nodes */
+            nodes?: {
+                [key: string]: "queued" | "running" | "done" | "error" | "blocked";
+            };
+            /** Request Key */
+            request_key?: string | null;
+            /** Started At */
+            started_at?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "idle" | "running" | "done" | "error" | "cancelled";
+        };
+        /**
          * NodeResultOut
-         * @description Outcome of one node: its views (or analysis, for a sink), or the error that stopped it.
+         * @description Outcome of one node: its views (or analysis, for a sink), the error that stopped it, or
+         *     ``pending`` (background mode, not stored yet).
          */
         NodeResultOut: {
             analysis?: components["schemas"]["PointTargetAnalysisOut"] | null;
@@ -462,7 +599,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "done" | "error" | "blocked";
+            status: "done" | "error" | "blocked" | "pending";
             view?: components["schemas"]["NodeView"] | null;
         };
         /**
@@ -807,10 +944,19 @@ export interface components {
          * @description Per-node results plus the raw data grid and the simulated targets.
          */
         ProcessingOut: {
+            /** Background Limit */
+            background_limit: number;
             /** First Pulse */
             first_pulse: number;
             /** First Sample */
             first_sample: number;
+            /** Live Limit */
+            live_limit: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "background";
             /** Nodes */
             nodes: components["schemas"]["NodeResultOut"][];
             /** Num Pulses */
@@ -819,6 +965,10 @@ export interface components {
             num_samples: number;
             /** Prf */
             prf: number;
+            /** Raw Samples */
+            raw_samples: number;
+            /** Request Key */
+            request_key: string;
             /** Sampling Rate */
             sampling_rate: number;
             /** Targets */
@@ -919,6 +1069,8 @@ export interface components {
             auto_flight_start: number;
             /** Auto Flight Stop */
             auto_flight_stop: number;
+            /** Background Limit */
+            background_limit: number;
             /** First Pulse */
             first_pulse: number;
             /** First Sample */
@@ -1300,6 +1452,20 @@ export interface components {
             title: string;
         };
         /**
+         * StoreOut
+         * @description The on-disk store of background results.
+         */
+        StoreOut: {
+            /** Max Bytes */
+            max_bytes: number;
+            /** Num Nodes */
+            num_nodes: number;
+            /** Path */
+            path: string;
+            /** Total Bytes */
+            total_bytes: number;
+        };
+        /**
          * TargetQualityOut
          * @description Quality of one target (m, dB, rad); measured fields are None when not measurable.
          */
@@ -1422,6 +1588,79 @@ export interface operations {
             };
         };
     };
+    start_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+        };
+    };
+    cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+        };
+    };
     run_processing: {
         parameters: {
             query?: never;
@@ -1451,6 +1690,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+        };
+    };
+    clear_store: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreOut"];
                 };
             };
         };

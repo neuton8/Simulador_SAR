@@ -148,11 +148,19 @@ export function TargetPlacementCard({
             <span className="text-xs text-[var(--color-muted)] tabular-nums">
               Flight {km(flightLength)} km · {(flightLength / velocityMps).toFixed(2)} s · raw data{" "}
               {grid.num_pulses} × {grid.num_samples} samples
-              {grid.num_pulses * grid.num_samples > grid.sample_limit && (
-                <span className="text-amber-300">
+              {grid.num_pulses * grid.num_samples > grid.background_limit ? (
+                <span className="text-rose-300">
                   {" "}
-                  · over the 2^24-sample cap: set a presum on the Raw data block or shorten the flight
+                  · over the 2^26-sample cap: set a presum on the Raw data block or shorten the flight
                 </span>
+              ) : (
+                grid.num_pulses * grid.num_samples > grid.sample_limit && (
+                  <span className="text-amber-300">
+                    {" "}
+                    · over the 2^24-sample live cap: Processing runs it in the background with static views (a presum
+                    on the Raw data block keeps it live)
+                  </span>
+                )
               )}
             </span>
           )}

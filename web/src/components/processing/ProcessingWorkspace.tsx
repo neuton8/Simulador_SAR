@@ -7,7 +7,9 @@ import { useProcessingCatalog } from "@/lib/api/CatalogProvider";
 import { DEFAULT_GRAPH, instanceRef, type ProcessingGraph } from "@/lib/processing/graph";
 import { connectedIds, toProcessingRequest } from "@/lib/processing/request";
 import { setGraph, useHydrated, useScenario, useScenarioRevision } from "@/lib/scenario/scenarioStore";
-import { useProcessingRun } from "@/lib/useProcessingRun";
+import { useBackgroundJob } from "@/lib/useBackgroundJob";
+import { useProcessingRun, type ProcessingRun } from "@/lib/useProcessingRun";
+import { BackgroundBar } from "./BackgroundBar";
 import { NodeDetails } from "./NodeDetails";
 
 const ProcessingCanvas = dynamic(() => import("./ProcessingCanvas").then((module) => module.ProcessingCanvas), {
@@ -29,7 +31,10 @@ export function ProcessingWorkspace() {
   const [revision, setRevision] = useState(0);
 
   const request = useMemo(() => toProcessingRequest(scenario), [scenario]);
-  const run = useProcessingRun(hydrated ? request : null);
+  const [refreshKey, setRefreshKey] = useState("");
+  const run = useProcessingRun(hydrated ? request : null, refreshKey);
+  const background = useBackgroundJob(run.out?.mode === "background", setRefreshKey);
+  const view: ProcessingRun = { ...run, job: background.job }; // what ProcessingCanvas and NodeDetails receive
   const connected = useMemo(() => connectedIds(scenario.graph), [scenario.graph]);
   const selection = selectedId ? instanceRef(scenario.graph, selectedId) : null;
 
@@ -43,7 +48,18 @@ export function ProcessingWorkspace() {
     setRevision((value) => value + 1);
   };
 
-  const state = run.running ? "Running…" : run.error ? "Error" : run.out ? "Up to date" : "Waiting";
+  const isBackground = run.out?.mode === "background";
+  const state = run.running
+    ? "Running…"
+    : run.error
+      ? "Error"
+      : isBackground
+        ? background.job?.state === "running"
+          ? "Running in background…"
+          : "Background mode"
+        : run.out
+          ? "Up to date"
+          : "Waiting";
 
   return (
     <div className="space-y-6 px-6 pt-24 pb-10">
@@ -59,6 +75,7 @@ export function ProcessingWorkspace() {
           <span className="text-xs text-[var(--color-muted)]">{state}</span>
         </div>
       </GlassPanel>
+      {run.out && isBackground && <BackgroundBar out={run.out} request={request} background={background} />}
       {run.error && (
         <GlassPanel radius={16} className="px-4 py-3 text-sm">
           <span className="text-amber-300">
@@ -70,7 +87,7 @@ export function ProcessingWorkspace() {
         key={scenarioRevision}
         graph={scenario.graph}
         catalog={catalog}
-        run={run}
+        run={view}
         connected={connected}
         selectedId={selection ? selectedId : null}
         onSelect={setSelectedId}
@@ -84,7 +101,7 @@ export function ProcessingWorkspace() {
           graph={scenario.graph}
           scenario={scenario}
           catalog={catalog}
-          run={run}
+          run={view}
           connected={connected}
           onGraphChange={update}
           onSelect={setSelectedId}

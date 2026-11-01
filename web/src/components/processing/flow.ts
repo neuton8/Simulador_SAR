@@ -5,7 +5,7 @@ import type { BlockInstance } from "@/lib/processing/blocks";
 import { childId, SOURCE_ID, type ProcessingGraph, type XY } from "@/lib/processing/graph";
 import { isConnected } from "@/lib/processing/request";
 import { BLOCK_H, BLOCK_W, childPosition, nodeSize, type Size } from "@/lib/processing/layout";
-import { currentResult, nodeStatus, type NodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
+import { nodeError, nodeStatus, type NodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 
 // Node data must be type aliases (React Flow requires Record<string, unknown>).
 export type BlockNodeData = {
@@ -43,9 +43,11 @@ export interface FlowState {
 
 export function aggregateStatus(statuses: NodeStatus[]): NodeStatus {
   if (statuses.includes("running")) return "running";
+  if (statuses.includes("queued")) return "queued";
   if (statuses.includes("error")) return "error";
   if (statuses.includes("blocked")) return "blocked";
   if (statuses.length > 0 && statuses.every((s) => s === "done")) return "done";
+  if (statuses.includes("pending")) return "pending";
   return "idle";
 }
 
@@ -62,10 +64,11 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
   const connected = isConnected(state.connected, flowId);
   const status = nodeStatus(state.run, flowId, connected);
   const good = state.run.lastGood[flowId];
-  const current = currentResult(state.run, flowId);
   let caption = "";
   if (!connected) caption = "Not connected";
-  else if (status === "error") caption = current?.error ?? "Error";
+  else if (status === "error") caption = nodeError(state.run, flowId) ?? "Error";
+  else if (status === "queued") caption = "Queued";
+  else if (status === "pending") caption = "Not run";
   else if (status === "blocked") caption = "Blocked by an upstream error";
   else if (good?.view) caption = viewCaption(good.view);
   else if (good?.analysis) {

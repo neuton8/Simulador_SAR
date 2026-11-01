@@ -38,6 +38,8 @@ interface NodeViewsProps {
   nodeId: string;
   runKey: string | undefined;
   enabled: boolean;
+  /** Drag-to-zoom on; false for background results, which are static. */
+  interactive: boolean;
   /** Platform speed V_r (m/s), for the azimuth position axis. */
   velocity: number;
   primitives: string[];
@@ -56,7 +58,16 @@ function Placeholder({ image, text }: { image: NodeImage; text: string }) {
 }
 
 /** dB magnitude, phase and (raw data only) real part of a node's matrix; drag a rectangle on any plot to zoom. */
-export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, primitives }: NodeViewsProps) {
+export function NodeViews({
+  view,
+  block,
+  nodeId,
+  runKey,
+  enabled,
+  interactive,
+  velocity,
+  primitives,
+}: NodeViewsProps) {
   const [window, setWindow] = useState<SampleWindow | null>(null);
   const mag = useNodeImage(runKey, nodeId, "magnitude", window, enabled && window !== null);
   const phase = useNodeImage(runKey, nodeId, "phase", window, enabled);
@@ -110,7 +121,7 @@ export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, prim
   const showReal = block === "raw_data";
   return (
     <div className="space-y-4">
-      {window && (
+      {interactive && window && (
         <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
           <button type="button" className={BUTTON} onClick={() => setWindow(null)}>
             Reset zoom
@@ -124,7 +135,7 @@ export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, prim
       <div className="grid gap-6 xl:grid-cols-2">
         <PlotCard
           title="Magnitude (dB)"
-          subtitle={`${IMAGE_CAPTION[block] ?? "dB from the peak"}${stride(magnitude.row_stride, magnitude.col_stride, "decimated by block maximum")}`}
+          subtitle={`${IMAGE_CAPTION[block] ?? "dB from the peak"}${stride(magnitude.row_stride, magnitude.col_stride, "decimated by block maximum")}${interactive ? "" : " · static (background run)"}`}
           primitives={primitives}
         >
           <RasterPlot
@@ -133,7 +144,7 @@ export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, prim
             yDomain={m.y.domain}
             xLabel={m.x.label}
             yLabel={m.y.label}
-            onSelect={select}
+            onSelect={interactive ? select : undefined}
             colorbar={magnitudeBar}
           />
         </PlotCard>
@@ -149,7 +160,7 @@ export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, prim
               yDomain={domains(phaseImage).y.domain}
               xLabel={m.x.label}
               yLabel={m.y.label}
-              onSelect={select}
+              onSelect={interactive ? select : undefined}
               colorbar={phaseBar}
             />
           ) : (
@@ -169,7 +180,7 @@ export function NodeViews({ view, block, nodeId, runKey, enabled, velocity, prim
                 yDomain={domains(realImage).y.domain}
                 xLabel={m.x.label}
                 yLabel={m.y.label}
-                onSelect={select}
+                onSelect={interactive ? select : undefined}
                 colorbar={{
                   domain: [-realImage.limit, realImage.limit],
                   interpolate: GRAY,

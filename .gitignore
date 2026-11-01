@@ -25,3 +25,6 @@ build/
 # Agent harness local files
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# Background processing results (SAR_SIM_DATA_DIR default)
+tmp/

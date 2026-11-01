@@ -29,7 +29,7 @@ from sar_sim.schemas.signal import (
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
-from sar_sim.stages.raw_data import MAX_RAW_SAMPLES, raw_data_grid
+from sar_sim.stages.raw_data import BACKGROUND_SAMPLE_LIMIT, MAX_RAW_SAMPLES, raw_data_grid
 from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
@@ -189,6 +189,7 @@ def _run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
         first_sample=int(grid["first_sample"]),
         num_samples=int(grid["num_samples"]),
         sample_limit=MAX_RAW_SAMPLES,
+        background_limit=BACKGROUND_SAMPLE_LIMIT,
         flight_start=float(grid["flight_start"]),
         flight_stop=float(grid["flight_stop"]),
         auto_flight_start=float(grid["auto_flight_start"]),

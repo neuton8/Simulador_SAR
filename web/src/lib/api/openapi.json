@@ -671,8 +671,116 @@
         "title": "ImageRequest",
         "type": "object"
       },
+      "JobOut": {
+        "description": "State of the background job: per-node status in evaluation order.",
+        "properties": {
+          "current_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Title"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "object"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "nodes": {
+            "additionalProperties": {
+              "enum": [
+                "queued",
+                "running",
+                "done",
+                "error",
+                "blocked"
+              ],
+              "type": "string"
+            },
+            "title": "Nodes",
+            "type": "object"
+          },
+          "request_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Key"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "running",
+              "done",
+              "error",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "JobOut",
+        "type": "object"
+      },
       "NodeResultOut": {
-        "description": "Outcome of one node: its views (or analysis, for a sink), or the error that stopped it.",
+        "description": "Outcome of one node: its views (or analysis, for a sink), the error that stopped it, or\n``pending`` (background mode, not stored yet).",
         "properties": {
           "analysis": {
             "anyOf": [
@@ -703,7 +811,8 @@
             "enum": [
               "done",
               "error",
-              "blocked"
+              "blocked",
+              "pending"
             ],
             "title": "Status",
             "type": "string"
@@ -1487,6 +1596,10 @@
       "ProcessingOut": {
         "description": "Per-node results plus the raw data grid and the simulated targets.",
         "properties": {
+          "background_limit": {
+            "title": "Background Limit",
+            "type": "integer"
+          },
           "first_pulse": {
             "title": "First Pulse",
             "type": "integer"
@@ -1494,6 +1607,18 @@
           "first_sample": {
             "title": "First Sample",
             "type": "integer"
+          },
+          "live_limit": {
+            "title": "Live Limit",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "live",
+              "background"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "nodes": {
             "items": {
@@ -1513,6 +1638,14 @@
           "prf": {
             "title": "Prf",
             "type": "number"
+          },
+          "raw_samples": {
+            "title": "Raw Samples",
+            "type": "integer"
+          },
+          "request_key": {
+            "title": "Request Key",
+            "type": "string"
           },
           "sampling_rate": {
             "title": "Sampling Rate",
@@ -1534,7 +1667,12 @@
           "first_pulse",
           "first_sample",
           "prf",
-          "sampling_rate"
+          "sampling_rate",
+          "mode",
+          "request_key",
+          "raw_samples",
+          "live_limit",
+          "background_limit"
         ],
         "title": "ProcessingOut",
         "type": "object"
@@ -1747,6 +1885,10 @@
             "title": "Auto Flight Stop",
             "type": "number"
           },
+          "background_limit": {
+            "title": "Background Limit",
+            "type": "integer"
+          },
           "first_pulse": {
             "title": "First Pulse",
             "type": "integer"
@@ -1789,6 +1931,7 @@
           "first_sample",
           "num_samples",
           "sample_limit",
+          "background_limit",
           "flight_start",
           "flight_stop",
           "auto_flight_start",
@@ -2722,6 +2865,35 @@
         "title": "StepOut",
         "type": "object"
       },
+      "StoreOut": {
+        "description": "The on-disk store of background results.",
+        "properties": {
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "num_nodes": {
+            "title": "Num Nodes",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "num_nodes",
+          "total_bytes",
+          "max_bytes"
+        ],
+        "title": "StoreOut",
+        "type": "object"
+      },
       "TargetQualityOut": {
         "description": "Quality of one target (m, dB, rad); measured fields are None when not measurable.",
         "properties": {
@@ -3031,7 +3203,7 @@
     },
     "/processing/image": {
       "post": {
-        "description": "PNG of one component of a window of one node, from the matrix the run cached.",
+        "description": "PNG of one component of a window of one node, from the matrix the run cached.\n\nIn background mode it serves the stored full-view ``phase`` or ``real`` image only.",
         "operationId": "node_image",
         "requestBody": {
           "content": {
@@ -3071,9 +3243,95 @@
         ]
       }
     },
+    "/processing/jobs": {
+      "post": {
+        "description": "Run the graph in a background worker, storing every node on disk.",
+        "operationId": "start_job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Job",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/processing/jobs/current": {
+      "get": {
+        "description": "Status of the last background job (``idle`` when none started since the API did).",
+        "operationId": "current_job",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Job",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/processing/jobs/current/cancel": {
+      "post": {
+        "description": "Stop the running background job; its stored nodes stay.",
+        "operationId": "cancel_job",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cancel Job",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
     "/processing/run": {
       "post": {
-        "description": "Run the processing graph on the raw data of the scenario and render every node.",
+        "description": "Run the processing graph on the raw data of the scenario and render every node.\n\nOver ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported\n``done`` with its stored views or ``pending`` (see the background job endpoints).",
         "operationId": "run_processing",
         "requestBody": {
           "content": {
@@ -3108,6 +3366,50 @@
           }
         },
         "summary": "Run Processing",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/processing/store": {
+      "get": {
+        "description": "Size of the on-disk store of background results.",
+        "operationId": "store_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Store Info",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/processing/store/clear": {
+      "post": {
+        "description": "Delete every stored background result (409 while a job runs).",
+        "operationId": "clear_store",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Store",
         "tags": [
           "processing"
         ]

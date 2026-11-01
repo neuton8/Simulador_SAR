@@ -49,6 +49,7 @@ PRESUM_HALF_LENGTH = 16  # D: half length of the presum filter in presummed puls
 PRESUM_KAISER_BETA = 8.0
 PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
 MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
+BACKGROUND_SAMPLE_LIMIT = 2**26  # Raw data output samples a background job may hold (T1, in RAM)
 
 RAW_DATA_STEPS: tuple[Step, ...] = (
     Step(
@@ -728,11 +729,13 @@ RAW_DATA_FIELDS: tuple[str, ...] = (
 )
 
 
-def _min_presum(first_pulse: int, num_pulses: int, num_samples: int) -> int | None:
-    """Smallest presum factor (2..MAX_PRESUM) whose output fits MAX_RAW_SAMPLES, or None."""
+def _min_presum(
+    first_pulse: int, num_pulses: int, num_samples: int, sample_limit: int
+) -> int | None:
+    """Smallest presum factor (2..MAX_PRESUM) whose output fits ``sample_limit``, or None."""
     for factor in range(2, MAX_PRESUM + 1):
         count = presum_window(first_pulse, num_pulses, factor)[1]
-        if count >= 1 and count * num_samples <= MAX_RAW_SAMPLES:
+        if count >= 1 and count * num_samples <= sample_limit:
             return factor
     return None
 
@@ -745,12 +748,81 @@ def _cap_hint(factor: int | None, verb: str, manual_flight: bool) -> str:
     return f"{verb} at least {factor}, lower the PRF or {shrink}."
 
 
+def raw_output_rows(
+    first_pulse: int,
+    num_pulses: int,
+    num_samples: int,
+    presum: int,
+    manual_flight: bool,
+    sample_limit: int = MAX_RAW_SAMPLES,
+) -> tuple[int, int]:
+    """First output pulse and number of output pulses of the Raw data block.
+
+    Parameters
+    ----------
+    first_pulse, num_pulses, num_samples : int
+        Full-rate grid from :func:`raw_data_grid`.
+    presum : int
+        Azimuth presum factor k.
+    manual_flight : bool
+        True when the flight is set by hand (changes the hint of the cap error).
+    sample_limit : int, default MAX_RAW_SAMPLES
+        Most samples the block may output.
+
+    Returns
+    -------
+    tuple of int
+        ``(first_pulse, num_pulses)`` for k = 1, ``presum_window(first_pulse, num_pulses, k)``
+        otherwise.
+
+    Raises
+    ------
+    ValueError
+        A presum outside ``[1, MAX_PRESUM]``, a full-rate grid over ``MAX_PRESUM_INPUT_SAMPLES``
+        (k > 1), a presum that leaves no pulse, or an output over ``sample_limit``.
+    """
+    if not 1 <= presum <= MAX_PRESUM:
+        raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
+    if presum == 1:
+        if num_pulses * num_samples > sample_limit:
+            raise ValueError(
+                f"The raw data would hold {num_pulses} x {num_samples} samples; the limit is "
+                f"{sample_limit}. "
+                + _cap_hint(
+                    _min_presum(first_pulse, num_pulses, num_samples, sample_limit),
+                    "Set the presum factor of the Raw data block to",
+                    manual_flight,
+                )
+            )
+        return first_pulse, num_pulses
+    if num_pulses * num_samples > MAX_PRESUM_INPUT_SAMPLES:
+        raise ValueError(
+            f"The raw data would hold {num_pulses} x {num_samples} samples before presumming; "
+            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or "
+            + ("shorten the flight." if manual_flight else "move the targets closer together.")
+        )
+    first_out, count = presum_window(first_pulse, num_pulses, presum)
+    if count < 1:
+        raise ValueError(f"The presum factor {presum} leaves no pulse of the {num_pulses}.")
+    if count * num_samples > sample_limit:
+        raise ValueError(
+            f"The presummed raw data would hold {count} x {num_samples} samples; the limit is "
+            f"{sample_limit}. "
+            + _cap_hint(
+                _min_presum(first_pulse, num_pulses, num_samples, sample_limit),
+                "Raise the presum factor to",
+                manual_flight,
+            )
+        )
+    return first_out, count
+
+
 @block(
     name="raw_data",
     title="Raw data",
     category="source",
     produces=Domains("time", "time"),
-    scenario=RAW_DATA_FIELDS,
+    scenario=(*RAW_DATA_FIELDS, "sample_limit"),
 )
 @stage(
     name="raw_data_source",
@@ -833,6 +905,7 @@ def raw_data_source(
     flight_start: float | None = None,
     flight_stop: float | None = None,
     presum: int = 1,
+    sample_limit: int = MAX_RAW_SAMPLES,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
 
@@ -845,6 +918,9 @@ def raw_data_source(
     See :func:`raw_data` for the scene and flight arguments.
     presum : int, default 1
         Azimuth presum factor k, in ``[1, MAX_PRESUM]``; 1 keeps every pulse.
+    sample_limit : int, default MAX_RAW_SAMPLES
+        Most samples the block may output (the background worker passes
+        ``BACKGROUND_SAMPLE_LIMIT``).
 
     Returns
     -------
@@ -857,7 +933,7 @@ def raw_data_source(
     ValueError
         For the errors of :func:`raw_data`, a presum outside ``[1, MAX_PRESUM]``, a full-rate
         grid over ``MAX_PRESUM_INPUT_SAMPLES`` (when presum > 1), a presum that leaves no
-        pulse, or an output over ``MAX_RAW_SAMPLES``.
+        pulse, or an output over ``sample_limit``.
     """
     if not 1 <= presum <= MAX_PRESUM:
         raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
@@ -881,61 +957,36 @@ def raw_data_source(
     first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
     first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
     sample_axis = AxisState("time", sampling_rate, first_sample, num_samples, num_samples)
+    first_out, count = raw_output_rows(
+        first_pulse, num_pulses, num_samples, presum, flight_start is not None, sample_limit
+    )
     if presum == 1:
-        if num_pulses * num_samples > MAX_RAW_SAMPLES:
-            raise ValueError(
-                f"The raw data would hold {num_pulses} x {num_samples} samples; the limit is "
-                f"{MAX_RAW_SAMPLES}. "
-                + _cap_hint(
-                    _min_presum(first_pulse, num_pulses, num_samples),
-                    "Set the presum factor of the Raw data block to",
-                    flight_start is not None,
-                )
-            )
-        r = raw_data(
-            altitude,
-            look_angle,
-            squint,
-            velocity,
-            carrier_frequency,
-            antenna_length,
-            antenna_height,
-            prf,
-            pulse_duration,
-            chirp_rate,
-            sampling_rate,
-            targets,
-            beam_pattern,
-            flight_start=flight_start,
-            flight_stop=flight_stop,
-        )
+        data = np.zeros((num_pulses, num_samples), dtype=np.complex64)
+        step = max(1, PRESUM_CHUNK_SAMPLES // num_samples)
+        for r0 in range(0, num_pulses, step):
+            rows = np.arange(r0, min(r0 + step, num_pulses))
+            data[r0 : r0 + rows.size] = raw_data(
+                altitude,
+                look_angle,
+                squint,
+                velocity,
+                carrier_frequency,
+                antenna_length,
+                antenna_height,
+                prf,
+                pulse_duration,
+                chirp_rate,
+                sampling_rate,
+                targets,
+                beam_pattern,
+                flight_start=flight_start,
+                flight_stop=flight_stop,
+                pulse_rows=rows,
+            )["data"]
         return ProcessingData(
-            data=r["data"],
+            data=data,
             azimuth=AxisState("time", prf, first_pulse, num_pulses, num_pulses),
             range=sample_axis,
-        )
-    if num_pulses * num_samples > MAX_PRESUM_INPUT_SAMPLES:
-        raise ValueError(
-            f"The raw data would hold {num_pulses} x {num_samples} samples before presumming; "
-            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or "
-            + (
-                "shorten the flight."
-                if flight_start is not None
-                else "move the targets closer together."
-            )
-        )
-    first_out, count = presum_window(first_pulse, num_pulses, presum)
-    if count < 1:
-        raise ValueError(f"The presum factor {presum} leaves no pulse of the {num_pulses}.")
-    if count * num_samples > MAX_RAW_SAMPLES:
-        raise ValueError(
-            f"The presummed raw data would hold {count} x {num_samples} samples; the limit is "
-            f"{MAX_RAW_SAMPLES}. "
-            + _cap_hint(
-                _min_presum(first_pulse, num_pulses, num_samples),
-                "Raise the presum factor to",
-                flight_start is not None,
-            )
         )
     centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
     taps = presum_filter(presum, centroid, prf, PRESUM_HALF_LENGTH, PRESUM_KAISER_BETA)

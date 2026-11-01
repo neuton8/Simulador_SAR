@@ -61,7 +61,8 @@ class RawDataGridOut(BaseModel):
     num_pulses: int
     first_sample: int
     num_samples: int
-    sample_limit: int  # most samples the Raw data block may output
+    sample_limit: int  # most samples the Raw data block may output live
+    background_limit: int  # most samples a background job may output
     flight_start: float  # recorded interval of the platform (the auto one when no flight is set)
     flight_stop: float
     auto_flight_start: float  # union of the targets' azimuth main lobes

@@ -6,10 +6,11 @@ import pytest
 
 import sar_sim.stages.raw_data as raw_data_module
 from sar_sim.core.blocks import AxisState
+from sar_sim.primitives.processing.presum import presum_window
 from sar_sim.stages.azimuth_compression import azimuth_compression
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
 from sar_sim.stages.range_compression import range_compression
-from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source
+from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source, raw_output_rows
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
 
@@ -358,3 +359,44 @@ class TestRawDataSourceErrors:
         wide = [(-25000.0, 0.0, 1.0), (25000.0, 0.0, 1.0)]
         with pytest.raises(ValueError, match="before presumming"):
             raw_data_source(**AIRCRAFT, targets=wide, presum=10)
+
+
+class TestRawOutputRows:
+    def test_presum_one_keeps_the_grid(self):
+        assert raw_output_rows(-3551, 4591, 1231, 1, False) == (-3551, 4591)
+
+    def test_presum_uses_the_presum_window(self):
+        assert raw_output_rows(-3551, 4591, 1231, 4, False) == presum_window(-3551, 4591, 4)
+
+    def test_sample_limit_names_the_smallest_presum(self):
+        limit = 1_000_000
+        smallest = next(k for k in range(2, 17) if presum_window(-3551, 4591, k)[1] * 1231 <= limit)
+        assert smallest == 6
+        with pytest.raises(ValueError, match=f"the limit is {limit}.*at least {smallest}"):
+            raw_output_rows(-3551, 4591, 1231, 1, False, sample_limit=limit)
+
+    def test_presummed_output_over_the_limit(self):
+        with pytest.raises(ValueError, match="presummed raw data would hold.*the limit is 1000000"):
+            raw_output_rows(-3551, 4591, 1231, 2, False, sample_limit=1_000_000)
+
+    @pytest.mark.parametrize("presum", [0, 17])
+    def test_presum_out_of_range(self, presum):
+        with pytest.raises(ValueError, match="presum must lie in"):
+            raw_output_rows(-3551, 4591, 1231, presum, False)
+
+    def test_manual_flight_changes_the_hint(self):
+        with pytest.raises(ValueError, match="shorten the flight"):
+            raw_output_rows(-3551, 4591, 1231, 1, True, sample_limit=1000)
+        with pytest.raises(ValueError, match="move the targets closer together"):
+            raw_output_rows(-3551, 4591, 1231, 1, False, sample_limit=1000)
+
+    def test_source_honours_sample_limit(self):
+        with pytest.raises(ValueError, match="the limit is 1000"):
+            raw_data_source(**AIRCRAFT, targets=CENTRE, sample_limit=1000)
+
+    def test_chunked_fill_equals_the_one_shot_echo(self, monkeypatch):
+        monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**16)
+        chunked = raw_data_source(**AIRCRAFT, targets=CENTRE).data
+        np.testing.assert_allclose(
+            chunked, raw_data(**AIRCRAFT, targets=CENTRE)["data"], rtol=1e-6, atol=1e-6
+        )

@@ -12,6 +12,7 @@ FROM python:3.14-slim
 RUN useradd --create-home app
 COPY --from=build --chown=app:app /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+RUN mkdir -p /data && chown app:app /data
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "sar_sim.main:app", "--host", "0.0.0.0", "--port", "8000"]

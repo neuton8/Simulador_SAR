@@ -17,6 +17,8 @@ export type RawTargetOut = components["schemas"]["RawTargetOut"];
 export type ProcessingRequest = components["schemas"]["ProcessingRequest"];
 export type ProcessingNode = ProcessingRequest["nodes"][number];
 export type ProcessingOut = components["schemas"]["ProcessingOut"];
+export type JobOut = components["schemas"]["JobOut"];
+export type StoreOut = components["schemas"]["StoreOut"];
 export type ImageRequest = components["schemas"]["ImageRequest"];
 export type ImageOut = components["schemas"]["ImageOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
@@ -95,6 +97,27 @@ export async function runProcessing(body: ProcessingRequest, signal?: AbortSigna
 export async function runNodeImage(body: ImageRequest, signal?: AbortSignal) {
   // Same cast as runProcessing: the source node's `input?: null`.
   return unwrap(await api.POST("/processing/image", { body: body as never, signal }));
+}
+
+export async function startJob(body: ProcessingRequest): Promise<JobOut> {
+  // Same cast as runProcessing: the source node's `input?: null`.
+  return unwrap(await api.POST("/processing/jobs", { body: body as never }));
+}
+
+export async function fetchCurrentJob(signal?: AbortSignal): Promise<JobOut> {
+  return unwrap(await api.GET("/processing/jobs/current", { signal }));
+}
+
+export async function cancelJob(): Promise<JobOut> {
+  return unwrap(await api.POST("/processing/jobs/current/cancel"));
+}
+
+export async function fetchStore(signal?: AbortSignal): Promise<StoreOut> {
+  return unwrap(await api.GET("/processing/store", { signal }));
+}
+
+export async function clearStore(): Promise<StoreOut> {
+  return unwrap(await api.POST("/processing/store/clear"));
 }
 
 export async function fetchCatalog(): Promise<CatalogOut> {

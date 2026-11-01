@@ -1,104 +1,46 @@
-"""Endpoint that runs a processing graph on the raw data of a scenario."""
+"""Endpoints that run a processing graph on the raw data of a scenario, live or in a job."""
 
-import hashlib
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping
+from typing import Any
 
-import numpy as np
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from sar_sim.core.blocks import AxisState, ProcessingData, get_block
+from sar_sim.background.manager import JOBS, JobRunningError
+from sar_sim.background.store import NODE_STORE
+from sar_sim.core.blocks import ProcessingData, get_block
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
-from sar_sim.core.graph import NodeSpec, evaluate, node_keys, order_graph
-from sar_sim.render.colormaps import VIRIDIS
-from sar_sim.render.profiles import magnitude_db
-from sar_sim.render.raster import (
-    DYNAMIC_RANGE_DB,
-    apply_colormap,
-    block_max,
-    db_gray,
-    decimation_stride,
-    png_data_url,
-    to_gray,
-)
-from sar_sim.schemas.catalog import DomainsOut
+from sar_sim.core.graph import NodeSpec, evaluate
+from sar_sim.primitives.processing.presum import presum_window
+from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import (
-    AxisOut,
-    ChipAxisOut,
-    ImageComponent,
     ImageOut,
     ImageRequest,
+    JobOut,
     NodeResultOut,
     NodeView,
     PointTargetAnalysisOut,
-    ProcessingNode,
     ProcessingOut,
     ProcessingRequest,
-    TargetQualityOut,
+    RawDataNode,
+    StoreOut,
+    graph_order,
+    request_key,
 )
-from sar_sim.schemas.raw_data import RawDataParams, simulated_targets, stage_fields
-from sar_sim.stages.point_target_analysis_2d import PointTargetReport
-from sar_sim.stages.raw_data import raw_data_grid
+from sar_sim.schemas.raw_data import simulated_targets, stage_fields
+from sar_sim.stages.raw_data import (
+    BACKGROUND_SAMPLE_LIMIT,
+    MAX_RAW_SAMPLES,
+    raw_data_grid,
+    raw_output_rows,
+)
 
 router = APIRouter(prefix="/processing", tags=["processing"])
 
 # Matrices are large; one graph runs at a time.
 _RUN_LOCK = threading.Lock()
 
-_QUALITY_FIELDS: tuple[str, ...] = (
-    "index",
-    "error",
-    "expected_along_track",
-    "expected_range",
-    "peak_along_track",
-    "peak_range",
-    "azimuth_error",
-    "range_error",
-    "peak_magnitude",
-    "peak_phase",
-    "irw_azimuth",
-    "irw_range",
-    "pslr_azimuth",
-    "pslr_range",
-    "islr_azimuth",
-    "islr_range",
-    "islr_2d",
-)
-CUT_FLOOR_DB = -80.0
-
-
-def _axis_out(a: AxisState) -> AxisOut:
-    if a.domain == "time":
-        return AxisOut(domain="time", start=a.first_index / a.rate, step=1 / a.rate, count=a.length)
-    return AxisOut(
-        domain="frequency",
-        start=(a.center_bin - a.length // 2) * a.rate / a.length,
-        step=a.rate / a.length,
-        count=a.length,
-    )
-
-
-def _render(data: ProcessingData) -> NodeView:
-    """Viridis dB magnitude PNG of a matrix, decimated by block maximum."""
-    rows, cols = data.data.shape
-    row_stride = decimation_stride(rows)
-    col_stride = decimation_stride(cols)
-    image = block_max(np.abs(data.data), row_stride, col_stride)
-    peak = float(image.max())  # the block maxima hold the maximum of the whole matrix
-    return NodeView(
-        domains=DomainsOut(range=data.range.domain, azimuth=data.azimuth.domain),
-        num_rows=rows,
-        num_cols=cols,
-        azimuth_axis=_axis_out(data.azimuth),
-        range_axis=_axis_out(data.range),
-        row_stride=row_stride,
-        col_stride=col_stride,
-        image_width=image.shape[1],
-        image_height=image.shape[0],
-        peak_magnitude=peak,
-        dynamic_range_db=DYNAMIC_RANGE_DB,
-        magnitude_png=png_data_url(apply_colormap(db_gray(image, peak), VIRIDIS)),
-    )
+LIVE_SAMPLE_LIMIT = MAX_RAW_SAMPLES  # over this, the graph runs only as a background job
 
 
 def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, int]:
@@ -111,120 +53,110 @@ def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, 
     return start, min(stop, size)
 
 
-def _render_image(
-    data: ProcessingData, component: ImageComponent, rows: tuple[int, int], cols: tuple[int, int]
-) -> ImageOut:
-    """PNG of one component of a window: block maximum for magnitude, subsampling otherwise."""
-    (r0, r1), (c0, c1) = rows, cols
-    row_stride = decimation_stride(r1 - r0)
-    col_stride = decimation_stride(c1 - c0)
-    window = data.data[r0:r1, c0:c1]
-    if component == "magnitude":
-        limit = float(np.abs(data.data).max())
-        block = block_max(np.abs(window), row_stride, col_stride)
-        pixels = apply_colormap(db_gray(block, limit), VIRIDIS)
-    elif component == "phase":
-        limit = float(np.pi)
-        pixels = to_gray(np.angle(window[::row_stride, ::col_stride]), -np.pi, np.pi)
-    else:
-        limit = float(np.abs(data.data.real).max())
-        part = window[::row_stride, ::col_stride].real
-        if limit > 0:
-            pixels = to_gray(part, -limit, limit)
-        else:
-            pixels = np.full(part.shape, 128, dtype=np.uint8)
-    return ImageOut(
-        png=png_data_url(pixels),
-        row_start=r0,
-        row_stop=r1,
-        col_start=c0,
-        col_stop=c1,
-        row_stride=row_stride,
-        col_stride=col_stride,
-        image_width=pixels.shape[1],
-        image_height=pixels.shape[0],
-        limit=limit,
+def _raw_samples(grid: Mapping[str, Any], presum: int) -> int:
+    """Samples of the Raw data output: the presummed pulses times the range samples."""
+    num_pulses = int(grid["num_pulses"])
+    count = (
+        presum_window(int(grid["first_pulse"]), num_pulses, presum)[1] if presum > 1 else num_pulses
+    )
+    return max(count, 0) * int(grid["num_samples"])
+
+
+def _source(request: ProcessingRequest) -> RawDataNode:
+    """The Raw data node (graph_order already checked there is exactly one source)."""
+    return next(n for n in request.nodes if isinstance(n, RawDataNode))
+
+
+def _check_background_cap(request: ProcessingRequest, grid: Mapping[str, Any]) -> None:
+    """Raise ValueError when the Raw data output is over the background cap."""
+    raw_output_rows(
+        int(grid["first_pulse"]),
+        int(grid["num_pulses"]),
+        int(grid["num_samples"]),
+        _source(request).presum,
+        request.scenario.flight_start is not None,
+        BACKGROUND_SAMPLE_LIMIT,
     )
 
 
-def _chip_axis(axis: np.ndarray) -> ChipAxisOut:
-    return ChipAxisOut(start=float(axis[0]), step=float(axis[1] - axis[0]), count=len(axis))
-
-
-def _render_analysis(report: PointTargetReport) -> PointTargetAnalysisOut:
-    """Viridis dB PNG of each chip (0 to -40 dB from its peak), dB cuts and the metrics."""
-    targets = []
-    for t in report.targets:
-        fields = {name: getattr(t, name) for name in _QUALITY_FIELDS}
-        if t.chip is None:
-            targets.append(TargetQualityOut(**fields))
-            continue
-        magnitude = np.abs(t.chip)
-        targets.append(
-            TargetQualityOut(
-                **fields,
-                chip_png=png_data_url(
-                    apply_colormap(db_gray(magnitude, float(magnitude.max())), VIRIDIS)
-                ),
-                chip_azimuth_axis=_chip_axis(t.chip_along_track),
-                chip_range_axis=_chip_axis(t.chip_range),
-                cut_azimuth_db=magnitude_db(t.cut_azimuth, floor_db=CUT_FLOOR_DB),
-                cut_range_db=magnitude_db(t.cut_range, floor_db=CUT_FLOOR_DB),
+def _stored_results(
+    order: list[NodeSpec],
+    keys: Mapping[str, str],
+    grid: Mapping[str, Any],
+    request: ProcessingRequest,
+) -> dict[str, NodeResultOut]:
+    """Background mode: stored nodes are done, the rest pending; over the background cap the
+    source is an error and the rest blocked."""
+    results: dict[str, NodeResultOut] = {}
+    try:
+        _check_background_cap(request, grid)
+    except ValueError as exc:
+        for spec in order:
+            if spec.input is None:
+                results[spec.id] = NodeResultOut(id=spec.id, status="error", error=str(exc))
+            else:
+                results[spec.id] = NodeResultOut(id=spec.id, status="blocked")
+        return results
+    for spec in order:
+        view = NODE_STORE.read_text(keys[spec.id], "view.json")
+        if view is not None:
+            result = NodeResultOut(
+                id=spec.id, status="done", view=NodeView.model_validate_json(view)
             )
-        )
-    return PointTargetAnalysisOut(
-        range_resolution=report.range_resolution,
-        azimuth_resolution=report.azimuth_resolution,
-        dynamic_range_db=DYNAMIC_RANGE_DB,
-        targets=targets,
-    )
-
-
-def _ordered(
-    scenario: RawDataParams, nodes: Sequence[ProcessingNode]
-) -> tuple[list[NodeSpec], dict[str, str]]:
-    """Nodes in evaluation order and the hash of each node's upstream (raises ValueError)."""
-    specs = [
-        NodeSpec(n.id, n.block, n.input, n.model_dump(exclude={"id", "block", "input"}))
-        for n in nodes
-    ]
-    order = order_graph(specs)
-    scenario_key = hashlib.sha256(scenario.model_dump_json().encode()).hexdigest()
-    return order, node_keys(order, scenario_key)
+        elif (analysis := NODE_STORE.read_text(keys[spec.id], "analysis.json")) is not None:
+            result = NodeResultOut(
+                id=spec.id,
+                status="done",
+                analysis=PointTargetAnalysisOut.model_validate_json(analysis),
+            )
+        else:
+            result = NodeResultOut(id=spec.id, status="pending")
+        results[spec.id] = result
+    return results
 
 
 @router.post("/run", operation_id="run_processing", response_model=ProcessingOut)
 def run_processing(request: ProcessingRequest) -> ProcessingOut:
-    """Run the processing graph on the raw data of the scenario and render every node."""
+    """Run the processing graph on the raw data of the scenario and render every node.
+
+    Over ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported
+    ``done`` with its stored views or ``pending`` (see the background job endpoints).
+    """
     scenario = request.scenario
     fields = stage_fields(scenario)
     grid = raw_data_grid(**fields)
-    order, keys = _ordered(scenario, request.nodes)
+    order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
+    raw_samples = _raw_samples(grid, _source(request).presum)
+    mode = "background" if raw_samples > LIVE_SAMPLE_LIMIT else "live"
 
     results: dict[str, NodeResultOut] = {}
-    with _RUN_LOCK:
-        for spec in order:
-            if spec.input is not None and results[spec.input].status != "done":
-                results[spec.id] = NodeResultOut(id=spec.id, status="blocked")
-                continue
-            cached = NODE_VIEW_CACHE.get(keys[spec.id])
-            if cached is None:
-                try:
-                    result = evaluate(spec.id, by_id, keys, fields, MATRIX_CACHE)
-                except ValueError as exc:
-                    results[spec.id] = NodeResultOut(id=spec.id, status="error", error=str(exc))
+    if mode == "background":
+        results = _stored_results(order, keys, grid, request)
+    else:
+        live_fields = fields | {"sample_limit": LIVE_SAMPLE_LIMIT}
+        with _RUN_LOCK:
+            for spec in order:
+                if spec.input is not None and results[spec.input].status != "done":
+                    results[spec.id] = NodeResultOut(id=spec.id, status="blocked")
                     continue
-                cached = (
-                    _render(result)
-                    if isinstance(result, ProcessingData)
-                    else _render_analysis(result)
-                )
-                NODE_VIEW_CACHE.put(keys[spec.id], cached)
-            if isinstance(cached, NodeView):
-                results[spec.id] = NodeResultOut(id=spec.id, status="done", view=cached)
-            else:
-                results[spec.id] = NodeResultOut(id=spec.id, status="done", analysis=cached)
+                cached = NODE_VIEW_CACHE.get(keys[spec.id])
+                if cached is None:
+                    try:
+                        result = evaluate(spec.id, by_id, keys, live_fields, MATRIX_CACHE)
+                    except ValueError as exc:
+                        results[spec.id] = NodeResultOut(id=spec.id, status="error", error=str(exc))
+                        continue
+                    cached = (
+                        render_node_view(result)
+                        if isinstance(result, ProcessingData)
+                        else render_analysis(result)
+                    )
+                    NODE_VIEW_CACHE.put(keys[spec.id], cached)
+                if isinstance(cached, NodeView):
+                    results[spec.id] = NodeResultOut(id=spec.id, status="done", view=cached)
+                else:
+                    results[spec.id] = NodeResultOut(id=spec.id, status="done", analysis=cached)
 
     simulated = simulated_targets(scenario, grid)
     return ProcessingOut(
@@ -236,25 +168,53 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
         first_sample=int(grid["first_sample"]),
         prf=scenario.prf,
         sampling_rate=scenario.sampling_rate,
+        mode=mode,
+        request_key=request_key(request),
+        raw_samples=raw_samples,
+        live_limit=LIVE_SAMPLE_LIMIT,
+        background_limit=BACKGROUND_SAMPLE_LIMIT,
     )
 
 
 @router.post("/image", operation_id="node_image", response_model=ImageOut)
 def node_image(request: ImageRequest) -> ImageOut:
-    """PNG of one component of a window of one node, from the matrix the run cached."""
-    order, keys = _ordered(request.scenario, request.nodes)
+    """PNG of one component of a window of one node, from the matrix the run cached.
+
+    In background mode it serves the stored full-view ``phase`` or ``real`` image only.
+    """
+    order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
     if request.node not in by_id:
         raise ValueError(f"Unknown node {request.node!r}.")
     if get_block(by_id[request.node].block).sink:
         raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
+    fields = stage_fields(request.scenario)
+    grid = raw_data_grid(**fields)
+    if _raw_samples(grid, _source(request).presum) > LIVE_SAMPLE_LIMIT:
+        if request.rows is not None or request.cols is not None:
+            raise ValueError("Zoom is not available for background results.")
+        if request.component == "magnitude":
+            raise ValueError("In background mode the magnitude comes with /processing/run.")
+        text = NODE_STORE.read_text(keys[request.node], f"{request.component}.json")
+        if text is None:
+            raise ValueError(
+                f"Node {request.node!r} has no stored {request.component} image; "
+                "run the graph in the background first."
+            )
+        return ImageOut.model_validate_json(text)
     key = f"{keys[request.node]}|{request.component}|{request.rows}|{request.cols}"
     with _RUN_LOCK:
         cached = NODE_VIEW_CACHE.get(key)
         if cached is None:
-            data = evaluate(request.node, by_id, keys, stage_fields(request.scenario), MATRIX_CACHE)
+            data = evaluate(
+                request.node,
+                by_id,
+                keys,
+                fields | {"sample_limit": LIVE_SAMPLE_LIMIT},
+                MATRIX_CACHE,
+            )
             num_rows, num_cols = data.data.shape
-            cached = _render_image(
+            cached = render_image(
                 data,
                 request.component,
                 _window(request.rows, num_rows, "row"),
@@ -262,3 +222,55 @@ def node_image(request: ImageRequest) -> ImageOut:
             )
             NODE_VIEW_CACHE.put(key, cached)
     return cached
+
+
+@router.post("/jobs", operation_id="start_job", response_model=JobOut)
+def start_job(request: ProcessingRequest) -> JobOut:
+    """Run the graph in a background worker, storing every node on disk."""
+    graph_order(request)
+    grid = raw_data_grid(**stage_fields(request.scenario))
+    if _raw_samples(grid, _source(request).presum) <= LIVE_SAMPLE_LIMIT:
+        raise ValueError(
+            f"This graph fits the live cap of {LIVE_SAMPLE_LIMIT} samples; it runs live."
+        )
+    _check_background_cap(request, grid)
+    try:
+        return JOBS.start(request)
+    except JobRunningError:
+        raise HTTPException(409, "A background job is already running.") from None
+
+
+@router.get("/jobs/current", operation_id="current_job", response_model=JobOut)
+def current_job() -> JobOut:
+    """Status of the last background job (``idle`` when none started since the API did)."""
+    return JOBS.current()
+
+
+@router.post("/jobs/current/cancel", operation_id="cancel_job", response_model=JobOut)
+def cancel_job() -> JobOut:
+    """Stop the running background job; its stored nodes stay."""
+    return JOBS.cancel()
+
+
+def _store_out() -> StoreOut:
+    return StoreOut(
+        path=str(NODE_STORE.root),
+        num_nodes=NODE_STORE.num_nodes(),
+        total_bytes=NODE_STORE.total_bytes(),
+        max_bytes=NODE_STORE.max_bytes,
+    )
+
+
+@router.get("/store", operation_id="store_info", response_model=StoreOut)
+def store_info() -> StoreOut:
+    """Size of the on-disk store of background results."""
+    return _store_out()
+
+
+@router.post("/store/clear", operation_id="clear_store", response_model=StoreOut)
+def clear_store() -> StoreOut:
+    """Delete every stored background result (409 while a job runs)."""
+    if JOBS.running():
+        raise HTTPException(409, "A background job is running.")
+    NODE_STORE.clear()
+    return _store_out()
