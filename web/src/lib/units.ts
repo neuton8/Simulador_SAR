@@ -21,6 +21,19 @@ export function formatValue(value: number, scale: number, digits = 4): string {
   return Number((value / scale).toPrecision(digits)).toString();
 }
 
+/** A sample count: "2^24" for a power of two, else the number with thousands separators. */
+export function formatSamples(n: number): string {
+  const exponent = Math.log2(n);
+  return Number.isInteger(exponent) && n > 1 ? `2^${exponent}` : n.toLocaleString("en-US");
+}
+
+/** Bytes in GiB, one decimal under 10 ("7.0 GiB", "117 GiB"); MiB under 1 GiB. */
+export function formatBytes(n: number): string {
+  const gib = n / 2 ** 30;
+  if (gib < 1) return `${Math.round(n / 2 ** 20)} MiB`;
+  return `${gib < 10 ? gib.toFixed(1) : Math.round(gib)} GiB`;
+}
+
 /** Phase in radians as a multiple of pi. */
 export function formatPhase(radians: number): string {
   return `${(radians / Math.PI).toFixed(3)}π rad`;

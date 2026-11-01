@@ -8,7 +8,7 @@ import { PlotCard } from "@/components/plots/PlotCard";
 import type { RawDataGridOut, SceneGeometryOut } from "@/lib/api/client";
 import type { FlightUi } from "@/lib/scenario/flight";
 import { MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
-import { toSI } from "@/lib/units";
+import { formatSamples, toSI } from "@/lib/units";
 import { TargetMap } from "./TargetMap";
 
 interface TargetPlacementCardProps {
@@ -151,13 +151,13 @@ export function TargetPlacementCard({
               {grid.num_pulses * grid.num_samples > grid.background_limit ? (
                 <span className="text-rose-300">
                   {" "}
-                  · over the 2^26-sample cap: set a presum on the Raw data block or shorten the flight
+                  · over the {formatSamples(grid.background_limit)}-sample cap: set a presum on the Raw data block or shorten the flight
                 </span>
               ) : (
                 grid.num_pulses * grid.num_samples > grid.sample_limit && (
                   <span className="text-amber-300">
                     {" "}
-                    · over the 2^24-sample live cap: Processing runs it in the background with static views (a presum
+                    · over the {formatSamples(grid.sample_limit)}-sample live cap: Processing runs it in the background with static views (a presum
                     on the Raw data block keeps it live)
                   </span>
                 )

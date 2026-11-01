@@ -7,8 +7,9 @@ from sar_sim.render.colormaps import VIRIDIS
 from sar_sim.render.profiles import magnitude_db
 from sar_sim.render.raster import (
     DYNAMIC_RANGE_DB,
+    abs_max,
     apply_colormap,
-    block_max,
+    block_max_bands,
     db_gray,
     decimation_stride,
     png_data_url,
@@ -65,7 +66,7 @@ def render_node_view(data: ProcessingData) -> NodeView:
     rows, cols = data.data.shape
     row_stride = decimation_stride(rows)
     col_stride = decimation_stride(cols)
-    image = block_max(np.abs(data.data), row_stride, col_stride)
+    image = block_max_bands(data.data, row_stride, col_stride)
     peak = float(image.max())  # the block maxima hold the maximum of the whole matrix
     return NodeView(
         domains=DomainsOut(range=data.range.domain, azimuth=data.azimuth.domain),
@@ -92,14 +93,14 @@ def render_image(
     col_stride = decimation_stride(c1 - c0)
     window = data.data[r0:r1, c0:c1]
     if component == "magnitude":
-        limit = float(np.abs(data.data).max())
-        block = block_max(np.abs(window), row_stride, col_stride)
+        limit = abs_max(data.data)
+        block = block_max_bands(window, row_stride, col_stride)
         pixels = apply_colormap(db_gray(block, limit), VIRIDIS)
     elif component == "phase":
         limit = float(np.pi)
         pixels = to_gray(np.angle(window[::row_stride, ::col_stride]), -np.pi, np.pi)
     else:
-        limit = float(np.abs(data.data.real).max())
+        limit = abs_max(data.data, "real")
         part = window[::row_stride, ::col_stride].real
         if limit > 0:
             pixels = to_gray(part, -limit, limit)

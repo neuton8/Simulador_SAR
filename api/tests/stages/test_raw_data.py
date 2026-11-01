@@ -390,6 +390,10 @@ class TestRawOutputRows:
         with pytest.raises(ValueError, match="move the targets closer together"):
             raw_output_rows(-3551, 4591, 1231, 1, False, sample_limit=1000)
 
+    def test_presum_input_limit_is_named(self):
+        with pytest.raises(ValueError, match="before presumming.*the limit is 1000"):
+            raw_output_rows(-3551, 4591, 1231, 4, False, presum_input_limit=1000)
+
     def test_source_honours_sample_limit(self):
         with pytest.raises(ValueError, match="the limit is 1000"):
             raw_data_source(**AIRCRAFT, targets=CENTRE, sample_limit=1000)

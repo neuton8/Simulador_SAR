@@ -11,7 +11,7 @@ import numpy as np
 
 from sar_sim.core.blocks import AxisState, ProcessingData
 
-STORE_MAX_BYTES = 50 * 2**30
+SCRATCH_DIR = "scratch"
 MATRIX_FILE = "data.npy"
 AXES_FILE = "axes.json"
 
@@ -25,6 +25,56 @@ def data_dir() -> Path:
     return Path(env) if env else Path(__file__).resolve().parents[4] / "tmp" / "data"
 
 
+class NodeWriter:
+    """A node being written into ``<root>/nodes/.tmp-<key>-<pid>``; ``commit`` renames it."""
+
+    def __init__(self, folder: Path, final: Path) -> None:
+        self.folder = folder
+        self._final = final
+        self._matrices: list[np.memmap] = []
+
+    def open_matrix(self, shape: tuple[int, int], fortran_order: bool) -> np.memmap:
+        """Create ``data.npy`` (complex64, zero-filled) as a writable memmap."""
+        matrix = np.lib.format.open_memmap(
+            self.folder / MATRIX_FILE,
+            mode="w+",
+            dtype=np.complex64,
+            shape=shape,
+            fortran_order=fortran_order,
+        )
+        self._matrices.append(matrix)
+        return matrix
+
+    def write_axes(self, data: ProcessingData) -> None:
+        """Write ``axes.json``: both axes and the squint flag of ``data``."""
+        axes = {
+            "azimuth": dataclasses.asdict(data.azimuth),
+            "range": dataclasses.asdict(data.range),
+            "squint_corrected": data.squint_corrected,
+        }
+        self.write_text(AXES_FILE, json.dumps(axes))
+
+    def write_text(self, name: str, text: str) -> None:
+        """Write a text file of the node."""
+        (self.folder / name).write_text(text)
+
+    def commit(self) -> None:
+        """Flush the matrices and rename the folder to its final name (dropped when the node
+        already exists)."""
+        for matrix in self._matrices:
+            matrix.flush()
+        self._matrices.clear()
+        if self._final.is_dir():
+            shutil.rmtree(self.folder, ignore_errors=True)
+        else:
+            os.replace(self.folder, self._final)
+
+    def abort(self) -> None:
+        """Remove the temporary folder."""
+        self._matrices.clear()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
 class NodeStore:
     """Processing results on disk, one folder per upstream hash, evicted least recently used.
 
@@ -32,14 +82,44 @@ class NodeStore:
     matrix, plus text files such as ``view.json``. A folder appears atomically (written under
     ``<root>/nodes/.tmp-<key>-<pid>`` and renamed), so a folder that exists is complete.
     Reading a node sets its folder's mtime, the recency used by ``evict``. Nothing is created
-    until the first ``save``.
+    until the first write. ``<root>/scratch/`` holds the temporary corner-turned copies of a
+    running job.
+
+    ``max_bytes`` fixes the budget; None follows the machine (see ``budget``).
     """
 
-    def __init__(self, root: Path, max_bytes: int) -> None:
-        if max_bytes < 1:
+    def __init__(self, root: Path, max_bytes: int | None) -> None:
+        if max_bytes is not None and max_bytes < 1:
             raise ValueError(f"max_bytes must be >= 1, got {max_bytes}.")
         self.root = Path(root)
         self.max_bytes = max_bytes
+
+    def budget(self) -> int:
+        """``max_bytes`` when set, else ``current_limits(self).store_bytes``."""
+        if self.max_bytes is not None:
+            return self.max_bytes
+        from sar_sim.background.limits import current_limits  # limits.py imports this module
+
+        return current_limits(self).store_bytes
+
+    @property
+    def scratch(self) -> Path:
+        """Folder of the temporary corner-turned copies."""
+        return self.root / SCRATCH_DIR
+
+    def begin(self, key: str) -> NodeWriter:
+        """Start writing node ``key`` into its temporary folder."""
+        temp = self._nodes / f".tmp-{key}-{os.getpid()}"
+        shutil.rmtree(temp, ignore_errors=True)
+        temp.mkdir(parents=True)
+        return NodeWriter(temp, self._nodes / key)
+
+    def clean_temporary(self) -> None:
+        """Delete ``nodes/.tmp-*`` folders and ``scratch/`` (left by a cancelled job)."""
+        if self._nodes.is_dir():
+            for path in self._nodes.glob(".tmp-*"):
+                shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(self.scratch, ignore_errors=True)
 
     @property
     def _nodes(self) -> Path:
@@ -53,29 +133,19 @@ class NodeStore:
         self, key: str, files: Mapping[str, str], matrix: ProcessingData | None = None
     ) -> None:
         """Write a node; a key already stored is left as it is."""
-        final = self._nodes / key
-        if final.is_dir():
+        if (self._nodes / key).is_dir():
             return
-        temp = self._nodes / f".tmp-{key}-{os.getpid()}"
-        shutil.rmtree(temp, ignore_errors=True)
-        temp.mkdir(parents=True)
+        writer = self.begin(key)
         try:
             for name, text in files.items():
-                (temp / name).write_text(text)
+                writer.write_text(name, text)
             if matrix is not None:
-                np.save(temp / MATRIX_FILE, matrix.data)
-                axes = {
-                    "azimuth": dataclasses.asdict(matrix.azimuth),
-                    "range": dataclasses.asdict(matrix.range),
-                    "squint_corrected": matrix.squint_corrected,
-                }
-                (temp / AXES_FILE).write_text(json.dumps(axes))
-            if final.is_dir():
-                shutil.rmtree(temp)
-            else:
-                os.replace(temp, final)
+                fortran = matrix.data.flags.f_contiguous and not matrix.data.flags.c_contiguous
+                writer.open_matrix(matrix.data.shape, fortran)[...] = matrix.data
+                writer.write_axes(matrix)
+            writer.commit()
         except BaseException:
-            shutil.rmtree(temp, ignore_errors=True)
+            writer.abort()
             raise
 
     def load_matrix(self, key: str) -> ProcessingData:
@@ -83,6 +153,22 @@ class NodeStore:
         folder = self._nodes / key
         try:
             data = np.load(folder / MATRIX_FILE)
+            axes = json.loads((folder / AXES_FILE).read_text())
+            os.utime(folder)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"Node {key!r} is not stored.") from None
+        return ProcessingData(
+            data=data,
+            azimuth=AxisState(**axes["azimuth"]),
+            range=AxisState(**axes["range"]),
+            squint_corrected=bool(axes["squint_corrected"]),
+        )
+
+    def open_matrix(self, key: str) -> ProcessingData:
+        """The node's matrix as a read-only memmap (C or Fortran order as stored); touches it."""
+        folder = self._nodes / key
+        try:
+            data = np.load(folder / MATRIX_FILE, mmap_mode="r")
             axes = json.loads((folder / AXES_FILE).read_text())
             os.utime(folder)
         except FileNotFoundError:
@@ -121,13 +207,14 @@ class NodeStore:
             return 0
         return sum(1 for p in self._nodes.iterdir() if p.is_dir() and not p.name.startswith("."))
 
-    def evict(self, keep: Collection[str] = ()) -> None:
-        """Delete the least recently used nodes until ``total_bytes() <= max_bytes``.
+    def evict(self, keep: Collection[str] = (), budget: int | None = None) -> None:
+        """Delete the least recently used nodes until ``total_bytes() <= budget``.
 
-        A key in ``keep`` is never deleted.
+        ``budget`` defaults to ``self.budget()``. A key in ``keep`` is never deleted.
         """
+        limit = self.budget() if budget is None else budget
         total = self.total_bytes()
-        if total <= self.max_bytes or not self._nodes.is_dir():
+        if total <= limit or not self._nodes.is_dir():
             return
         folders = []
         for p in self._nodes.iterdir():
@@ -137,7 +224,7 @@ class NodeStore:
                 except FileNotFoundError:
                     continue
         for _, folder in sorted(folders, key=lambda item: item[0]):
-            if total <= self.max_bytes:
+            if total <= limit:
                 break
             total -= _folder_bytes(folder)
             shutil.rmtree(folder, ignore_errors=True)
@@ -158,4 +245,4 @@ def _folder_bytes(folder: Path) -> int:
     return total
 
 
-NODE_STORE = NodeStore(data_dir(), STORE_MAX_BYTES)
+NODE_STORE = NodeStore(data_dir(), None)

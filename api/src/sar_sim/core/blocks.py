@@ -12,6 +12,9 @@ Domain = Literal["time", "frequency"]
 
 BLOCK_CATEGORIES: tuple[str, ...] = ("source", "transform", "range", "azimuth", "analysis")
 
+ChunkAxis = Literal["rows", "columns", "whole"]
+CHUNK_AXES: tuple[str, ...] = ("rows", "columns", "whole")
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -49,6 +52,10 @@ class ProcessingData:
     squint_corrected: bool = (
         False  # the squint_correction block removed the range walk and the Doppler centroid
     )
+    # A chunk of the whole matrix: the axes above always describe the whole matrix; these give
+    # the position of ``data`` in it (0 for a whole matrix).
+    row_offset: int = 0
+    col_offset: int = 0
 
     @property
     def domains(self) -> Domains:
@@ -59,6 +66,16 @@ class ProcessingData:
     def nbytes(self) -> int:
         """Bytes of the matrix (the cache size)."""
         return int(self.data.nbytes)
+
+
+def row_span(data: ProcessingData) -> slice:
+    """Rows of the whole matrix that ``data`` holds."""
+    return slice(data.row_offset, data.row_offset + data.data.shape[0])
+
+
+def col_span(data: ProcessingData) -> slice:
+    """Columns of the whole matrix that ``data`` holds."""
+    return slice(data.col_offset, data.col_offset + data.data.shape[1])
 
 
 @dataclass(frozen=True)
@@ -72,6 +89,7 @@ class BlockMeta:
     accepts: Domains | None  # None only for sources
     produces: Domains
     scenario: tuple[str, ...]  # scenario fields passed as keyword arguments
+    chunk: ChunkAxis  # how a background job may split the input (see ``block``)
     function: Callable[..., Any] = field(repr=False, compare=False)  # may return a report
 
     @property
@@ -91,6 +109,7 @@ def block(
     produces: Domains,
     accepts: Domains | None = None,
     scenario: Sequence[str] = (),
+    chunk: ChunkAxis = "whole",
     stage: Callable[..., Any] | None = None,
 ) -> Callable[[F], F]:
     """Register a function as a processing block and attach its metadata.
@@ -110,6 +129,12 @@ def block(
         is a source.
     scenario : sequence of str, default ()
         Scenario fields passed to the function as keyword arguments.
+    chunk : {"rows", "columns", "whole"}, default "whole"
+        How a background job may feed the block: ``"rows"`` = each output row depends only on
+        the same input row (all columns), ``"columns"`` = the same for columns, ``"whole"`` =
+        needs the whole input (read from a memmap). A chunk is a ``ProcessingData`` whose
+        ``row_offset`` / ``col_offset`` give its place in the whole matrix; the block must read
+        its per-row or per-column values at that place (see ``row_span`` and ``col_span``).
     stage : callable or None, default None
         Registered stage whose steps explain the block; defaults to the decorated function.
 
@@ -121,9 +146,10 @@ def block(
     Raises
     ------
     ValueError
-        If the name is empty or taken, the title is empty, the category is unknown, a source
-        has ``accepts`` or a produced None axis, a non-source has no ``accepts``, scenario
-        names repeat, or the function (or ``stage``) is not a registered stage.
+        If the name is empty or taken, the title is empty, the category is unknown, ``chunk``
+        is not one of ``CHUNK_AXES``, a source has ``accepts`` or a produced None axis, a
+        non-source has no ``accepts``, scenario names repeat, or the function (or ``stage``) is
+        not a registered stage.
     """
     if not name:
         raise ValueError("Block name must not be empty.")
@@ -133,6 +159,8 @@ def block(
         raise ValueError(f"Block {name!r} must have a title.")
     if category not in BLOCK_CATEGORIES:
         raise ValueError(f"category must be one of {BLOCK_CATEGORIES}, got {category!r}.")
+    if chunk not in CHUNK_AXES:
+        raise ValueError(f"chunk must be one of {CHUNK_AXES}, got {chunk!r}.")
     if category == "source":
         if accepts is not None:
             raise ValueError(f"Source block {name!r} cannot accept an input.")
@@ -155,6 +183,7 @@ def block(
             accepts=accepts,
             produces=produces,
             scenario=tuple(scenario),
+            chunk=chunk,
             function=fn,
         )
         _BLOCKS[name] = meta

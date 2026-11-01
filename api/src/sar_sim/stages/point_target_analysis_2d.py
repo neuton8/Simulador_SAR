@@ -236,6 +236,7 @@ def _analyse_target(
         "chirp_rate",
         "targets",
     ),
+    chunk="whole",
 )
 @stage(
     name="point_target_analysis_2d",

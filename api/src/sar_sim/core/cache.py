@@ -1,11 +1,14 @@
 """LRU cache for stage results keyed by a hash of the request parameters."""
 
 import hashlib
+import os
 from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
+
+from sar_sim.core.machine import compute_limits, read_machine
 
 T = TypeVar("T")
 
@@ -100,6 +103,10 @@ class LruCache:
 
 
 STAGE_CACHE = ParamsCache(64)
-# Full processing matrices (or analysis reports) by upstream hash (1 GiB) and their renders.
-MATRIX_CACHE = LruCache(64, 2**30, lambda d: d.nbytes)
+# Full processing matrices (or analysis reports) by upstream hash (RAM / 8) and their renders.
+MATRIX_CACHE = LruCache(
+    64,
+    compute_limits(read_machine(), 0, 0, os.environ).matrix_cache_bytes,
+    lambda d: d.nbytes,
+)
 NODE_VIEW_CACHE = LruCache(256, 2**28, lambda v: len(v.model_dump_json()))

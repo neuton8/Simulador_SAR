@@ -3,9 +3,11 @@ import {
   cancelJob,
   clearStore,
   fetchCurrentJob,
+  fetchMachine,
   fetchStore,
   startJob,
   type JobOut,
+  type MachineOut,
   type ProcessingRequest,
   type StoreOut,
 } from "@/lib/api/client";
@@ -13,6 +15,8 @@ import {
 export interface BackgroundJob {
   job: JobOut | undefined;
   store: StoreOut | undefined;
+  /** Cores, memory and limits of the API machine, fetched with the store. */
+  machine: MachineOut | undefined;
   /** Last failed start/cancel/clear, shown in the bar. */
   error: string | undefined;
   start: (request: ProcessingRequest) => void;
@@ -40,6 +44,7 @@ function message(err: unknown): string {
 export function useBackgroundJob(active: boolean, onRefresh: (key: string) => void): BackgroundJob {
   const [job, setJob] = useState<JobOut>();
   const [store, setStore] = useState<StoreOut>();
+  const [machine, setMachine] = useState<MachineOut>();
   const [error, setError] = useState<string>();
   const lastKey = useRef<string | null>(null);
   const clears = useRef(0);
@@ -47,6 +52,9 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
   const refetchStore = useCallback(() => {
     fetchStore()
       .then(setStore)
+      .catch(() => undefined);
+    fetchMachine()
+      .then(setMachine)
       .catch(() => undefined);
   }, []);
 
@@ -75,6 +83,9 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
       .catch(() => undefined);
     fetchStore(controller.signal)
       .then(setStore)
+      .catch(() => undefined);
+    fetchMachine(controller.signal)
+      .then(setMachine)
       .catch(() => undefined);
     return () => controller.abort();
   }, [active, apply]);
@@ -129,5 +140,5 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
       .catch((err: unknown) => setError(message(err)));
   }, [onRefresh]);
 
-  return { job, store, error, start, cancel, clear };
+  return { job, store, machine, error, start, cancel, clear };
 }

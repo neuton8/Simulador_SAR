@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/processing/machine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Machine Info
+         * @description Cores, memory and disk of the API machine and the size limits derived from them.
+         */
+        get: operations["machine_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/processing/run": {
         parameters: {
             query?: never;
@@ -119,8 +139,9 @@ export interface paths {
          * Run Processing
          * @description Run the processing graph on the raw data of the scenario and render every node.
          *
-         *     Over ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported
-         *     ``done`` with its stored views or ``pending`` (see the background job endpoints).
+         *     Over the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each
+         *     node is reported ``done`` with its stored views or ``pending`` (see the background job
+         *     endpoints).
          */
         post: operations["run_processing"];
         delete?: never;
@@ -574,6 +595,8 @@ export interface components {
             nodes?: {
                 [key: string]: "queued" | "running" | "done" | "error" | "blocked";
             };
+            /** Progress */
+            progress?: number | null;
             /** Request Key */
             request_key?: string | null;
             /** Started At */
@@ -583,6 +606,30 @@ export interface components {
              * @enum {string}
              */
             state: "idle" | "running" | "done" | "error" | "cancelled";
+        };
+        /**
+         * MachineOut
+         * @description Resources of the API machine and the limits derived from them.
+         */
+        MachineOut: {
+            /** Available Ram */
+            available_ram: number;
+            /** Background Samples */
+            background_samples: number;
+            /** Disk Free */
+            disk_free: number;
+            /** Job Ram Bytes */
+            job_ram_bytes: number;
+            /** Job Threads */
+            job_threads: number;
+            /** Live Samples */
+            live_samples: number;
+            /** Physical Cores */
+            physical_cores: number;
+            /** Store Bytes */
+            store_bytes: number;
+            /** Total Ram */
+            total_ram: number;
         };
         /**
          * NodeResultOut
@@ -1657,6 +1704,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+        };
+    };
+    machine_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineOut"];
                 };
             };
         };

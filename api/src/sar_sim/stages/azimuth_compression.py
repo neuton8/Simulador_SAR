@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.blocks import Domains, ProcessingData, block, row_span
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
@@ -51,6 +51,7 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         "carrier_frequency",
         "antenna_length",
     ),
+    chunk="rows",
 )
 @stage(
     name="azimuth_compression",
@@ -218,7 +219,9 @@ def azimuth_compression(
             f"azimuth_compression needs azimuth frequency data, got azimuth {data.azimuth.domain}."
         )
     lam = wavelength(carrier_frequency)
-    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
+    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)[
+        row_span(data)
+    ]
     # Squint-corrected data already have their Doppler band at 0 Hz.
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     band = doppler_bandwidth(velocity, squint, antenna_length)

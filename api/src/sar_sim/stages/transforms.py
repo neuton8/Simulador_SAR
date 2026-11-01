@@ -49,6 +49,7 @@ def _require(data: ProcessingData, block_name: str, axis: str, domain: str) -> N
     category="transform",
     accepts=Domains("time", None),
     produces=Domains("frequency", None),
+    chunk="rows",
 )
 @stage(
     name="range_fft",
@@ -106,6 +107,7 @@ def range_fft(data: ProcessingData, zero_padding: bool = True) -> ProcessingData
     category="transform",
     accepts=Domains("frequency", None),
     produces=Domains("time", None),
+    chunk="rows",
 )
 @stage(
     name="range_ifft",
@@ -163,6 +165,7 @@ def range_ifft(data: ProcessingData) -> ProcessingData:
     accepts=Domains(None, "time"),
     produces=Domains(None, "frequency"),
     scenario=("squint", "velocity", "carrier_frequency"),
+    chunk="columns",
 )
 @stage(
     name="azimuth_fft",
@@ -267,6 +270,7 @@ def azimuth_fft(
     category="transform",
     accepts=Domains(None, "frequency"),
     produces=Domains(None, "time"),
+    chunk="columns",
 )
 @stage(
     name="azimuth_ifft",

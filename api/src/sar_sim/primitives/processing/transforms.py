@@ -1,6 +1,7 @@
 """Zero-padded Fourier transforms along one axis of a 2D matrix, with a shifted frequency axis."""
 
 import math
+from contextvars import ContextVar
 
 import numpy as np
 import scipy.fft
@@ -9,6 +10,9 @@ from sar_sim.core.registry import Param, primitive
 
 _FS = Param("sampling_rate", unit="Hz", symbol="f_s")
 _CENTER_BIN = Param("center_bin", unit="", symbol="k_c")
+
+FFT_WORKERS: ContextVar[int] = ContextVar("FFT_WORKERS", default=-1)
+"""scipy.fft workers of the current thread: -1 (every core) live, 1 inside chunk threads."""
 
 
 def _check_axis_args(x: np.ndarray, sampling_rate: float, axis: int) -> None:
@@ -228,7 +232,7 @@ def fourier_transform_axis(
     ]
     if n > half:
         rotated[_along(x.ndim, axis, slice(0, n - half))] = x[_along(x.ndim, axis, slice(half, n))]
-    spectrum = scipy.fft.fft(rotated, axis=axis, workers=-1, overwrite_x=True)
+    spectrum = scipy.fft.fft(rotated, axis=axis, workers=FFT_WORKERS.get(), overwrite_x=True)
     # fftshift and the roll by -k_c are one roll by s = (N//2 - k_c) mod N, scaled on the way.
     s = (half - center_bin) % length
     out = np.empty(shape, dtype=np.complex64)
@@ -309,7 +313,7 @@ def inverse_fourier_transform_axis(
     rotated[_along(spectrum.ndim, axis, slice(s, n))] = spectrum[
         _along(spectrum.ndim, axis, slice(0, n - s))
     ]
-    signal = scipy.fft.ifft(rotated, axis=axis, workers=-1, overwrite_x=True)
+    signal = scipy.fft.ifft(rotated, axis=axis, workers=FFT_WORKERS.get(), overwrite_x=True)
     # fftshift, then keep the first `length` samples: output i reads signal[(i - N//2) mod N].
     shape = list(spectrum.shape)
     shape[axis] = length

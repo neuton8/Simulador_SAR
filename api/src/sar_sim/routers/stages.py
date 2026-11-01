@@ -3,7 +3,10 @@
 import numpy as np
 from fastapi import APIRouter
 
+from sar_sim.background.limits import current_limits
+from sar_sim.background.store import NODE_STORE
 from sar_sim.core.cache import STAGE_CACHE
+from sar_sim.core.machine import Limits
 from sar_sim.render.profiles import (
     magnitude_db,
     masked_unwrapped_phase,
@@ -29,7 +32,7 @@ from sar_sim.schemas.signal import (
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
-from sar_sim.stages.raw_data import BACKGROUND_SAMPLE_LIMIT, MAX_RAW_SAMPLES, raw_data_grid
+from sar_sim.stages.raw_data import raw_data_grid
 from sar_sim.stages.scene_geometry import scene_geometry
 from sar_sim.stages.signal_design import signal_design
 
@@ -181,15 +184,15 @@ def run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     )
 
 
-def _run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
+def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:
     grid = raw_data_grid(**stage_fields(params))
     return RawDataGridOut(
         first_pulse=int(grid["first_pulse"]),
         num_pulses=int(grid["num_pulses"]),
         first_sample=int(grid["first_sample"]),
         num_samples=int(grid["num_samples"]),
-        sample_limit=MAX_RAW_SAMPLES,
-        background_limit=BACKGROUND_SAMPLE_LIMIT,
+        sample_limit=limits.live_samples,
+        background_limit=limits.background_samples,
         flight_start=float(grid["flight_start"]),
         flight_stop=float(grid["flight_stop"]),
         auto_flight_start=float(grid["auto_flight_start"]),
@@ -201,4 +204,11 @@ def _run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
 @router.post("/raw_data_grid", operation_id="run_raw_data_grid", response_model=RawDataGridOut)
 def run_raw_data_grid(params: RawDataParams) -> RawDataGridOut:
     """Size the raw data of the scenario and each target's illumination, without any sample."""
-    return STAGE_CACHE.get_or_compute("raw_data_grid", params, lambda: _run_raw_data_grid(params))
+    limits = current_limits(NODE_STORE)
+    grid = STAGE_CACHE.get_or_compute(
+        "raw_data_grid", params, lambda: _run_raw_data_grid(params, limits)
+    )
+    # The limits follow the machine, so a cached grid gets the current ones.
+    return grid.model_copy(
+        update={"sample_limit": limits.live_samples, "background_limit": limits.background_samples}
+    )

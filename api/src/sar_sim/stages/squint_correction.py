@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.blocks import Domains, ProcessingData, block, row_span
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
@@ -33,6 +33,7 @@ _WALK_EQUATION = (
     accepts=Domains("frequency", "time"),
     produces=Domains(None, None),
     scenario=("altitude", "look_angle", "squint", "velocity", "carrier_frequency"),
+    chunk="rows",
 )
 @stage(
     name="squint_correction",
@@ -163,7 +164,9 @@ def squint_correction(
         closest_approach_range(altitude, look_angle), squint, velocity
     )
     f_tau = shifted_frequency_axis(data.range.length, data.range.rate, data.range.center_bin)
-    eta = sample_times(np.arange(data.azimuth.length), data.azimuth.first_index, data.azimuth.rate)
+    eta = sample_times(
+        np.arange(data.azimuth.length)[row_span(data)], data.azimuth.first_index, data.azimuth.rate
+    )
     corrected = range_walk_correction(
         data.data, f_tau, eta, carrier_frequency, velocity, squint, reference
     )

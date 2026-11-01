@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.blocks import Domains, ProcessingData, block, col_span, row_span
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
@@ -54,8 +54,10 @@ def bin_closest_ranges(
     """
     _check_reference_range(reference_range)
     if reference_range == "scene_centre":
-        return np.full(data.range.length, closest_approach_range(altitude, look_angle))
-    tau = sample_times(np.arange(data.range.length), data.range.first_index, data.range.rate)
+        return np.full(data.data.shape[1], closest_approach_range(altitude, look_angle))
+    tau = sample_times(
+        np.arange(data.range.length)[col_span(data)], data.range.first_index, data.range.rate
+    )
     r = slant_range_of_delay(tau)
     if data.squint_corrected:
         return squint_corrected_closest_range(
@@ -71,6 +73,7 @@ def bin_closest_ranges(
     accepts=Domains("time", "frequency"),
     produces=Domains(None, None),
     scenario=("altitude", "look_angle", "squint", "velocity", "carrier_frequency"),
+    chunk="rows",
 )
 @stage(
     name="rcmc",
@@ -206,7 +209,9 @@ def rcmc(
     if data.azimuth.domain != "frequency":
         raise ValueError(f"rcmc needs azimuth frequency data, got azimuth {data.azimuth.domain}.")
     _check_reference_range(reference_range)
-    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
+    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)[
+        row_span(data)
+    ]
     r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
     lam = wavelength(carrier_frequency)
     if data.squint_corrected:

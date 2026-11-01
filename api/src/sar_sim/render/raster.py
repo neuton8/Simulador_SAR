@@ -4,6 +4,7 @@ import base64
 import math
 import struct
 import zlib
+from typing import Literal
 
 import numpy as np
 
@@ -72,6 +73,73 @@ def block_max(x: np.ndarray, row_stride: int, col_stride: int) -> np.ndarray:
     if row_stride < 1 or col_stride < 1:
         raise ValueError(f"Strides must be >= 1, got {row_stride} and {col_stride}.")
     return _runs_max(_runs_max(x, col_stride, 1), row_stride, 0)
+
+
+def _band_axis(x: np.ndarray) -> int:
+    """Axis along which a 2D array is cut into bands: 1 for a Fortran-ordered array (its
+    columns are contiguous), else 0 (C-ordered or in-memory)."""
+    return 1 if x.flags.f_contiguous and not x.flags.c_contiguous else 0
+
+
+def abs_max(
+    x: np.ndarray,
+    part: Literal["magnitude", "real"] = "magnitude",
+    band_samples: int = 2**22,
+) -> float:
+    """Max of ``|x|`` (or ``|Re x|``) read band by band along the contiguous axis.
+
+    A memmap is read once and in contiguous runs, and only a band is held in memory.
+
+    Raises
+    ------
+    ValueError
+        If ``x`` is not 2D or is empty, or ``band_samples < 1``.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2 or x.size < 1:
+        raise ValueError(f"x must be a non-empty 2D array, got shape {x.shape}.")
+    if band_samples < 1:
+        raise ValueError(f"band_samples must be >= 1, got {band_samples}.")
+    axis = _band_axis(x)
+    step = max(1, band_samples // x.shape[1 - axis])
+    peak = 0.0
+    for start in range(0, x.shape[axis], step):
+        band = x[start : start + step] if axis == 0 else x[:, start : start + step]
+        values = band.real if part == "real" else band
+        peak = max(peak, float(np.abs(values).max()))
+    return peak
+
+
+def block_max_bands(
+    x: np.ndarray, row_stride: int, col_stride: int, band_samples: int = 2**22
+) -> np.ndarray:
+    """``block_max(np.abs(x), row_stride, col_stride)`` computed on bands of whole stride runs.
+
+    Bands are rows (multiples of ``row_stride``) for a C-ordered or in-memory array, columns
+    (multiples of ``col_stride``) for a Fortran-ordered one, so a memmap is read once and
+    contiguously; equal to ``block_max`` on the whole array.
+
+    Raises
+    ------
+    ValueError
+        If ``x`` is not 2D or is empty, a stride is < 1 or ``band_samples < 1``.
+    """
+    x = np.asarray(x)
+    if x.ndim != 2 or x.size < 1:
+        raise ValueError(f"x must be a non-empty 2D array, got shape {x.shape}.")
+    if row_stride < 1 or col_stride < 1:
+        raise ValueError(f"Strides must be >= 1, got {row_stride} and {col_stride}.")
+    if band_samples < 1:
+        raise ValueError(f"band_samples must be >= 1, got {band_samples}.")
+    axis = _band_axis(x)
+    stride = (row_stride, col_stride)[axis]
+    runs = max(1, band_samples // (x.shape[1 - axis] * stride))
+    step = runs * stride
+    bands = []
+    for start in range(0, x.shape[axis], step):
+        band = x[start : start + step] if axis == 0 else x[:, start : start + step]
+        bands.append(block_max(np.abs(band), row_stride, col_stride))
+    return np.concatenate(bands, axis=axis)
 
 
 def db_gray(

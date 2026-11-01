@@ -292,6 +292,7 @@ class JobOut(BaseModel):
     nodes: dict[str, JobNodeStatus] = Field(default_factory=dict)
     errors: dict[str, str] = Field(default_factory=dict)  # node id -> message
     current_title: str | None = None  # title of the block running now
+    progress: float | None = None  # fraction of the running block's chunks done
     started_at: float | None = None  # Unix time, s
     finished_at: float | None = None
     error: str | None = None  # the job itself failed (worker crash, killed)
@@ -304,3 +305,17 @@ class StoreOut(BaseModel):
     num_nodes: int
     total_bytes: int
     max_bytes: int
+
+
+class MachineOut(BaseModel):
+    """Resources of the API machine and the limits derived from them."""
+
+    physical_cores: int
+    total_ram: int
+    available_ram: int
+    disk_free: int  # at the store root
+    live_samples: int
+    background_samples: int
+    store_bytes: int
+    job_threads: int
+    job_ram_bytes: int

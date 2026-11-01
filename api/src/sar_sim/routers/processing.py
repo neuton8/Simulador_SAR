@@ -6,17 +6,20 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from sar_sim.background.limits import current_limits
 from sar_sim.background.manager import JOBS, JobRunningError
 from sar_sim.background.store import NODE_STORE
 from sar_sim.core.blocks import ProcessingData, get_block
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.core.graph import NodeSpec, evaluate
+from sar_sim.core.machine import Limits, disk_free, read_machine
 from sar_sim.primitives.processing.presum import presum_window
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import (
     ImageOut,
     ImageRequest,
     JobOut,
+    MachineOut,
     NodeResultOut,
     NodeView,
     PointTargetAnalysisOut,
@@ -28,19 +31,12 @@ from sar_sim.schemas.processing import (
     request_key,
 )
 from sar_sim.schemas.raw_data import simulated_targets, stage_fields
-from sar_sim.stages.raw_data import (
-    BACKGROUND_SAMPLE_LIMIT,
-    MAX_RAW_SAMPLES,
-    raw_data_grid,
-    raw_output_rows,
-)
+from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_data_grid, raw_output_rows
 
 router = APIRouter(prefix="/processing", tags=["processing"])
 
 # Matrices are large; one graph runs at a time.
 _RUN_LOCK = threading.Lock()
-
-LIVE_SAMPLE_LIMIT = MAX_RAW_SAMPLES  # over this, the graph runs only as a background job
 
 
 def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, int]:
@@ -67,7 +63,18 @@ def _source(request: ProcessingRequest) -> RawDataNode:
     return next(n for n in request.nodes if isinstance(n, RawDataNode))
 
 
-def _check_background_cap(request: ProcessingRequest, grid: Mapping[str, Any]) -> None:
+def _live_fields(fields: Mapping[str, Any], limits: Limits) -> dict[str, Any]:
+    """Scenario fields plus the run settings of a live Raw data block."""
+    return dict(fields) | {
+        "sample_limit": limits.live_samples,
+        "presum_input_limit": MAX_PRESUM_INPUT_SAMPLES,
+        "output_rows": None,
+    }
+
+
+def _check_background_cap(
+    request: ProcessingRequest, grid: Mapping[str, Any], limits: Limits
+) -> None:
     """Raise ValueError when the Raw data output is over the background cap."""
     raw_output_rows(
         int(grid["first_pulse"]),
@@ -75,7 +82,8 @@ def _check_background_cap(request: ProcessingRequest, grid: Mapping[str, Any]) -
         int(grid["num_samples"]),
         _source(request).presum,
         request.scenario.flight_start is not None,
-        BACKGROUND_SAMPLE_LIMIT,
+        limits.background_samples,
+        limits.presum_input_samples,
     )
 
 
@@ -84,12 +92,13 @@ def _stored_results(
     keys: Mapping[str, str],
     grid: Mapping[str, Any],
     request: ProcessingRequest,
+    limits: Limits,
 ) -> dict[str, NodeResultOut]:
     """Background mode: stored nodes are done, the rest pending; over the background cap the
     source is an error and the rest blocked."""
     results: dict[str, NodeResultOut] = {}
     try:
-        _check_background_cap(request, grid)
+        _check_background_cap(request, grid, limits)
     except ValueError as exc:
         for spec in order:
             if spec.input is None:
@@ -119,22 +128,24 @@ def _stored_results(
 def run_processing(request: ProcessingRequest) -> ProcessingOut:
     """Run the processing graph on the raw data of the scenario and render every node.
 
-    Over ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported
-    ``done`` with its stored views or ``pending`` (see the background job endpoints).
+    Over the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each
+    node is reported ``done`` with its stored views or ``pending`` (see the background job
+    endpoints).
     """
     scenario = request.scenario
     fields = stage_fields(scenario)
     grid = raw_data_grid(**fields)
+    limits = current_limits(NODE_STORE)
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
     raw_samples = _raw_samples(grid, _source(request).presum)
-    mode = "background" if raw_samples > LIVE_SAMPLE_LIMIT else "live"
+    mode = "background" if raw_samples > limits.live_samples else "live"
 
     results: dict[str, NodeResultOut] = {}
     if mode == "background":
-        results = _stored_results(order, keys, grid, request)
+        results = _stored_results(order, keys, grid, request, limits)
     else:
-        live_fields = fields | {"sample_limit": LIVE_SAMPLE_LIMIT}
+        live_fields = _live_fields(fields, limits)
         with _RUN_LOCK:
             for spec in order:
                 if spec.input is not None and results[spec.input].status != "done":
@@ -171,8 +182,8 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
         mode=mode,
         request_key=request_key(request),
         raw_samples=raw_samples,
-        live_limit=LIVE_SAMPLE_LIMIT,
-        background_limit=BACKGROUND_SAMPLE_LIMIT,
+        live_limit=limits.live_samples,
+        background_limit=limits.background_samples,
     )
 
 
@@ -190,7 +201,8 @@ def node_image(request: ImageRequest) -> ImageOut:
         raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
     fields = stage_fields(request.scenario)
     grid = raw_data_grid(**fields)
-    if _raw_samples(grid, _source(request).presum) > LIVE_SAMPLE_LIMIT:
+    limits = current_limits(NODE_STORE)
+    if _raw_samples(grid, _source(request).presum) > limits.live_samples:
         if request.rows is not None or request.cols is not None:
             raise ValueError("Zoom is not available for background results.")
         if request.component == "magnitude":
@@ -210,7 +222,7 @@ def node_image(request: ImageRequest) -> ImageOut:
                 request.node,
                 by_id,
                 keys,
-                fields | {"sample_limit": LIVE_SAMPLE_LIMIT},
+                _live_fields(fields, limits),
                 MATRIX_CACHE,
             )
             num_rows, num_cols = data.data.shape
@@ -229,13 +241,14 @@ def start_job(request: ProcessingRequest) -> JobOut:
     """Run the graph in a background worker, storing every node on disk."""
     graph_order(request)
     grid = raw_data_grid(**stage_fields(request.scenario))
-    if _raw_samples(grid, _source(request).presum) <= LIVE_SAMPLE_LIMIT:
+    limits = current_limits(NODE_STORE)
+    if _raw_samples(grid, _source(request).presum) <= limits.live_samples:
         raise ValueError(
-            f"This graph fits the live cap of {LIVE_SAMPLE_LIMIT} samples; it runs live."
+            f"This graph fits the live cap of {limits.live_samples} samples; it runs live."
         )
-    _check_background_cap(request, grid)
+    _check_background_cap(request, grid, limits)
     try:
-        return JOBS.start(request)
+        return JOBS.start(request, limits)
     except JobRunningError:
         raise HTTPException(409, "A background job is already running.") from None
 
@@ -257,7 +270,7 @@ def _store_out() -> StoreOut:
         path=str(NODE_STORE.root),
         num_nodes=NODE_STORE.num_nodes(),
         total_bytes=NODE_STORE.total_bytes(),
-        max_bytes=NODE_STORE.max_bytes,
+        max_bytes=NODE_STORE.budget(),
     )
 
 
@@ -274,3 +287,21 @@ def clear_store() -> StoreOut:
         raise HTTPException(409, "A background job is running.")
     NODE_STORE.clear()
     return _store_out()
+
+
+@router.get("/machine", operation_id="machine_info", response_model=MachineOut)
+def machine_info() -> MachineOut:
+    """Cores, memory and disk of the API machine and the size limits derived from them."""
+    machine = read_machine()
+    limits = current_limits(NODE_STORE)
+    return MachineOut(
+        physical_cores=machine.physical_cores,
+        total_ram=machine.total_ram,
+        available_ram=machine.available_ram,
+        disk_free=disk_free(NODE_STORE.root),
+        live_samples=limits.live_samples,
+        background_samples=limits.background_samples,
+        store_bytes=limits.store_bytes,
+        job_threads=limits.job_threads,
+        job_ram_bytes=limits.job_ram_bytes,
+    )

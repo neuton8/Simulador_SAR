@@ -35,6 +35,8 @@ Other ports: `API_PORT=8001 WEB_PORT=3001 docker compose up --build`. The API UR
 
 Background results go to `tmp/data` (bind-mounted at `/data`); run `mkdir -p tmp/data` before the first `docker compose up` so the folder is yours, not root's.
 
+The size limits (live and background caps, store budget, job threads and RAM) follow the host's RAM, cores and free disk, not a container limit: to restrict a container, set `SAR_SIM_LIVE_SAMPLES`, `SAR_SIM_MATRIX_CACHE_BYTES`, `SAR_SIM_STORE_BYTES`, `SAR_SIM_BACKGROUND_SAMPLES`, `SAR_SIM_PRESUM_INPUT_SAMPLES`, `SAR_SIM_JOB_THREADS` and `SAR_SIM_JOB_RAM_BYTES` under `api.environment` in `compose.yaml`.
+
 ## Develop
 
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 from `api/.python-version`), Node 24 (`web/.nvmrc`, via [nvm](https://github.com/nvm-sh/nvm)) and pnpm 12 (`packageManager` in `web/package.json`).

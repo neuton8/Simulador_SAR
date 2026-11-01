@@ -1,5 +1,7 @@
 """The one background job: a spawned worker process and its status file."""
 
+import dataclasses
+import json
 import multiprocessing
 import os
 import threading
@@ -9,6 +11,7 @@ from pathlib import Path
 
 from sar_sim.background.store import NODE_STORE, NodeStore
 from sar_sim.background.worker import run_job
+from sar_sim.core.machine import Limits
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
 
 
@@ -52,11 +55,15 @@ class JobManager:
         except FileNotFoundError, ValueError:
             return JobOut(state="idle")
 
-    def start(self, request: ProcessingRequest) -> JobOut:
-        """Start a worker for ``request`` (raises JobRunningError while one runs)."""
+    def start(self, request: ProcessingRequest, limits: Limits) -> JobOut:
+        """Start a worker for ``request`` with ``limits`` (raises JobRunningError while one runs).
+
+        Temporary folders and scratch copies a cancelled job left are deleted first.
+        """
         with self._lock:
             if self.running():
                 raise JobRunningError("A background job is already running.")
+            self._store.clean_temporary()
             order, _ = graph_order(request)
             job_id = uuid.uuid4().hex
             self._jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -77,9 +84,9 @@ class JobManager:
                 args=(
                     request.model_dump_json(),
                     str(self._store.root),
-                    self._store.max_bytes,
                     str(self._status_path),
                     job_id,
+                    json.dumps(dataclasses.asdict(limits)),
                 ),
                 daemon=True,
             )

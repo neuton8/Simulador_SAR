@@ -49,7 +49,6 @@ PRESUM_HALF_LENGTH = 16  # D: half length of the presum filter in presummed puls
 PRESUM_KAISER_BETA = 8.0
 PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
 MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
-BACKGROUND_SAMPLE_LIMIT = 2**26  # Raw data output samples a background job may hold (T1, in RAM)
 
 RAW_DATA_STEPS: tuple[Step, ...] = (
     Step(
@@ -755,6 +754,7 @@ def raw_output_rows(
     presum: int,
     manual_flight: bool,
     sample_limit: int = MAX_RAW_SAMPLES,
+    presum_input_limit: int = MAX_PRESUM_INPUT_SAMPLES,
 ) -> tuple[int, int]:
     """First output pulse and number of output pulses of the Raw data block.
 
@@ -768,6 +768,8 @@ def raw_output_rows(
         True when the flight is set by hand (changes the hint of the cap error).
     sample_limit : int, default MAX_RAW_SAMPLES
         Most samples the block may output.
+    presum_input_limit : int, default MAX_PRESUM_INPUT_SAMPLES
+        Most full-rate samples the presum may stream (k > 1).
 
     Returns
     -------
@@ -778,7 +780,7 @@ def raw_output_rows(
     Raises
     ------
     ValueError
-        A presum outside ``[1, MAX_PRESUM]``, a full-rate grid over ``MAX_PRESUM_INPUT_SAMPLES``
+        A presum outside ``[1, MAX_PRESUM]``, a full-rate grid over ``presum_input_limit``
         (k > 1), a presum that leaves no pulse, or an output over ``sample_limit``.
     """
     if not 1 <= presum <= MAX_PRESUM:
@@ -795,10 +797,10 @@ def raw_output_rows(
                 )
             )
         return first_pulse, num_pulses
-    if num_pulses * num_samples > MAX_PRESUM_INPUT_SAMPLES:
+    if num_pulses * num_samples > presum_input_limit:
         raise ValueError(
             f"The raw data would hold {num_pulses} x {num_samples} samples before presumming; "
-            f"the limit is {MAX_PRESUM_INPUT_SAMPLES}. Lower the PRF or "
+            f"the limit is {presum_input_limit}. Lower the PRF or "
             + ("shorten the flight." if manual_flight else "move the targets closer together.")
         )
     first_out, count = presum_window(first_pulse, num_pulses, presum)
@@ -822,7 +824,8 @@ def raw_output_rows(
     title="Raw data",
     category="source",
     produces=Domains("time", "time"),
-    scenario=(*RAW_DATA_FIELDS, "sample_limit"),
+    scenario=(*RAW_DATA_FIELDS, "sample_limit", "presum_input_limit", "output_rows"),
+    chunk="rows",
 )
 @stage(
     name="raw_data_source",
@@ -906,6 +909,8 @@ def raw_data_source(
     flight_stop: float | None = None,
     presum: int = 1,
     sample_limit: int = MAX_RAW_SAMPLES,
+    presum_input_limit: int = MAX_PRESUM_INPUT_SAMPLES,
+    output_rows: tuple[int, int] | None = None,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
 
@@ -919,21 +924,26 @@ def raw_data_source(
     presum : int, default 1
         Azimuth presum factor k, in ``[1, MAX_PRESUM]``; 1 keeps every pulse.
     sample_limit : int, default MAX_RAW_SAMPLES
-        Most samples the block may output (the background worker passes
-        ``BACKGROUND_SAMPLE_LIMIT``).
+        Most samples the block may output (the background worker passes the background cap).
+    presum_input_limit : int, default MAX_PRESUM_INPUT_SAMPLES
+        Most full-rate samples the presum may stream (the background worker passes its own).
+    output_rows : tuple of int or None, default None
+        Half-open ``[a, b)`` of the output pulses to compute (all when None), so a background
+        job can build the matrix in row chunks.
 
     Returns
     -------
     ProcessingData
         Complex64 matrix, rows = pulses at rate PRF / presum and columns = range samples, both
-        in the time domain.
+        in the time domain. With ``output_rows`` it holds only those rows (``row_offset = a``)
+        and its axes describe the whole output.
 
     Raises
     ------
     ValueError
         For the errors of :func:`raw_data`, a presum outside ``[1, MAX_PRESUM]``, a full-rate
-        grid over ``MAX_PRESUM_INPUT_SAMPLES`` (when presum > 1), a presum that leaves no
-        pulse, or an output over ``sample_limit``.
+        grid over ``presum_input_limit`` (when presum > 1), a presum that leaves no pulse, an
+        output over ``sample_limit``, or ``output_rows`` empty or outside ``[0, count]``.
     """
     if not 1 <= presum <= MAX_PRESUM:
         raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
@@ -958,14 +968,23 @@ def raw_data_source(
     first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
     sample_axis = AxisState("time", sampling_rate, first_sample, num_samples, num_samples)
     first_out, count = raw_output_rows(
-        first_pulse, num_pulses, num_samples, presum, flight_start is not None, sample_limit
+        first_pulse,
+        num_pulses,
+        num_samples,
+        presum,
+        flight_start is not None,
+        sample_limit,
+        presum_input_limit,
     )
+    a, b = (0, count) if output_rows is None else output_rows
+    if not 0 <= a < b <= count:
+        raise ValueError(f"output_rows must satisfy 0 <= a < b <= {count}, got {output_rows}.")
     if presum == 1:
-        data = np.zeros((num_pulses, num_samples), dtype=np.complex64)
+        data = np.zeros((b - a, num_samples), dtype=np.complex64)
         step = max(1, PRESUM_CHUNK_SAMPLES // num_samples)
-        for r0 in range(0, num_pulses, step):
-            rows = np.arange(r0, min(r0 + step, num_pulses))
-            data[r0 : r0 + rows.size] = raw_data(
+        for r0 in range(a, b, step):
+            rows = np.arange(r0, min(r0 + step, b))
+            data[r0 - a : r0 - a + rows.size] = raw_data(
                 altitude,
                 look_angle,
                 squint,
@@ -987,14 +1006,15 @@ def raw_data_source(
             data=data,
             azimuth=AxisState("time", prf, first_pulse, num_pulses, num_pulses),
             range=sample_axis,
+            row_offset=a,
         )
     centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
     taps = presum_filter(presum, centroid, prf, PRESUM_HALF_LENGTH, PRESUM_KAISER_BETA)
     half = (taps.size - 1) // 2
     chunk = max(1, (PRESUM_CHUNK_SAMPLES // num_samples - taps.size) // presum + 1)
-    data = np.zeros((count, num_samples), dtype=np.complex64)
-    for q_start in range(first_out, first_out + count, chunk):
-        q_stop = min(q_start + chunk, first_out + count)
+    data = np.zeros((b - a, num_samples), dtype=np.complex64)
+    for q_start in range(first_out + a, first_out + b, chunk):
+        q_stop = min(q_start + chunk, first_out + b)
         # Grid rows of the full-rate pulses the chunk's filters cover; rows off the grid stay zero.
         rows = np.arange(presum * q_start - half, presum * (q_stop - 1) + half + 1) - first_pulse
         inside = (rows >= 0) & (rows < num_pulses)
@@ -1018,9 +1038,10 @@ def raw_data_source(
                 flight_stop=flight_stop,
                 pulse_rows=rows[inside],
             )["data"]
-        data[q_start - first_out : q_stop - first_out] = presum_lines(lines, taps, presum)
+        data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(
         data=data,
         azimuth=AxisState("time", prf / presum, first_out, count, count),
         range=sample_axis,
+        row_offset=a,
     )

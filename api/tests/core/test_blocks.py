@@ -1,13 +1,19 @@
+import numpy as np
 import pytest
 
 from sar_sim.core import blocks, registry
 from sar_sim.core.blocks import (
     BLOCK_CATEGORIES,
+    CHUNK_AXES,
+    AxisState,
     Domains,
+    ProcessingData,
+    col_span,
     domain_mismatch,
     get_block,
     list_blocks,
     output_domains,
+    row_span,
 )
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.registry import Param, primitive, stage
@@ -52,6 +58,17 @@ class TestBlockDecorator:
         assert fn.__block__.name == "dummy"
         assert fn.__block__.stage == "dummy_stage"
         assert get_block("dummy") is fn.__block__
+
+    def test_chunk_defaults_to_whole(self):
+        assert _block().__block__.chunk == "whole"
+
+    @pytest.mark.parametrize("chunk", CHUNK_AXES)
+    def test_chunk_is_stored(self, chunk):
+        assert _block(chunk=chunk).__block__.chunk == chunk
+
+    def test_unknown_chunk_raises(self):
+        with pytest.raises(ValueError, match="chunk must be one of"):
+            _block(chunk="tiles")
 
     def test_stage_argument_names_the_stage(self):
         owner = _stage("owner")
@@ -179,6 +196,37 @@ class TestCatalogBlocks:
         assert by_name["rcmc"].accepts == Domains("time", "frequency")
         assert by_name["azimuth_compression"].accepts == Domains("time", "frequency")
         assert by_name["point_target_analysis_2d"].accepts == TIME
+
+    def test_chunk_axes(self):
+        load_catalog()
+        assert {b.name: b.chunk for b in list_blocks()} == {
+            "raw_data": "rows",
+            "range_fft": "rows",
+            "range_ifft": "rows",
+            "azimuth_fft": "columns",
+            "azimuth_ifft": "columns",
+            "range_compression": "rows",
+            "squint_correction": "rows",
+            "rcmc": "rows",
+            "azimuth_compression": "rows",
+            "point_target_analysis_2d": "whole",
+        }
+
+
+class TestSpans:
+    def test_spans_follow_the_offsets(self):
+        axis = AxisState("time", 1.0, 0, 10, 10)
+        chunk = ProcessingData(
+            np.zeros((3, 4), np.complex64), axis, axis, row_offset=5, col_offset=2
+        )
+        assert row_span(chunk) == slice(5, 8)
+        assert col_span(chunk) == slice(2, 6)
+
+    def test_whole_matrix_spans_start_at_zero(self):
+        axis = AxisState("time", 1.0, 0, 10, 10)
+        whole = ProcessingData(np.zeros((6, 4), np.complex64), axis, axis)
+        assert row_span(whole) == slice(0, 6)
+        assert col_span(whole) == slice(0, 4)
 
 
 @pytest.mark.usefixtures("isolated")

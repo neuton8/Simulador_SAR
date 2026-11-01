@@ -1,9 +1,11 @@
+import os
 import time
 
 import pytest
 
 from sar_sim.background.manager import JobManager, JobRunningError
 from sar_sim.background.store import NodeStore
+from sar_sim.core.machine import compute_limits, read_machine
 from sar_sim.pipelines.rda import RDA_BLOCKS
 from sar_sim.schemas.processing import ProcessingRequest
 
@@ -43,9 +45,13 @@ def _request(nodes):
     return ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
 
 
+def _limits():
+    return compute_limits(read_machine(), 0, 0, os.environ)
+
+
 @pytest.fixture
 def manager(disk_tmp):
-    jobs = JobManager(NodeStore(disk_tmp / "store", 2**30))
+    jobs = JobManager(NodeStore(disk_tmp / "store", None))
     yield jobs
     jobs.cancel()  # never leave a worker behind
 
@@ -66,7 +72,7 @@ def test_fresh_manager_is_idle(manager):
 
 
 def test_chain_runs_to_done(manager):
-    status = manager.start(_request(CHAIN))
+    status = manager.start(_request(CHAIN), _limits())
     assert status.state == "running"
     assert status.nodes == {"raw": "queued", "rf": "queued", "rc": "queued", "ri": "queued"}
     assert status.id is not None
@@ -79,14 +85,14 @@ def test_chain_runs_to_done(manager):
 
 
 def test_second_start_while_running_is_refused(manager):
-    manager.start(_request(RDA))
+    manager.start(_request(RDA), _limits())
     with pytest.raises(JobRunningError):
-        manager.start(_request(CHAIN))
+        manager.start(_request(CHAIN), _limits())
     assert manager.cancel().state == "cancelled"
 
 
 def test_cancel_stops_the_worker(manager):
-    manager.start(_request(RDA))
+    manager.start(_request(RDA), _limits())
     status = manager.cancel()
     assert status.state == "cancelled"
     assert status.finished_at is not None
@@ -99,9 +105,36 @@ def test_cancel_without_a_job_is_idle(manager):
 
 
 def test_killed_worker_is_reported_as_an_error(manager):
-    manager.start(_request(RDA))
+    manager.start(_request(RDA), _limits())
     manager._process.kill()
     manager._process.join()
     status = manager.current()
     assert status.state == "error"
     assert "exit code -9" in status.error
+
+
+def test_start_removes_what_a_cancelled_job_left(manager):
+    store = manager.store
+    leftover = store.root / "nodes" / ".tmp-abc-1"
+    leftover.mkdir(parents=True)
+    (leftover / "data.npy").write_bytes(b"x")
+    store.scratch.mkdir()
+    (store.scratch / "turned.npy").write_bytes(b"x")
+    manager.start(_request(CHAIN), _limits())
+    assert not leftover.exists()
+    assert not store.scratch.exists() or not (store.scratch / "turned.npy").exists()
+    assert _wait(manager).state == "done"
+
+
+def test_a_cancelled_job_leaves_a_temporary_folder_the_next_start_removes(manager):
+    manager.start(_request(RDA), _limits())
+    nodes = manager.store.root / "nodes"
+    deadline = time.monotonic() + TIMEOUT
+    while not list(nodes.glob(".tmp-*")):
+        assert time.monotonic() < deadline, "The worker never began a node."
+        time.sleep(0.05)
+    assert manager.cancel().state == "cancelled"
+    assert list(nodes.glob(".tmp-*"))
+    manager.start(_request(CHAIN), _limits())
+    assert _wait(manager).state == "done"
+    assert not list(nodes.glob(".tmp-*"))

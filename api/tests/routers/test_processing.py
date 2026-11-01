@@ -405,7 +405,12 @@ class TestSchemaMatchesRegistry:
     def test_raw_data_scenario_fields(self):
         parameters = set(inspect.signature(list_blocks()[0].function).parameters)
         assert list_blocks()[0].name == "raw_data"
-        assert parameters == set(RAW_DATA_FIELDS) | {"presum", "sample_limit"}
+        assert parameters == set(RAW_DATA_FIELDS) | {
+            "presum",
+            "sample_limit",
+            "presum_input_limit",
+            "output_rows",
+        }
 
 
 class TestPresum:

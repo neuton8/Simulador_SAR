@@ -1,4 +1,7 @@
+import dataclasses
+import json
 import math
+import os
 import re
 import time
 
@@ -10,6 +13,7 @@ from sar_sim.background.manager import JobManager
 from sar_sim.background.store import NodeStore
 from sar_sim.background.worker import run_job
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
+from sar_sim.core.machine import compute_limits, read_machine
 from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS
 from sar_sim.schemas.processing import JobOut, ProcessingRequest
@@ -51,11 +55,11 @@ TIMEOUT = 120.0
 @pytest.fixture
 def store(disk_tmp, monkeypatch):
     """Background mode on a disk store: the live cap is 1000 samples."""
-    node_store = NodeStore(disk_tmp / "store", 2**30)
+    node_store = NodeStore(disk_tmp / "store", None)
     jobs = JobManager(node_store)
     monkeypatch.setattr(processing_module, "NODE_STORE", node_store)
     monkeypatch.setattr(processing_module, "JOBS", jobs)
-    monkeypatch.setattr(processing_module, "LIVE_SAMPLE_LIMIT", 1000)
+    monkeypatch.setenv("SAR_SIM_LIVE_SAMPLES", "1000")
     MATRIX_CACHE.clear()
     NODE_VIEW_CACHE.clear()
     yield node_store
@@ -84,7 +88,9 @@ def _store_job(store, nodes, tmp_name="status.json"):
     """Run the job inline into ``store``."""
     request = ProcessingRequest.model_validate(_body(nodes))
     status = store.root.parent / tmp_name
-    run_job(request.model_dump_json(), str(store.root), store.max_bytes, str(status), "inline")
+    limits = compute_limits(read_machine(), 0, 0, os.environ)
+    limits_json = json.dumps(dataclasses.asdict(limits))
+    run_job(request.model_dump_json(), str(store.root), str(status), "inline", limits_json)
     return status
 
 
@@ -114,6 +120,17 @@ class TestLiveMode:
         assert response.status_code == 200
         assert response.json()["sample_limit"] == 2**24
         assert response.json()["background_limit"] == 2**26
+
+    def test_machine_reports_the_limits_and_the_resources(self):
+        response = client.get("/processing/machine")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["live_samples"] == 2**24
+        assert data["background_samples"] == 2**26
+        assert data["job_threads"] == 2
+        assert data["job_ram_bytes"] == 2**28
+        for name in ("physical_cores", "total_ram", "available_ram", "disk_free", "store_bytes"):
+            assert data[name] > 0, name
 
     def test_job_of_a_live_graph_is_refused(self):
         response = client.post("/processing/jobs", json=_body(CHAIN))
@@ -188,7 +205,7 @@ class TestBackgroundMode:
 class TestOverTheBackgroundCap:
     @pytest.fixture(autouse=True)
     def small_cap(self, store, monkeypatch):
-        monkeypatch.setattr(processing_module, "BACKGROUND_SAMPLE_LIMIT", 2000)
+        monkeypatch.setenv("SAR_SIM_BACKGROUND_SAMPLES", "2000")
 
     def test_source_is_an_error_and_the_rest_blocked(self):
         nodes = _by_id(_run(CHAIN))
@@ -217,7 +234,7 @@ class TestJobs:
         processing_module.JOBS._process.join(30)
         info = client.get("/processing/store").json()
         assert info["num_nodes"] == 4
-        assert info["max_bytes"] == 2**30
+        assert info["max_bytes"] == store.budget()
         assert info["total_bytes"] > 0
         assert info["path"] == str(store.root)
         cleared = client.post("/processing/store/clear")

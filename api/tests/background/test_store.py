@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from sar_sim.background.limits import current_limits
 from sar_sim.background.store import NodeStore, data_dir
 from sar_sim.core.blocks import AxisState, ProcessingData
 
@@ -70,6 +71,97 @@ class TestSaveAndLoad:
     def test_max_bytes_must_be_positive(self, tmp_path):
         with pytest.raises(ValueError, match="max_bytes"):
             NodeStore(tmp_path, 0)
+
+
+class TestWriter:
+    @pytest.mark.parametrize("fortran", [False, True])
+    def test_round_trip_keeps_the_order(self, disk_tmp, fortran):
+        store = NodeStore(disk_tmp, 2**30)
+        matrix = _matrix(40, 30)
+        writer = store.begin("k")
+        out = writer.open_matrix(matrix.data.shape, fortran_order=fortran)
+        assert out.flags.f_contiguous == fortran
+        out[...] = matrix.data
+        writer.write_axes(matrix)
+        writer.write_text("view.json", "{}")
+        assert not store.has("k")  # invisible until commit
+        writer.commit()
+        assert store.has("k")
+        loaded = store.open_matrix("k")
+        assert isinstance(loaded.data, np.memmap)
+        assert not loaded.data.flags.writeable
+        assert loaded.data.flags.f_contiguous == fortran
+        assert loaded.data.flags.c_contiguous == (not fortran)
+        np.testing.assert_array_equal(loaded.data, matrix.data)
+        assert loaded.azimuth == matrix.azimuth
+        assert loaded.range == matrix.range
+        assert not [p for p in (store.root / "nodes").iterdir() if p.name.startswith(".tmp-")]
+
+    def test_matrix_is_zero_filled(self, disk_tmp):
+        writer = NodeStore(disk_tmp, 2**30).begin("k")
+        assert not np.any(writer.open_matrix((5, 7), fortran_order=False))
+        writer.abort()
+
+    def test_abort_leaves_nothing(self, disk_tmp):
+        store = NodeStore(disk_tmp, 2**30)
+        writer = store.begin("k")
+        writer.open_matrix((5, 7), fortran_order=False)
+        writer.abort()
+        assert not store.has("k")
+        assert list((store.root / "nodes").iterdir()) == []
+
+    def test_commit_of_an_existing_node_keeps_the_first(self, disk_tmp):
+        store = NodeStore(disk_tmp, 2**30)
+        store.save("k", {"view.json": "first"})
+        writer = store.begin("k")
+        writer.write_text("view.json", "second")
+        writer.commit()
+        assert store.read_text("k", "view.json") == "first"
+        assert list((store.root / "nodes").iterdir()) == [store.root / "nodes" / "k"]
+
+    def test_open_matrix_of_a_missing_node(self, disk_tmp):
+        with pytest.raises(FileNotFoundError):
+            NodeStore(disk_tmp, 2**30).open_matrix("nope")
+
+    def test_clean_temporary_removes_temporary_folders_and_scratch(self, disk_tmp):
+        store = NodeStore(disk_tmp, 2**30)
+        store.save("keep", {"view.json": "{}"})
+        store.begin("running")  # left behind, like a cancelled job
+        (store.scratch).mkdir()
+        (store.scratch / "turned.npy").write_text("x")
+        store.clean_temporary()
+        assert [p.name for p in (store.root / "nodes").iterdir()] == ["keep"]
+        assert not store.scratch.exists()
+
+    def test_clean_temporary_on_an_empty_store(self, disk_tmp):
+        NodeStore(disk_tmp / "missing", 2**30).clean_temporary()
+
+    def test_scratch_is_under_the_root(self, disk_tmp):
+        assert NodeStore(disk_tmp, 2**30).scratch == disk_tmp / "scratch"
+
+
+class TestBudget:
+    def test_fixed_budget(self, tmp_path):
+        assert NodeStore(tmp_path, 12345).budget() == 12345
+
+    def test_machine_derived_budget(self, disk_tmp):
+        store = NodeStore(disk_tmp, None)
+        assert store.budget() == current_limits(store).store_bytes
+
+    def test_evict_uses_the_given_budget(self, tmp_path):
+        store = NodeStore(tmp_path, 2**30)  # roomy, so only the argument can evict
+        for i, key in enumerate("abc"):
+            _blob(store, key, mtime=1_000_000 + i)
+        store.evict(budget=int(2.5 * MIB))
+        assert [store.has(k) for k in "abc"] == [False, True, True]
+
+    def test_evict_follows_a_machine_derived_budget(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SAR_SIM_STORE_BYTES", str(int(2.5 * MIB)))
+        store = NodeStore(tmp_path, None)
+        for i, key in enumerate("abc"):
+            _blob(store, key, mtime=1_000_000 + i)
+        store.evict()
+        assert [store.has(k) for k in "abc"] == [False, True, True]
 
 
 class TestSizes:

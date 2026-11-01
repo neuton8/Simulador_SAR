@@ -739,6 +739,17 @@
             "title": "Nodes",
             "type": "object"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
           "request_key": {
             "anyOf": [
               {
@@ -777,6 +788,60 @@
           "state"
         ],
         "title": "JobOut",
+        "type": "object"
+      },
+      "MachineOut": {
+        "description": "Resources of the API machine and the limits derived from them.",
+        "properties": {
+          "available_ram": {
+            "title": "Available Ram",
+            "type": "integer"
+          },
+          "background_samples": {
+            "title": "Background Samples",
+            "type": "integer"
+          },
+          "disk_free": {
+            "title": "Disk Free",
+            "type": "integer"
+          },
+          "job_ram_bytes": {
+            "title": "Job Ram Bytes",
+            "type": "integer"
+          },
+          "job_threads": {
+            "title": "Job Threads",
+            "type": "integer"
+          },
+          "live_samples": {
+            "title": "Live Samples",
+            "type": "integer"
+          },
+          "physical_cores": {
+            "title": "Physical Cores",
+            "type": "integer"
+          },
+          "store_bytes": {
+            "title": "Store Bytes",
+            "type": "integer"
+          },
+          "total_ram": {
+            "title": "Total Ram",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "physical_cores",
+          "total_ram",
+          "available_ram",
+          "disk_free",
+          "live_samples",
+          "background_samples",
+          "store_bytes",
+          "job_threads",
+          "job_ram_bytes"
+        ],
+        "title": "MachineOut",
         "type": "object"
       },
       "NodeResultOut": {
@@ -3329,9 +3394,31 @@
         ]
       }
     },
+    "/processing/machine": {
+      "get": {
+        "description": "Cores, memory and disk of the API machine and the size limits derived from them.",
+        "operationId": "machine_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Machine Info",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
     "/processing/run": {
       "post": {
-        "description": "Run the processing graph on the raw data of the scenario and render every node.\n\nOver ``LIVE_SAMPLE_LIMIT`` Raw data samples nothing is computed: each node is reported\n``done`` with its stored views or ``pending`` (see the background job endpoints).",
+        "description": "Run the processing graph on the raw data of the scenario and render every node.\n\nOver the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each\nnode is reported ``done`` with its stored views or ``pending`` (see the background job\nendpoints).",
         "operationId": "run_processing",
         "requestBody": {
           "content": {

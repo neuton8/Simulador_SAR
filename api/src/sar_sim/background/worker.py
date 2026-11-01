@@ -1,16 +1,29 @@
-"""Worker process of a background job: runs a processing graph and stores every node."""
+"""Worker process of a background job: runs a processing graph out of core, node by node."""
 
+import errno
+import json
 import os
+import threading
 import time
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
-from sar_sim.background.store import NodeStore
-from sar_sim.core.blocks import ProcessingData, get_block
+from sar_sim.background.chunks import chunk_spans, run_chunked, turned_copy
+from sar_sim.background.store import NodeStore, NodeWriter
+from sar_sim.core.blocks import BlockMeta, ProcessingData, get_block
 from sar_sim.core.catalog import load_catalog
+from sar_sim.core.graph import NodeSpec
+from sar_sim.core.machine import Limits, disk_free
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
 from sar_sim.schemas.raw_data import stage_fields
-from sar_sim.stages.raw_data import BACKGROUND_SAMPLE_LIMIT
+from sar_sim.stages.raw_data import raw_data_grid, raw_output_rows
+
+PROGRESS_INTERVAL = 0.5  # seconds between two progress writes of the status file
+DISK_MARGIN = 1.1  # free disk wanted over the bytes a node writes
+_GIB = 2**30
 
 
 def _write_status(path: Path, status: JobOut) -> None:
@@ -31,15 +44,177 @@ def _started_at(path: Path, job_id: str) -> float:
     return time.time()
 
 
-def run_job(request_json: str, root: str, max_bytes: int, status_path: str, job_id: str) -> None:
-    """Run a processing graph, storing every node not stored yet (worker process entry point).
+class _Reporter:
+    """The job status and its file; every write takes one lock (chunk threads report progress)."""
 
-    Writes ``status_path`` (a ``JobOut`` JSON, replaced atomically) when each node starts and
-    ends. Nodes run in ``graph_order``; a stored node is skipped; only the last computed
-    matrix stays in memory (a parent not held is loaded from the store). A block that raises
-    ``ValueError`` or ``MemoryError`` marks its node ``error`` and its descendants ``blocked``;
-    other branches continue. Any other exception ends the job with state ``error``.
-    The Raw data block gets ``sample_limit=BACKGROUND_SAMPLE_LIMIT``.
+    def __init__(self, path: Path, status: JobOut) -> None:
+        self.status = status
+        self._path = path
+        self._lock = threading.Lock()
+        self._last = 0.0
+
+    def write(self) -> None:
+        """Write the status now."""
+        with self._lock:
+            _write_status(self._path, self.status)
+            self._last = time.monotonic()
+
+    def progress(self, fraction: float) -> None:
+        """Set the running block's fraction; written at most every ``PROGRESS_INTERVAL`` s (the
+        last one, 1.0, always)."""
+        with self._lock:
+            self.status.progress = fraction
+            now = time.monotonic()
+            if fraction < 1.0 and now - self._last < PROGRESS_INTERVAL:
+                return
+            _write_status(self._path, self.status)
+            self._last = now
+
+
+def _gib(n: float) -> str:
+    return f"{n / _GIB:.2f} GiB"
+
+
+def _check_disk(root: Path, title: str, rows: int, cols: int, extra_bytes: int = 0) -> None:
+    """Raise ValueError when the free disk cannot hold a ``rows`` x ``cols`` complex64 node
+    (plus ``extra_bytes``) with ``DISK_MARGIN`` to spare."""
+    needed = DISK_MARGIN * (rows * cols * 8 + extra_bytes)
+    free = disk_free(root)
+    if free < needed:
+        raise ValueError(
+            f"Not enough disk space for {title}: needs {_gib(needed)}, {_gib(free)} free."
+        )
+
+
+def _output_shape_estimate(
+    meta: BlockMeta, params: Mapping[str, Any], rows: int, cols: int
+) -> tuple[int, int]:
+    """Rows and columns the block writes, estimated from its input (an FFT with zero padding
+    doubles its transform axis)."""
+    if params.get("zero_padding"):
+        if meta.name == "range_fft":
+            return rows, 2 * cols
+        if meta.name == "azimuth_fft":
+            return 2 * rows, cols
+    return rows, cols
+
+
+def _store_views(writer: NodeWriter, spec: NodeSpec, result: ProcessingData) -> None:
+    """Render the views of a committed-to-be matrix (read back from its memmap) into the node."""
+    rows, cols = result.data.shape
+    writer.write_text("view.json", render_node_view(result).model_dump_json())
+    writer.write_text(
+        "phase.json", render_image(result, "phase", (0, rows), (0, cols)).model_dump_json()
+    )
+    if spec.block == "raw_data":
+        writer.write_text(
+            "real.json", render_image(result, "real", (0, rows), (0, cols)).model_dump_json()
+        )
+    writer.write_axes(result)
+
+
+def _run_node(
+    spec: NodeSpec,
+    meta: BlockMeta,
+    key: str,
+    parent_key: str | None,
+    kwargs: dict[str, Any],
+    grid: Mapping[str, Any],
+    store: NodeStore,
+    limits: Limits,
+    reporter: _Reporter,
+) -> None:
+    """Compute one node and store it (raises ValueError, MemoryError or OSError)."""
+    budget = limits.job_ram_bytes // limits.job_threads
+    scratch_file: Path | None = None
+    writer: NodeWriter | None = None
+    try:
+        if meta.chunk == "whole":  # a sink reads the parent memmap directly
+            assert parent_key is not None
+            report = meta.function(store.open_matrix(parent_key), **kwargs)
+            store.save(key, {"analysis.json": render_analysis(report).model_dump_json()})
+            return
+        axis = meta.chunk
+        if parent_key is None:
+            first_out, count = raw_output_rows(
+                int(grid["first_pulse"]),
+                int(grid["num_pulses"]),
+                int(grid["num_samples"]),
+                int(spec.params["presum"]),
+                kwargs["flight_start"] is not None,
+                kwargs["sample_limit"],
+                kwargs["presum_input_limit"],
+            )
+            rows, cols = count, int(grid["num_samples"])
+            _check_disk(
+                store.root, meta.title, *_output_shape_estimate(meta, spec.params, rows, cols)
+            )
+            spans = chunk_spans(rows, cols, budget)
+            source = None
+        else:
+            parent = store.open_matrix(parent_key)
+            rows, cols = parent.data.shape
+            flags = parent.data.flags
+            turn = not (flags.c_contiguous if axis == "rows" else flags.f_contiguous)
+            _check_disk(
+                store.root,
+                meta.title,
+                *_output_shape_estimate(meta, spec.params, rows, cols),
+                extra_bytes=rows * cols * 8 if turn else 0,
+            )
+            if turn:
+                scratch_file = store.scratch / f"{key}.npy"
+                scratch_file.parent.mkdir(parents=True, exist_ok=True)
+                parent = replace(
+                    parent, data=turned_copy(parent.data, scratch_file, axis == "columns")
+                )
+            lines, line_samples = (rows, cols) if axis == "rows" else (cols, rows)
+            spans = chunk_spans(lines, line_samples, budget)
+            source = parent
+        reporter.progress(0.0)
+        writer = store.begin(key)
+        result = run_chunked(
+            meta.function,
+            kwargs,
+            source,
+            axis,
+            spans,
+            writer.open_matrix,
+            limits.job_threads,
+            reporter.progress,
+        )
+        _store_views(writer, spec, result)
+        writer.commit()
+        writer = None
+    except BaseException:
+        if writer is not None:
+            writer.abort()
+        raise
+    finally:
+        if scratch_file is not None:
+            scratch_file.unlink(missing_ok=True)
+
+
+def run_job(request_json: str, root: str, status_path: str, job_id: str, limits_json: str) -> None:
+    """Run a processing graph out of core, storing every node not stored yet.
+
+    ``limits_json`` = ``json.dumps(dataclasses.asdict(limits))`` from the manager. Per node in
+    ``graph_order``: a node whose parent did not finish is ``blocked``, a stored node is
+    ``done`` without running, a block that raises ``ValueError`` or ``MemoryError`` marks its
+    node ``error`` and its descendants ``blocked`` (other branches continue); any other
+    exception ends the job with state ``error``. A source runs ``run_chunked`` over output
+    rows. A rows/columns block opens its parent with ``store.open_matrix``; if the parent's
+    order differs from the block's axis it uses ``turned_copy`` into ``store.scratch`` (deleted
+    when the node ends). A ``whole`` block (sink) gets the parent memmap directly. Before
+    opening an output, ``disk_free(root) < 1.1 * rows * cols * 8`` (rows/cols estimated as the
+    input's, doubled along the transform axis for FFT blocks with ``zero_padding``) fails the
+    node with ``Not enough disk space for <title>: needs <x> GiB, <y> GiB free.``; an
+    ``OSError`` with ``errno.ENOSPC`` fails it with ``Disk full while writing <title>.``.
+    ``status.progress`` is the running block's fraction, written at most every 0.5 s (under a
+    lock). Views are rendered from the committed memmap (``render_node_view``, ``phase``,
+    ``real`` for raw_data), written before ``commit``. After each node:
+    ``store.evict(keep=protected, budget=limits.store_bytes)``. The Raw data block gets
+    ``sample_limit=background_samples``, ``presum_input_limit=presum_input_samples``.
 
     Parameters
     ----------
@@ -47,89 +222,81 @@ def run_job(request_json: str, root: str, max_bytes: int, status_path: str, job_
         The ``ProcessingRequest`` as JSON.
     root : str
         Folder of the node store.
-    max_bytes : int
-        Store budget; the worker evicts down to it after each save.
     status_path : str
         File the status is written to.
     job_id : str
         Identifier written in the status.
+    limits_json : str
+        The ``Limits`` of the manager as JSON (a dict of its fields).
     """
     load_catalog()
     request = ProcessingRequest.model_validate_json(request_json)
-    store = NodeStore(Path(root), max_bytes)
+    limits = Limits(**json.loads(limits_json))
+    store = NodeStore(Path(root), None)
     path = Path(status_path)
     order, keys = graph_order(request)
-    fields = stage_fields(request.scenario) | {"sample_limit": BACKGROUND_SAMPLE_LIMIT}
+    scene = stage_fields(request.scenario)
+    grid = raw_data_grid(**scene)
+    fields = scene | {
+        "sample_limit": limits.background_samples,
+        "presum_input_limit": limits.presum_input_samples,
+        "output_rows": None,
+    }
     protected = set(keys.values())
 
-    status = JobOut(
-        state="running",
-        id=job_id,
-        request_key=request_key(request),
-        nodes={n.id: "queued" for n in order},
-        started_at=_started_at(path, job_id),
+    reporter = _Reporter(
+        path,
+        JobOut(
+            state="running",
+            id=job_id,
+            request_key=request_key(request),
+            nodes={n.id: "queued" for n in order},
+            started_at=_started_at(path, job_id),
+        ),
     )
-    _write_status(path, status)
+    status = reporter.status
+    reporter.write()
 
     try:
-        held_key: str | None = None
-        held: ProcessingData | None = None
         for spec in order:
             if spec.input is not None and status.nodes[spec.input] != "done":
                 status.nodes[spec.id] = "blocked"
-                _write_status(path, status)
+                reporter.write()
                 continue
             if store.has(keys[spec.id]):
                 status.nodes[spec.id] = "done"
-                _write_status(path, status)
+                reporter.write()
                 continue
             meta = get_block(spec.block)
             status.nodes[spec.id] = "running"
             status.current_title = meta.title
-            _write_status(path, status)
+            status.progress = None
+            reporter.write()
             kwargs = {n: fields[n] for n in meta.scenario} | dict(spec.params)
+            parent_key = None if spec.input is None else keys[spec.input]
             try:
-                if spec.input is None:
-                    result = meta.function(**kwargs)
-                else:
-                    parent_key = keys[spec.input]
-                    if held_key != parent_key or held is None:
-                        held, held_key = None, None  # free the old matrix before loading
-                        held = store.load_matrix(parent_key)
-                        held_key = parent_key
-                    result = meta.function(held, **kwargs)
+                _run_node(
+                    spec, meta, keys[spec.id], parent_key, kwargs, grid, store, limits, reporter
+                )
             except (ValueError, MemoryError) as exc:
                 status.nodes[spec.id] = "error"
                 status.errors[spec.id] = str(exc) or type(exc).__name__
-                status.current_title = None
-                _write_status(path, status)
-                continue
-            if isinstance(result, ProcessingData):
-                rows, cols = result.data.shape
-                files = {
-                    "view.json": render_node_view(result).model_dump_json(),
-                    "phase.json": render_image(
-                        result, "phase", (0, rows), (0, cols)
-                    ).model_dump_json(),
-                }
-                if spec.block == "raw_data":
-                    files["real.json"] = render_image(
-                        result, "real", (0, rows), (0, cols)
-                    ).model_dump_json()
-                store.save(keys[spec.id], files, result)
-                held, held_key = result, keys[spec.id]
+            except OSError as exc:
+                if exc.errno != errno.ENOSPC:
+                    raise
+                status.nodes[spec.id] = "error"
+                status.errors[spec.id] = f"Disk full while writing {meta.title}."
             else:
-                store.save(
-                    keys[spec.id], {"analysis.json": render_analysis(result).model_dump_json()}
-                )
-            store.evict(keep=protected)
-            status.nodes[spec.id] = "done"
+                store.evict(keep=protected, budget=limits.store_bytes)
+                status.nodes[spec.id] = "done"
             status.current_title = None
-            _write_status(path, status)
+            status.progress = None
+            reporter.write()
         status.state = "done"
     except Exception as exc:  # any failure must end the job with a status
         status.state = "error"
         status.error = f"{type(exc).__name__}: {exc}"
     status.current_title = None
+    status.progress = None
     status.finished_at = time.time()
-    _write_status(path, status)
+    reporter.write()

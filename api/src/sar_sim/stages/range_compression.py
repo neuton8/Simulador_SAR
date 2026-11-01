@@ -31,6 +31,7 @@ from sar_sim.primitives.signal.window import (
     accepts=Domains("frequency", None),
     produces=Domains(None, None),
     scenario=("pulse_duration", "chirp_rate", "sampling_rate"),
+    chunk="rows",
 )
 @stage(
     name="range_compression",

@@ -19,6 +19,7 @@ export type ProcessingNode = ProcessingRequest["nodes"][number];
 export type ProcessingOut = components["schemas"]["ProcessingOut"];
 export type JobOut = components["schemas"]["JobOut"];
 export type StoreOut = components["schemas"]["StoreOut"];
+export type MachineOut = components["schemas"]["MachineOut"];
 export type ImageRequest = components["schemas"]["ImageRequest"];
 export type ImageOut = components["schemas"]["ImageOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
@@ -114,6 +115,10 @@ export async function cancelJob(): Promise<JobOut> {
 
 export async function fetchStore(signal?: AbortSignal): Promise<StoreOut> {
   return unwrap(await api.GET("/processing/store", { signal }));
+}
+
+export async function fetchMachine(signal?: AbortSignal): Promise<MachineOut> {
+  return unwrap(await api.GET("/processing/machine", { signal }));
 }
 
 export async function clearStore(): Promise<StoreOut> {

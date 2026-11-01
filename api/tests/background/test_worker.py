@@ -1,11 +1,20 @@
 import dataclasses
+import errno
+import json
+import os
+
+import numpy as np
 
 import sar_sim.background.worker as worker_module
 import sar_sim.core.blocks as blocks_module
 from sar_sim.background.store import NodeStore
 from sar_sim.background.worker import run_job
 from sar_sim.core.blocks import get_block
-from sar_sim.pipelines.rda import RDA_BLOCKS
+from sar_sim.core.cache import LruCache
+from sar_sim.core.graph import evaluate
+from sar_sim.core.machine import compute_limits, read_machine
+from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
+from sar_sim.render.views import render_analysis
 from sar_sim.schemas.processing import (
     JobOut,
     NodeView,
@@ -14,6 +23,7 @@ from sar_sim.schemas.processing import (
     graph_order,
     request_key,
 )
+from sar_sim.schemas.raw_data import stage_fields
 
 SCENARIO = {
     "altitude": 10e3,
@@ -36,28 +46,61 @@ CHAIN = [
     {"id": "rc", "block": "range_compression", "input": "rf"},
     {"id": "ri", "block": "range_ifft", "input": "rc"},
 ]
-RDA = [
-    {"id": "raw", "block": "raw_data"},
-    *[
-        {"id": name, "block": name, "input": "raw" if i == 0 else RDA_BLOCKS[i - 1]}
-        for i, name in enumerate(RDA_BLOCKS)
-    ],
-    {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_ifft"},
-]
 
 
-def _job(disk_tmp, nodes, store=None):
+def _rda(blocks):
+    return [
+        {"id": "raw", "block": "raw_data"},
+        *[
+            {"id": name, "block": name, "input": "raw" if i == 0 else blocks[i - 1]}
+            for i, name in enumerate(blocks)
+        ],
+        {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_ifft"},
+    ]
+
+
+RDA = _rda(RDA_BLOCKS)
+RDA_SQUINT = _rda(RDA_SQUINT_BLOCKS)
+
+
+def _limits(**overrides):
+    """Limits with a small job RAM (many chunks) and 3 threads."""
+    env = {
+        **os.environ,
+        "SAR_SIM_JOB_RAM_BYTES": "8388608",
+        "SAR_SIM_JOB_THREADS": "3",
+        **overrides,
+    }
+    return compute_limits(read_machine(), 0, 0, env)
+
+
+def _job(disk_tmp, nodes, store=None, limits=None):
     """Run a job inline; returns its final status and the store."""
     request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
-    store = store or NodeStore(disk_tmp / "store", 2**30)
+    store = store or NodeStore(disk_tmp / "store", None)
     status_path = disk_tmp / "status.json"
-    run_job(request.model_dump_json(), str(store.root), store.max_bytes, str(status_path), "job1")
+    limits_json = json.dumps(dataclasses.asdict(limits or _limits()))
+    run_job(request.model_dump_json(), str(store.root), str(status_path), "job1", limits_json)
     return JobOut.model_validate_json(status_path.read_text()), store
 
 
 def _keys(nodes):
     request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
     return graph_order(request)[1]
+
+
+def _live(nodes):
+    """Evaluate every node of the graph in memory, as the live mode does."""
+    request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+    order, keys = graph_order(request)
+    by_id = {n.id: n for n in order}
+    fields = stage_fields(request.scenario) | {
+        "sample_limit": 2**24,
+        "presum_input_limit": 2**27,
+        "output_rows": None,
+    }
+    cache = LruCache(64, 2**33, lambda d: getattr(d, "nbytes", 0))
+    return {n.id: evaluate(n.id, by_id, keys, fields, cache) for n in order}
 
 
 class TestChain:
@@ -68,6 +111,7 @@ class TestChain:
         assert status.nodes == {"raw": "done", "rf": "done", "rc": "done", "ri": "done"}
         assert status.errors == {}
         assert status.current_title is None
+        assert status.progress is None
         assert status.started_at is not None
         assert status.finished_at is not None
         assert status.request_key == request_key(
@@ -88,11 +132,95 @@ class TestChain:
     def test_rerun_saves_nothing(self, disk_tmp, monkeypatch):
         _, store = _job(disk_tmp, CHAIN)
         calls = []
-        monkeypatch.setattr(NodeStore, "save", lambda *args, **kwargs: calls.append(args))
+        monkeypatch.setattr(NodeStore, "begin", lambda *args, **kwargs: calls.append(args))
         status, _ = _job(disk_tmp, CHAIN, store)
         assert calls == []
         assert status.state == "done"
         assert set(status.nodes.values()) == {"done"}
+
+    def test_chunked_chain_equals_the_live_run(self, disk_tmp):
+        _, store = _job(disk_tmp, CHAIN)
+        keys = _keys(CHAIN)
+        live = _live(CHAIN)
+        for node in CHAIN:
+            stored = store.open_matrix(keys[node["id"]])
+            peak = float(np.abs(live[node["id"]].data).max())
+            np.testing.assert_allclose(
+                stored.data, live[node["id"]].data, rtol=1e-4, atol=1e-5 * peak
+            )
+            assert stored.azimuth == live[node["id"]].azimuth
+            assert stored.range == live[node["id"]].range
+
+
+class TestRda:
+    def test_stored_matrices_equal_the_live_run(self, disk_tmp):
+        status, store = _job(disk_tmp, RDA)
+        assert status.state == "done"
+        assert set(status.nodes.values()) == {"done"}
+        keys = _keys(RDA)
+        live = _live(RDA)
+        stored = store.open_matrix(keys["azimuth_ifft"])
+        peak = float(np.abs(live["azimuth_ifft"].data).max())
+        np.testing.assert_allclose(
+            stored.data, live["azimuth_ifft"].data, rtol=1e-4, atol=1e-5 * peak
+        )
+
+        report = PointTargetAnalysisOut.model_validate_json(
+            store.read_text(keys["pta"], "analysis.json")
+        )
+        expected = render_analysis(live["pta"])
+        assert len(report.targets) == len(expected.targets) == 1
+        errors = {}
+        for name, value in report.targets[0].model_dump(exclude={"chip_png"}).items():
+            reference = getattr(expected.targets[0], name)
+            if isinstance(value, float):
+                errors[name] = abs(value - reference) / max(abs(reference), 1e-12)
+        # The matrices agree to a few float32 ulps of the peak, which moves the ISLR (a ratio of
+        # tiny sidelobe energies) by about 1e-6 relative.
+        assert errors
+        assert max(errors.values()) < 1e-5, errors
+        assert not (store.root / "nodes" / keys["pta"] / "data.npy").exists()
+
+    def test_storage_order_follows_the_block_axis(self, disk_tmp):
+        _, store = _job(disk_tmp, RDA)
+        keys = _keys(RDA)
+        for name in ("azimuth_fft", "azimuth_ifft"):
+            flags = store.open_matrix(keys[name]).data.flags
+            assert flags.f_contiguous and not flags.c_contiguous, name
+        for name in ("raw", "range_fft", "range_compression", "range_ifft", "rcmc"):
+            flags = store.open_matrix(keys[name]).data.flags
+            assert flags.c_contiguous and not flags.f_contiguous, name
+        assert not store.scratch.exists() or list(store.scratch.iterdir()) == []
+
+    def test_squinted_rda_equals_the_live_run(self, disk_tmp):
+        status, store = _job(disk_tmp, RDA_SQUINT)
+        assert set(status.nodes.values()) == {"done"}
+        keys = _keys(RDA_SQUINT)
+        live = _live(RDA_SQUINT)
+        for name in ("squint_correction", "azimuth_ifft"):
+            stored = store.open_matrix(keys[name])
+            peak = float(np.abs(live[name].data).max())
+            np.testing.assert_allclose(stored.data, live[name].data, rtol=1e-4, atol=1e-5 * peak)
+        assert store.open_matrix(keys["squint_correction"]).squint_corrected
+
+
+class TestProgress:
+    def test_progress_is_reported_while_a_block_runs_and_cleared_after(self, disk_tmp, monkeypatch):
+        seen = []
+        original = worker_module._write_status
+
+        def record(path, status):
+            seen.append((status.current_title, status.progress))
+            original(path, status)
+
+        monkeypatch.setattr(worker_module, "PROGRESS_INTERVAL", 0)
+        monkeypatch.setattr(worker_module, "_write_status", record)
+        status, _ = _job(disk_tmp, CHAIN)
+        fractions = [p for title, p in seen if title == "Range FFT" and p is not None]
+        assert len(fractions) > 2
+        assert fractions[-1] == 1.0
+        assert fractions == sorted(fractions)
+        assert status.progress is None
 
 
 class TestFailures:
@@ -109,13 +237,22 @@ class TestFailures:
         assert status.nodes == {"raw": "done", "rf": "error", "rc": "blocked", "ri": "blocked"}
         assert status.errors == {"rf": "boom"}
         assert store.num_nodes() == 1
+        assert [p.name for p in (store.root / "nodes").iterdir() if p.name.startswith(".")] == []
 
-    def test_background_cap_stops_the_source(self, disk_tmp, monkeypatch):
-        monkeypatch.setattr(worker_module, "BACKGROUND_SAMPLE_LIMIT", 1000)
-        status, store = _job(disk_tmp, CHAIN)
+    def test_background_cap_stops_the_source(self, disk_tmp):
+        limits = _limits(SAR_SIM_BACKGROUND_SAMPLES="1000")
+        status, store = _job(disk_tmp, CHAIN, limits=limits)
         assert status.nodes == {"raw": "error", "rf": "blocked", "rc": "blocked", "ri": "blocked"}
         assert "the limit is 1000" in status.errors["raw"]
         assert store.num_nodes() == 0
+
+    def test_presum_input_cap_stops_the_source(self, disk_tmp):
+        nodes = [{"id": "raw", "block": "raw_data", "presum": 2}, *CHAIN[1:]]
+        limits = _limits(SAR_SIM_PRESUM_INPUT_SAMPLES="1000")
+        status, _ = _job(disk_tmp, nodes, limits=limits)
+        assert status.nodes["raw"] == "error"
+        assert "before presumming" in status.errors["raw"]
+        assert "the limit is 1000" in status.errors["raw"]
 
     def test_unexpected_exception_ends_the_job(self, disk_tmp, monkeypatch):
         def crash(*args, **kwargs):
@@ -130,9 +267,43 @@ class TestFailures:
         assert status.error == "RuntimeError: crash"
         assert status.finished_at is not None
 
+    def test_no_disk_space_fails_the_node(self, disk_tmp, monkeypatch):
+        monkeypatch.setattr(worker_module, "disk_free", lambda path: 0)
+        status, store = _job(disk_tmp, CHAIN)
+        assert status.nodes == {"raw": "error", "rf": "blocked", "rc": "blocked", "ri": "blocked"}
+        assert status.errors["raw"].startswith("Not enough disk space for Raw data: needs ")
+        assert store.num_nodes() == 0
+
+    def test_disk_full_while_writing_fails_the_node(self, disk_tmp, monkeypatch):
+        def full(*args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        meta = get_block("range_fft")
+        monkeypatch.setitem(
+            blocks_module._BLOCKS, "range_fft", dataclasses.replace(meta, function=full)
+        )
+        status, store = _job(disk_tmp, CHAIN)
+        assert status.state == "done"
+        assert status.nodes["rf"] == "error"
+        assert status.errors["rf"] == "Disk full while writing Range FFT."
+        assert status.nodes["rc"] == "blocked"
+        assert [p.name for p in (store.root / "nodes").iterdir() if p.name.startswith(".")] == []
+
+    def test_other_os_errors_end_the_job(self, disk_tmp, monkeypatch):
+        def denied(*args, **kwargs):
+            raise PermissionError(errno.EACCES, "denied")
+
+        meta = get_block("range_fft")
+        monkeypatch.setitem(
+            blocks_module._BLOCKS, "range_fft", dataclasses.replace(meta, function=denied)
+        )
+        status, _ = _job(disk_tmp, CHAIN)
+        assert status.state == "error"
+        assert status.error.startswith("PermissionError")
+
 
 class TestGraphs:
-    def test_fan_out_loads_the_parent_from_disk(self, disk_tmp):
+    def test_fan_out_turns_the_parent_for_a_column_block(self, disk_tmp):
         nodes = [
             {"id": "raw", "block": "raw_data"},
             {"id": "rf", "block": "range_fft", "input": "raw"},
@@ -142,12 +313,4 @@ class TestGraphs:
         assert status.nodes == {"raw": "done", "rf": "done", "af": "done"}
         view = NodeView.model_validate_json(store.read_text(_keys(nodes)["af"], "view.json"))
         assert view.num_rows > 4591
-
-    def test_rda_with_point_target_analysis(self, disk_tmp):
-        status, store = _job(disk_tmp, RDA)
-        assert status.state == "done"
-        assert set(status.nodes.values()) == {"done"}
-        key = _keys(RDA)["pta"]
-        report = PointTargetAnalysisOut.model_validate_json(store.read_text(key, "analysis.json"))
-        assert len(report.targets) == 1
-        assert not (store.root / "nodes" / key / "data.npy").exists()
+        assert not store.scratch.exists() or list(store.scratch.iterdir()) == []

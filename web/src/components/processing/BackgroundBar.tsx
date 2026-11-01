@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import type { ProcessingOut, ProcessingRequest } from "@/lib/api/client";
+import { formatBytes, formatSamples } from "@/lib/units";
 import type { BackgroundJob } from "@/lib/useBackgroundJob";
 
 interface BackgroundBarProps {
@@ -15,8 +16,6 @@ interface BackgroundBarProps {
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40 disabled:hover:border-white/15 disabled:hover:text-[var(--color-muted)]";
 
-const GIB = 2 ** 30;
-
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
@@ -24,7 +23,7 @@ function clock(seconds: number): string {
 
 /** Run, progress and store of a graph that runs in the background: the bar under the Processing header. */
 export function BackgroundBar({ out, request, background }: BackgroundBarProps) {
-  const { job, store, error } = background;
+  const { job, store, machine, error } = background;
   const running = job?.state === "running";
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -43,9 +42,16 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
   return (
     <GlassPanel radius={16} className="space-y-2 px-4 py-3 text-sm">
       <p className="text-xs text-[var(--color-muted)]">
-        Background mode · {out.raw_samples.toLocaleString("en-US")} samples, over the live cap of 2^24: the graph runs
-        only when you press Run, and its views are static.
+        Background mode · {formatSamples(out.raw_samples)} samples, over the live cap of {formatSamples(out.live_limit)}:
+        the graph runs only when you press Run, and its views are static.
       </p>
+      {machine && (
+        <p className="text-xs text-[var(--color-muted)] tabular-nums">
+          {machine.physical_cores} cores · {formatBytes(machine.total_ram)} RAM · store {formatBytes(machine.store_bytes)}{" "}
+          · live ≤ {formatSamples(machine.live_samples)} · background ≤ {formatSamples(machine.background_samples)} ·{" "}
+          {machine.job_threads} threads
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -58,7 +64,8 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
         {running &&
           (matches ? (
             <span className="text-xs tabular-nums">
-              Block {Math.min(finished + 1, total)}/{total}: {job?.current_title ?? "…"} · {clock(elapsed)}
+              Block {Math.min(finished + 1, total)}/{total}: {job?.current_title ?? "…"}
+              {job?.progress != null && ` ${Math.round(100 * job.progress)} %`} · {clock(elapsed)}
             </span>
           ) : (
             <span className="text-xs text-amber-300">A job for an earlier version of the graph is running</span>
@@ -73,7 +80,7 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
         <span className="ml-auto flex items-center gap-3 text-xs text-[var(--color-muted)] tabular-nums">
           {store && (
             <span>
-              Stored {(store.total_bytes / GIB).toFixed(1)} of {(store.max_bytes / GIB).toFixed(0)} GiB
+              Stored {formatBytes(store.total_bytes)} of {formatBytes(store.max_bytes)}
             </span>
           )}
           <button
