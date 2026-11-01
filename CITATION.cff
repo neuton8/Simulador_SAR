@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "SAR Simulator"
+abstract: >-
+  An interactive SAR (Synthetic Aperture Radar) simulator: design the signal,
+  define the imaging area and follow the processing chain to the focused image,
+  with every equation shown next to the code that computes it.
+authors:
+  - given-names: Neuton
+    family-names: Severo
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/neuton8/Simulador_SAR"
+keywords:
+  - synthetic aperture radar
+  - SAR
+  - signal processing
+  - range-Doppler algorithm
+  - simulation

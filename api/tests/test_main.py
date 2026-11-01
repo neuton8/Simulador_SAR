@@ -24,6 +24,8 @@ def test_openapi_export_writes_paths(tmp_path):
     main([str(out)])
     paths = json.loads(out.read_text())["paths"]
     assert {
-        "/catalog", "/stages/signal_design", "/stages/point_target_analysis",
+        "/catalog",
+        "/stages/signal_design",
+        "/stages/point_target_analysis",
         "/stages/phase_error_analysis",
     } <= set(paths)

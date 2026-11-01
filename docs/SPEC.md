@@ -6,7 +6,7 @@ Source of truth for project decisions. Read this before adding any feature. Open
 A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defines the imaging area, and follows the processing chain to the final image. Local-only research tool for now; it may later be sent to the advisor, so keep it deployable (configurable API URL, no hardcoded paths).
 
 ## Stack
-- Backend: Python, FastAPI, NumPy/SciPy. Tooling: `uv`, `ruff`, `pytest`.
+- Backend: Python 3.14 (`api/.python-version`), FastAPI, NumPy/SciPy. Tooling: `uv`, `ruff`, `pytest`.
 - Frontend: Next.js (App Router), TypeScript strict, pnpm, Tailwind.
 - Language: English for UI text, code, identifiers, comments and docs.
 
@@ -159,6 +159,7 @@ Design (grilling session, see DECISIONS.md): the Processing workspace is a block
 
 ## Testing
 - `pytest` validates code behavior (tests mirror `primitives/` and `stages/`).
+- CI (`.github/workflows/ci.yml`, GitHub Actions) runs on pushes to `master` and on pull requests: the `api` job (ruff check, ruff format --check, pytest on Python 3.14) and the `web` job (pnpm lint, typecheck, build, and a check that `openapi.json` and `schema.d.ts` match the API).
 - The user validates the app visually.
 - Use the `primitive-function` skill to write primitives and their tests; the `docstring-test-generator` agent audits docstrings and fills missing tests.
 
@@ -173,14 +174,20 @@ Shared agent rules live in `AGENTS.md`, which Codex and Copilot read natively an
 Simulador_SAR/
 ├── AGENTS.md                  # agent rules shared by Claude Code, Codex, Gemini CLI, Copilot
 ├── CLAUDE.md                  # imports AGENTS.md + Claude Code notes
-├── README.md                  # quick start: Docker, ./dev.sh, tests
+├── README.md                  # overview, screenshots, quick start: Docker, ./dev.sh, tests
+├── CONTRIBUTING.md            # contributor guide for people
+├── LICENSE                    # MIT
+├── CITATION.cff               # citation metadata (GitHub "Cite this repository")
+├── .editorconfig
+├── .github/workflows/ci.yml   # CI: ruff, pytest, eslint, tsc, next build, API types drift
 ├── .claude/                   # skills/, agents/, agent-memory/, settings.json
 ├── .agents/skills             # symlink to .claude/skills (Codex, Gemini CLI)
 ├── .gemini/settings.json      # makes Gemini CLI read AGENTS.md
 ├── dev.sh                     # starts API + web together
 ├── compose.yaml               # production images of api + web (docker compose up --build)
-├── docs/                      # SPEC.md, DECISIONS.md, PLANNING_TEMPLATE.md
+├── docs/                      # SPEC.md, DECISIONS.md, PLANNING_TEMPLATE.md, images/ (README screenshots)
 ├── api/                       # Python / FastAPI (uv project)
+│   ├── .python-version        # 3.14
 │   ├── Dockerfile             # python:3.14-slim + uv, uvicorn
 │   ├── pyproject.toml
 │   ├── src/sar_sim/

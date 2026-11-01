@@ -1,7 +1,7 @@
 """Request and response models of the signal stages."""
 
 import math
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -26,7 +26,7 @@ class SignalDesignParams(BaseModel, frozen=True):
     taylor_sidelobe_level: float = Field(30.0, gt=0, le=120, allow_inf_nan=False)
 
     @model_validator(mode="after")
-    def _limit_pulse_samples(self) -> "SignalDesignParams":
+    def _limit_pulse_samples(self) -> Self:
         n = round(self.pulse_duration * self.sampling_rate)
         if n > MAX_PULSE_SAMPLES:
             raise ValueError(
@@ -52,7 +52,7 @@ class PhaseErrorParams(PointTargetParams):
     chirp_rate_error: float = Field(0.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
-    def _limit_qpe(self) -> "PhaseErrorParams":
+    def _limit_qpe(self) -> Self:
         qpe = abs(quadratic_phase_error(self.chirp_rate_error, self.pulse_duration))
         if qpe > MAX_QPE:
             raise ValueError(
