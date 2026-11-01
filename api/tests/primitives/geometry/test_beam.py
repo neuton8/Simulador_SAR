@@ -6,6 +6,7 @@ import pytest
 from sar_sim.primitives.geometry.beam import (
     beam_edge_angles,
     beamwidth,
+    equivalent_length,
     footprint_boundary,
     real_aperture_resolution,
 )
@@ -40,6 +41,19 @@ class TestBeamwidth:
 
     def test_metadata(self):
         _check_metadata(beamwidth)
+
+
+class TestEquivalentLength:
+    def test_inverts_beamwidth(self):
+        # L_eq = 0.886 lambda / (0.886 lambda / L) = L
+        assert equivalent_length(LAMBDA, beamwidth(LAMBDA, 1.0)) == pytest.approx(1.0, rel=1e-15)
+
+    def test_value(self):
+        # 0.886 * 0.0318928 / 0.035868 = 0.78785 m
+        assert equivalent_length(LAMBDA, 0.035868) == pytest.approx(0.78784, rel=1e-4)
+
+    def test_metadata(self):
+        _check_metadata(equivalent_length)
 
 
 class TestBeamEdgeAngles:
@@ -161,6 +175,14 @@ class TestValidation:
     def test_footprint_num_points(self):
         with pytest.raises(ValueError, match="num_points"):
             footprint_boundary(H, THETA_L, SQUINT, THETA_AZ, THETA_EL, 0.0, num_points=4)
+
+    def test_equivalent_length_wavelength(self):
+        with pytest.raises(ValueError, match="wavelength"):
+            equivalent_length(0.0, THETA_AZ)
+
+    def test_equivalent_length_beamwidth(self):
+        with pytest.raises(ValueError, match="beamwidth"):
+            equivalent_length(LAMBDA, 0.0)
 
     def test_real_aperture_range(self):
         with pytest.raises(ValueError, match="beam_center_range"):

@@ -3,6 +3,7 @@ import math
 import numpy as np
 import pytest
 
+from sar_sim.primitives.echo.antenna import antenna_planes
 from sar_sim.stages.antenna_pattern import antenna_pattern
 
 AIRCRAFT = dict(
@@ -15,6 +16,23 @@ AIRCRAFT = dict(
     antenna_height=0.24,
 )
 G = 10e3 * math.tan(math.radians(70.5))
+LAM = 299_792_458.0 / 9.4e9
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
 
 
 class TestAntennaPattern:
@@ -59,3 +77,18 @@ class TestAntennaPattern:
     def test_unknown_pattern(self):
         with pytest.raises(ValueError, match="beam_pattern"):
             antenna_pattern(**AIRCRAFT, beam_pattern="rect")
+
+    def test_phased_array_supports_and_peak(self):
+        az, el = antenna_planes("array", LAM, 1.0, 0.24, TAYLOR)
+        r = antenna_pattern(**AIRCRAFT, beam_pattern="array", array=TAYLOR)
+        assert r["azimuth_support"] == az.support
+        assert r["elevation_support"] == el.support
+        assert r["azimuth_beamwidth"] == az.beamwidth
+        # The array factor sums the weights in a different order than its normalisation.
+        assert r["pattern"][50][50] == pytest.approx(1.0, abs=1e-12)
+        assert r["pattern"][0, 0] == 0.0
+        assert r["azimuth_support"] > 0.0318928
+
+    def test_array_without_design(self):
+        with pytest.raises(ValueError, match="needs the array design"):
+            antenna_pattern(**AIRCRAFT, beam_pattern="array")

@@ -190,6 +190,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/antenna_design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Antenna Design
+         * @description Measure the antenna beam and return its cuts and metrics.
+         */
+        post: operations["run_antenna_design"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/antenna_pattern": {
         parameters: {
             query?: never;
@@ -335,6 +355,37 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AntennaDesignOut
+         * @description Antenna design report; directivity in dBi (aperture formula, information only).
+         */
+        AntennaDesignOut: {
+            azimuth: components["schemas"]["AntennaPlaneOut"];
+            /** Directivity */
+            directivity: number;
+            elevation: components["schemas"]["AntennaPlaneOut"];
+            /** Wavelength */
+            wavelength: number;
+        };
+        /**
+         * AntennaDesignParams
+         * @description Parameters of the ``antenna_design`` stage: carrier and antenna only (SI).
+         */
+        AntennaDesignParams: {
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            array?: components["schemas"]["ArrayAntennaParams"] | null;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @enum {string}
+             */
+            beam_pattern: "sinc2" | "array";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+        };
+        /**
          * AntennaPatternOut
          * @description Two-way beam pattern versus angle and on the ground. Angles in rad, lengths in m.
          */
@@ -371,12 +422,13 @@ export interface components {
             antenna_height: number;
             /** Antenna Length */
             antenna_length: number;
+            array?: components["schemas"]["ArrayAntennaParams"] | null;
             /**
              * Beam Pattern
              * @default sinc2
-             * @constant
+             * @enum {string}
              */
-            beam_pattern: "sinc2";
+            beam_pattern: "sinc2" | "array";
             /** Carrier Frequency */
             carrier_frequency: number;
             /** Look Angle */
@@ -385,6 +437,85 @@ export interface components {
             squint: number;
             /** Velocity */
             velocity: number;
+        };
+        /**
+         * AntennaPlaneOut
+         * @description One antenna plane: what the stages use, taper and cuts. Angles in rad, lengths in m.
+         */
+        AntennaPlaneOut: {
+            /** Angles */
+            angles: number[];
+            /** Beamwidth */
+            beamwidth: number;
+            /** Equivalent Length */
+            equivalent_length: number;
+            /** Grating Lobes */
+            grating_lobes: number[];
+            /** Islr */
+            islr: number | null;
+            /** Length */
+            length: number;
+            /** Main Angles */
+            main_angles: number[];
+            /** Main Pattern Db */
+            main_pattern_db: number[];
+            /** Pattern Db */
+            pattern_db: number[];
+            /** Positions */
+            positions: number[] | null;
+            /** Pslr */
+            pslr: number | null;
+            /** Spacing */
+            spacing: number | null;
+            /** Spacing Wavelengths */
+            spacing_wavelengths: number | null;
+            /** Support */
+            support: number;
+            /** Taper Efficiency */
+            taper_efficiency: number;
+            /** Weights */
+            weights: number[] | null;
+        };
+        /**
+         * ArrayAntennaParams
+         * @description Separable planar phased array: its azimuth and elevation planes.
+         */
+        ArrayAntennaParams: {
+            azimuth: components["schemas"]["ArrayPlaneParams"];
+            elevation: components["schemas"]["ArrayPlaneParams"];
+        };
+        /**
+         * ArrayPlaneParams
+         * @description One plane of a phased array: N elements spaced d (m), weighted by a taper.
+         */
+        ArrayPlaneParams: {
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /** Num Elements */
+            num_elements: number;
+            /**
+             * Sidelobe Level
+             * @default 30
+             */
+            sidelobe_level: number;
+            /** Spacing */
+            spacing: number;
+            /**
+             * Taper
+             * @default uniform
+             * @enum {string}
+             */
+            taper: "uniform" | "taylor" | "chebyshev" | "kaiser" | "hamming" | "hann" | "custom";
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /** Weights */
+            weights?: number[] | null;
         };
         /**
          * AxisOut
@@ -1212,12 +1343,13 @@ export interface components {
             antenna_height: number;
             /** Antenna Length */
             antenna_length: number;
+            array?: components["schemas"]["ArrayAntennaParams"] | null;
             /**
              * Beam Pattern
              * @default sinc2
-             * @constant
+             * @enum {string}
              */
-            beam_pattern: "sinc2";
+            beam_pattern: "sinc2" | "array";
             /** Carrier Frequency */
             carrier_frequency: number;
             /** Chirp Rate */
@@ -1401,6 +1533,13 @@ export interface components {
             antenna_height: number;
             /** Antenna Length */
             antenna_length: number;
+            array?: components["schemas"]["ArrayAntennaParams"] | null;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @enum {string}
+             */
+            beam_pattern: "sinc2" | "array";
             /**
              * Broadening Factor
              * @default 1
@@ -1858,6 +1997,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreOut"];
+                };
+            };
+        };
+    };
+    run_antenna_design: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AntennaDesignParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AntennaDesignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

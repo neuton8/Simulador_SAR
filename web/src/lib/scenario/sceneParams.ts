@@ -55,7 +55,7 @@ export function toPlatformAntennaBody(scene: SceneUiParams) {
 export function toAcquisitionBody(
   scene: SceneUiParams,
   signal: SignalUiParams,
-): Omit<SceneGeometryParams, "broadening_factor"> {
+): Omit<SceneGeometryParams, "broadening_factor" | "beam_pattern"> {
   return {
     ...toPlatformAntennaBody(scene),
     prf: scene.prfHz,
@@ -71,7 +71,11 @@ export function toSceneGeometryBody(
   signal: SignalUiParams,
   broadeningFactor: number,
 ): SceneGeometryParams {
-  return { ...toAcquisitionBody(scene, signal), broadening_factor: broadeningFactor };
+  return {
+    ...toAcquisitionBody(scene, signal),
+    beam_pattern: "sinc2",
+    broadening_factor: broadeningFactor,
+  };
 }
 
 export function toAntennaPatternBody(scene: SceneUiParams): AntennaPatternParams {

@@ -20,6 +20,23 @@ AIRCRAFT = {
     "chirp_rate": 10e12,
     "sampling_rate": 120e6,
 }
+LAM = 299_792_458.0 / 9.4e9
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
 SMALL = {"pulse_duration": 10e-6, "chirp_rate": 2e12, "sampling_rate": 24e6}
 
 
@@ -142,6 +159,17 @@ class TestSceneGeometry:
         response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "look_angle": 1.6})
         assert response.status_code == 422
 
+    def test_taylor_array_widens_the_beam(self):
+        ideal = client.post("/stages/scene_geometry", json=AIRCRAFT).json()
+        response = client.post(
+            "/stages/scene_geometry", json={**AIRCRAFT, "beam_pattern": "array", "array": TAYLOR}
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["azimuth_beamwidth"] > ideal["azimuth_beamwidth"]
+        assert data["azimuth_beamwidth"] == pytest.approx(0.035868, rel=1e-3)
+        assert data["azimuth_resolution"] < 0.5
+
 
 PATTERN = {
     k: AIRCRAFT[k]
@@ -172,6 +200,96 @@ class TestAntennaPattern:
     def test_unknown_pattern(self):
         response = client.post("/stages/antenna_pattern", json={**PATTERN, "beam_pattern": "rect"})
         assert response.status_code == 422
+
+
+ANT = {k: AIRCRAFT[k] for k in ("carrier_frequency", "antenna_length", "antenna_height")}
+
+
+class TestAntennaDesign:
+    def test_sinc2(self):
+        response = client.post("/stages/antenna_design", json=ANT)
+        assert response.status_code == 200
+        data = response.json()
+        az = data["azimuth"]
+        assert az["beamwidth"] == pytest.approx(0.886 * LAM, rel=1e-12)
+        assert az["weights"] is None and az["spacing"] is None
+        assert az["grating_lobes"] == []
+        assert az["taper_efficiency"] == 1
+        assert az["pslr"] == pytest.approx(-13.26, abs=0.05)
+        assert len(az["angles"]) == len(az["pattern_db"])
+        assert len(az["main_angles"]) == len(az["main_pattern_db"]) == 401
+        assert max(az["pattern_db"]) == 0.0
+        assert min(az["pattern_db"]) >= -100.0
+        assert data["directivity"] > 30
+
+    def test_taylor_array(self):
+        body = {**ANT, "beam_pattern": "array", "array": TAYLOR}
+        response = client.post("/stages/antenna_design", json=body)
+        assert response.status_code == 200
+        az = response.json()["azimuth"]
+        assert len(az["weights"]) == len(az["positions"]) == 64
+        assert az["beamwidth"] == pytest.approx(0.035868, rel=1e-3)
+        assert az["pslr"] == pytest.approx(-30.3, abs=0.2)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {**ANT, "array": TAYLOR},
+            {**ANT, "beam_pattern": "array"},
+            {**ANT, "antenna_length": 0.9, "beam_pattern": "array", "array": TAYLOR},
+            {
+                **ANT,
+                "beam_pattern": "array",
+                "array": {
+                    **TAYLOR,
+                    "azimuth": {**TAYLOR["azimuth"], "taper": "custom", "weights": [1, 1, 1]},
+                },
+            },
+            {
+                **ANT,
+                "antenna_length": 1025 / 64,
+                "beam_pattern": "array",
+                "array": {
+                    **TAYLOR,
+                    "azimuth": {**TAYLOR["azimuth"], "num_elements": 1025},
+                },
+            },
+            {
+                **ANT,
+                "beam_pattern": "array",
+                "array": {**TAYLOR, "azimuth": {**TAYLOR["azimuth"], "taper": "rect"}},
+            },
+            {
+                **ANT,
+                "beam_pattern": "array",
+                "array": {
+                    **TAYLOR,
+                    "azimuth": {
+                        "num_elements": 64,
+                        "spacing": 1 / 64,
+                        "taper": "custom",
+                        "weights": [0.0] * 64,
+                    },
+                },
+            },
+        ],
+        ids=[
+            "array_without_mode",
+            "mode_without_array",
+            "length_mismatch",
+            "custom_wrong_length",
+            "too_many_elements",
+            "unknown_taper",
+            "all_zero_weights",
+        ],
+    )
+    def test_invalid_design_is_rejected(self, body):
+        assert client.post("/stages/antenna_design", json=body).status_code == 422
+
+    def test_cached(self):
+        client.post("/stages/antenna_design", json=ANT)
+        client.post("/stages/antenna_design", json=ANT)
+        assert STAGE_CACHE.hits == 1
 
 
 RAW = {

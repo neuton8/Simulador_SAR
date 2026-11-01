@@ -1,24 +1,28 @@
 """Antenna pattern stage: the two-way beam pattern in angle and projected on the ground."""
 
+from collections.abc import Mapping
+from typing import Any
+
 import numpy as np
 
 from sar_sim.core.registry import Param, stage
 from sar_sim.primitives.echo.antenna import (
+    antenna_planes,
     beam_angles,
-    beam_support_angle,
-    evaluate_beam_pattern,
+    evaluate_plane,
     ground_grid,
     sinc_beam_pattern,
     sinc_support_angle,
     two_way_pattern,
 )
+from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.geometry.acquisition import (
     beam_center_crossing_time,
     closest_approach_range,
     platform_position,
     wavelength,
 )
-from sar_sim.primitives.geometry.beam import beamwidth
+from sar_sim.primitives.geometry.beam import beamwidth, equivalent_length
 
 
 @stage(
@@ -32,7 +36,12 @@ from sar_sim.primitives.geometry.beam import beamwidth
         Param("carrier_frequency", unit="Hz", symbol="f_0"),
         Param("antenna_length", unit="m", symbol="L_a"),
         Param("antenna_height", unit="m", symbol="W_a"),
-        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
     ],
     primitives=[
         wavelength,
@@ -44,6 +53,9 @@ from sar_sim.primitives.geometry.beam import beamwidth
         sinc_beam_pattern,
         two_way_pattern,
         sinc_support_angle,
+        array_beam_pattern,
+        array_main_lobe,
+        equivalent_length,
         ground_grid,
     ],
 )
@@ -57,6 +69,7 @@ def antenna_pattern(
     antenna_height: float,
     beam_pattern: str = "sinc2",
     num_points: int = 101,
+    array: Mapping[str, Any] | None = None,
 ) -> dict[str, np.ndarray | float]:
     """Evaluate the two-way beam pattern versus angle and projected on the ground at P1.
 
@@ -80,6 +93,9 @@ def antenna_pattern(
         Name of the one-way pattern, one of ``BEAM_PATTERNS``.
     num_points : int, default 101
         Samples per axis of the angle and ground grids, >= 2.
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
+        ``beam_pattern`` is ``"array"`` (each plane as in ``plane_beam``).
 
     Returns
     -------
@@ -95,19 +111,17 @@ def antenna_pattern(
     Raises
     ------
     ValueError
-        If an argument is invalid or ``beam_pattern`` is unknown.
+        If an argument is invalid, ``beam_pattern`` is unknown or ``array`` does not match it.
     """
     lam = wavelength(carrier_frequency)
-    az_bw = beamwidth(lam, antenna_length)
-    el_bw = beamwidth(lam, antenna_height)
-    az_s = beam_support_angle(beam_pattern, az_bw)
-    el_s = beam_support_angle(beam_pattern, el_bw)
+    az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
+    az_bw, el_bw, az_s, el_s = az.beamwidth, el.beamwidth, az.support, el.support
 
     azimuth_angles = np.linspace(-1.5 * az_s, 1.5 * az_s, num_points)
     elevation_angles = np.linspace(-1.5 * el_s, 1.5 * el_s, num_points)
     pattern = two_way_pattern(
-        evaluate_beam_pattern(beam_pattern, azimuth_angles[None, :], az_bw),
-        evaluate_beam_pattern(beam_pattern, elevation_angles[:, None], el_bw),
+        evaluate_plane(az, azimuth_angles[None, :]),
+        evaluate_plane(el, elevation_angles[:, None]),
     )
 
     r0 = closest_approach_range(altitude, look_angle)
@@ -118,8 +132,8 @@ def antenna_pattern(
         ground_x[None, :], ground_y[:, None], eta_c, velocity, altitude, look_angle, squint
     )
     ground_pattern = two_way_pattern(
-        evaluate_beam_pattern(beam_pattern, theta_az, az_bw),
-        evaluate_beam_pattern(beam_pattern, theta_el, el_bw),
+        evaluate_plane(az, theta_az),
+        evaluate_plane(el, theta_el),
     )
     return {
         "azimuth_angles": azimuth_angles,

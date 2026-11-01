@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
+from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import ground_range, wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_bandwidth, doppler_centroid
@@ -158,6 +159,42 @@ class TestValidation:
     def test_main_lobe_factor(self):
         with pytest.raises(ValueError, match="main_lobe_factor"):
             point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE, main_lobe_factor=0)
+
+
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
+
+
+class TestPhasedArray:
+    def test_unweighted_azimuth_resolution_follows_the_equivalent_length(self, focused_rect):
+        report = point_target_analysis_2d(
+            focused_rect, **ANALYSIS, targets=CENTRE, beam_pattern="array", array=TAYLOR
+        )
+        expected = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"]).equivalent_length / 2
+        assert report.azimuth_resolution == pytest.approx(expected, rel=1e-12)
+        assert report.azimuth_resolution < 0.5
+
+    def test_sinc2_gives_half_the_antenna_length(self, focused_rect):
+        report = point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE)
+        assert report.azimuth_resolution == 0.5
+
+    def test_array_mode_needs_the_array(self, focused_rect):
+        with pytest.raises(ValueError, match="needs the array design"):
+            point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE, beam_pattern="array")
 
 
 class TestDefaultScene:

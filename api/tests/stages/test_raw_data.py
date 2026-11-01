@@ -30,6 +30,27 @@ AIRCRAFT = dict(
     sampling_rate=120e6,
 )
 CENTRE = [(0.0, 0.0, 1.0)]
+
+UNIFORM = {
+    "azimuth": {"num_elements": 64, "spacing": 1 / 64, "taper": "uniform"},
+    "elevation": {"num_elements": 15, "spacing": 0.016, "taper": "uniform"},
+}
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
 FAR_APART = [(-2000.0, 0.0, 1.0), (2000.0, 0.0, 1.0)]
 
 
@@ -53,6 +74,33 @@ class TestRawDataGrid:
         g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
         assert g["num_pulses"] > 4591 + 9000
         assert g["num_pulses"] * g["num_samples"] > 2**24
+
+
+class TestPhasedArrayGrid:
+    def test_uniform_array_matches_the_ideal_aperture(self):
+        ideal = raw_data_grid(**AIRCRAFT, targets=CENTRE)
+        arr = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=UNIFORM)
+        assert abs(int(arr["num_pulses"]) - int(ideal["num_pulses"])) <= 2
+        assert arr["first_sample"] == ideal["first_sample"]
+        assert arr["target_elevation_weight"][0] == pytest.approx(
+            ideal["target_elevation_weight"][0], rel=1e-3
+        )
+
+    def test_taylor_main_lobe_is_longer(self):
+        uniform = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=UNIFORM)
+        taylor = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
+        # The main lobe ends at theta_s = 0.048148 rad against 0.031898 rad.
+        assert 1.4 < taylor["num_pulses"] / uniform["num_pulses"] < 1.6
+
+    def test_source_has_the_grid_rows(self):
+        grid = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
+        data = raw_data_source(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
+        assert data.data.shape[0] == grid["num_pulses"]
+        assert np.abs(data.data).max() > 0
+
+    def test_array_mode_needs_the_array(self):
+        with pytest.raises(ValueError, match="needs the array design"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array")
 
 
 class TestFlight:

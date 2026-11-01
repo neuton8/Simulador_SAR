@@ -13,7 +13,13 @@ from sar_sim.render.profiles import (
     to_list,
     wrapped_phase,
 )
-from sar_sim.schemas.antenna import AntennaPatternOut, AntennaPatternParams
+from sar_sim.schemas.antenna import (
+    AntennaDesignOut,
+    AntennaDesignParams,
+    AntennaPatternOut,
+    AntennaPatternParams,
+    AntennaPlaneOut,
+)
 from sar_sim.schemas.raw_data import (
     RawDataGridOut,
     RawDataParams,
@@ -29,6 +35,7 @@ from sar_sim.schemas.signal import (
     SignalDesignOut,
     SignalDesignParams,
 )
+from sar_sim.stages.antenna_design import antenna_design
 from sar_sim.stages.antenna_pattern import antenna_pattern
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
@@ -132,6 +139,37 @@ def _run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     )
 
 
+def _plane_out(r: dict) -> AntennaPlaneOut:
+    return AntennaPlaneOut(
+        length=r["length"],
+        equivalent_length=r["equivalent_length"],
+        beamwidth=r["beamwidth"],
+        support=r["support"],
+        spacing=r["spacing"],
+        spacing_wavelengths=r["spacing_wavelengths"],
+        positions=None if r["positions"] is None else to_list(r["positions"]),
+        weights=None if r["weights"] is None else to_list(r["weights"]),
+        taper_efficiency=r["taper_efficiency"],
+        grating_lobes=to_list(r["grating_lobes"]),
+        pslr=r["pslr"],
+        islr=r["islr"],
+        angles=to_list(r["angles"]),
+        pattern_db=magnitude_db(r["pattern"], floor_db=-100.0, reference=1.0),
+        main_angles=to_list(r["main_angles"]),
+        main_pattern_db=magnitude_db(r["main_pattern"], floor_db=-100.0, reference=1.0),
+    )
+
+
+def _run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
+    r = antenna_design(**params.model_dump())
+    return AntennaDesignOut(
+        wavelength=r["wavelength"],
+        directivity=r["directivity"],
+        azimuth=_plane_out(r["azimuth"]),
+        elevation=_plane_out(r["elevation"]),
+    )
+
+
 @router.post("/signal_design", operation_id="run_signal_design", response_model=SignalDesignOut)
 def run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
     """Design the chirp and return its time and frequency profiles."""
@@ -182,6 +220,16 @@ def run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
     return STAGE_CACHE.get_or_compute(
         "antenna_pattern", params, lambda: _run_antenna_pattern(params)
     )
+
+
+@router.post(
+    "/antenna_design",
+    operation_id="run_antenna_design",
+    response_model=AntennaDesignOut,
+)
+def run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
+    """Measure the antenna beam and return its cuts and metrics."""
+    return STAGE_CACHE.get_or_compute("antenna_design", params, lambda: _run_antenna_design(params))
 
 
 def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:

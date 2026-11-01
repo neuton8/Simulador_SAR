@@ -8,13 +8,14 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 110
+    assert len(data["primitives"]) == 123
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
         "phase_error_analysis",
         "scene_geometry",
         "antenna_pattern",
+        "antenna_design",
         "raw_data",
         "raw_data_grid",
         "raw_data_source",

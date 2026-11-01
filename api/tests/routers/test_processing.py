@@ -11,6 +11,7 @@ from sar_sim.core.blocks import list_blocks
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS
+from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.schemas.processing import ProcessingNode
 from sar_sim.stages.raw_data import RAW_DATA_FIELDS
 
@@ -32,6 +33,23 @@ SCENARIO = {
     "beam_pattern": "sinc2",
     "targets": [{"along_track": 0.0, "cross_track": 0.0, "amplitude": 1.0}],
 }
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
+LAM = 299_792_458.0 / 9.4e9
 CHAIN = [
     {"id": "raw", "block": "raw_data"},
     {"id": "rf", "block": "range_fft", "input": "raw"},
@@ -161,6 +179,25 @@ class TestRda:
         assert t["chip_azimuth_axis"]["count"] == 512
         assert t["chip_azimuth_axis"]["step"] == pytest.approx(250 / 600 / 16)
         assert t["chip_range_axis"]["step"] == pytest.approx(299792458 / (2 * 120e6) / 16)
+
+
+class TestPhasedArray:
+    def test_analysis_follows_the_measured_beam(self):
+        scenario = {**SCENARIO, "beam_pattern": "array", "array": TAYLOR}
+        nodes = [
+            {"id": "raw", "block": "raw_data"},
+            {"id": "pta", "block": "point_target_analysis_2d", "input": "raw"},
+        ]
+        response = _run(nodes, scenario)
+        assert response.status_code == 200
+        by_id = _by_id(response)
+        assert by_id["raw"]["status"] == by_id["pta"]["status"] == "done"
+        expected = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"]).equivalent_length / 2
+        assert by_id["pta"]["analysis"]["azimuth_resolution"] == pytest.approx(expected, rel=1e-9)
+
+    def test_array_mode_without_the_array_is_rejected(self):
+        response = _run(CHAIN, {**SCENARIO, "beam_pattern": "array"})
+        assert response.status_code == 422
 
 
 class TestAnalysisNode:

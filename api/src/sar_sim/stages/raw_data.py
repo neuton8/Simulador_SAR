@@ -1,20 +1,22 @@
 """Raw data stage: demodulated baseband echo of point targets over one flight (stop-and-go)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.echo.antenna import (
+    antenna_planes,
     beam_angles,
-    beam_support_angle,
-    evaluate_beam_pattern,
+    evaluate_plane,
     main_lobe_interval,
     sinc_beam_pattern,
     sinc_support_angle,
     two_way_pattern,
 )
+from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.echo.raw_data import point_target_echo
 from sar_sim.primitives.echo.sampling import (
     flight_pulse_window,
@@ -31,7 +33,7 @@ from sar_sim.primitives.geometry.acquisition import (
     wavelength,
 )
 from sar_sim.primitives.geometry.azimuth import doppler_centroid
-from sar_sim.primitives.geometry.beam import beam_edge_angles, beamwidth
+from sar_sim.primitives.geometry.beam import beam_edge_angles, beamwidth, equivalent_length
 from sar_sim.primitives.geometry.swath import receive_window, samples_in_window
 from sar_sim.primitives.geometry.targets import (
     relative_slow_time,
@@ -211,7 +213,12 @@ PRESUM_STEP = Step(
         Param("pulse_duration", unit="s", symbol="T"),
         Param("chirp_rate", unit="Hz/s", symbol="K"),
         Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
         Param(
             "flight_start",
@@ -241,6 +248,9 @@ PRESUM_STEP = Step(
         sinc_beam_pattern,
         two_way_pattern,
         sinc_support_angle,
+        array_beam_pattern,
+        array_main_lobe,
+        equivalent_length,
         main_lobe_interval,
         pulse_window,
         flight_pulse_window,
@@ -267,6 +277,7 @@ def raw_data_grid(
     beam_pattern: str = "sinc2",
     flight_start: float | None = None,
     flight_stop: float | None = None,
+    array: Mapping[str, Any] | None = None,
 ) -> dict[str, np.ndarray | float | int]:
     """Size the raw data of point targets and check them, without computing any sample.
 
@@ -310,6 +321,10 @@ def raw_data_grid(
     flight_stop : float or None, default None
         Platform along-track position in meters where recording stops. Both None (Auto) record
         the union of the targets' main lobes.
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
+        ``beam_pattern`` is ``"array"`` (each plane as in ``plane_beam``); the main lobe of its
+        measured pattern sets the illuminated pulses.
 
     Returns
     -------
@@ -339,9 +354,8 @@ def raw_data_grid(
         holds.
     """
     lam = wavelength(carrier_frequency)
-    az_bw = beamwidth(lam, antenna_length)
-    el_bw = beamwidth(lam, antenna_height)
-    az_s = beam_support_angle(beam_pattern, az_bw)
+    az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
+    az_bw, el_bw, az_s = az.beamwidth, el.beamwidth, az.support
     near_angle, far_angle = beam_edge_angles(look_angle, el_bw)
     g0 = ground_range(altitude, look_angle)
     near_ground = ground_range(altitude, near_angle)
@@ -371,7 +385,7 @@ def raw_data_grid(
                 f"[{near_ground:.1f}, {far_ground:.1f}] m."
             )
         _, theta_el = beam_angles(x, y, 0.0, velocity, altitude, look_angle, squint)
-        p_el = float(evaluate_beam_pattern(beam_pattern, theta_el, el_bw))
+        p_el = float(evaluate_plane(el, theta_el))
         r0 = target_closest_range(altitude, y)
         eta_ca = zero_doppler_time(x, velocity)
         eta_c = beam_center_crossing_time(r0, squint, velocity)
@@ -379,7 +393,7 @@ def raw_data_grid(
         t_first, t_count = pulse_window(start, end, prf)
         t_slow = sample_times(np.arange(t_count), t_first, prf)
         theta_az, _ = beam_angles(x, y, t_slow, velocity, altitude, look_angle, squint)
-        weight = two_way_pattern(evaluate_beam_pattern(beam_pattern, theta_az, az_bw), p_el)
+        weight = two_way_pattern(evaluate_plane(az, theta_az), p_el)
         lit = weight > 0
         if not lit.any():
             raise ValueError(f"Target {i} is not illuminated by any pulse.")
@@ -486,7 +500,12 @@ def raw_data_grid(
         Param("pulse_duration", unit="s", symbol="T"),
         Param("chirp_rate", unit="Hz/s", symbol="K"),
         Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
         Param(
             "flight_start",
@@ -522,6 +541,9 @@ def raw_data_grid(
         sinc_beam_pattern,
         two_way_pattern,
         sinc_support_angle,
+        array_beam_pattern,
+        array_main_lobe,
+        equivalent_length,
         main_lobe_interval,
         pulse_window,
         flight_pulse_window,
@@ -554,6 +576,7 @@ def raw_data(
     flight_stop: float | None = None,
     pulse_rows: np.ndarray | Sequence[int] | None = None,
     sample_grid: tuple[int, int, int] | None = None,
+    array: Mapping[str, Any] | None = None,
 ) -> dict[str, np.ndarray | float | int | tuple[int, int, int]]:
     """Simulate the demodulated raw data of point targets (stop-and-go, handout eq. 5.41).
 
@@ -601,6 +624,8 @@ def raw_data(
     sample_grid : tuple of int or None, default None
         ``(start, stride, count)`` of the range columns to compute, with ``stride >= 1``,
         ``count >= 1`` and ``0 <= start < num_samples``; every column when None.
+    array : mapping, optional
+        The phased array, as in :func:`raw_data_grid`.
 
     Returns
     -------
@@ -631,6 +656,7 @@ def raw_data(
         beam_pattern,
         flight_start=flight_start,
         flight_stop=flight_stop,
+        array=array,
     )
     first_pulse = int(grid["first_pulse"])
     num_pulses = int(grid["num_pulses"])
@@ -655,7 +681,9 @@ def raw_data(
             f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    az_bw = float(grid["azimuth_beamwidth"])
+    az, _ = antenna_planes(
+        beam_pattern, float(grid["wavelength"]), antenna_length, antenna_height, array
+    )
     slow_time = sample_times(rows, first_pulse, prf)
     data = np.zeros((rows.size, count), dtype=np.complex64)
     for i in range(len(targets)):
@@ -668,8 +696,7 @@ def raw_data(
         y = float(grid["target_ground_range"][i])
         theta_az, _ = beam_angles(x, y, slow_time[idx], velocity, altitude, look_angle, squint)
         weight = two_way_pattern(
-            evaluate_beam_pattern(beam_pattern, theta_az, az_bw),
-            float(grid["target_elevation_pattern"][i]),
+            evaluate_plane(az, theta_az), float(grid["target_elevation_pattern"][i])
         )
         keep = weight > 0
         if not keep.any():
@@ -723,6 +750,7 @@ RAW_DATA_FIELDS: tuple[str, ...] = (
     "sampling_rate",
     "targets",
     "beam_pattern",
+    "array",
     "flight_start",
     "flight_stop",
 )
@@ -842,7 +870,12 @@ def raw_output_rows(
         Param("pulse_duration", unit="s", symbol="T"),
         Param("chirp_rate", unit="Hz/s", symbol="K"),
         Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="name of the one-way pattern"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
         Param(
             "flight_start",
@@ -873,6 +906,9 @@ def raw_output_rows(
         sinc_beam_pattern,
         two_way_pattern,
         sinc_support_angle,
+        array_beam_pattern,
+        array_main_lobe,
+        equivalent_length,
         main_lobe_interval,
         pulse_window,
         flight_pulse_window,
@@ -911,6 +947,7 @@ def raw_data_source(
     sample_limit: int = MAX_RAW_SAMPLES,
     presum_input_limit: int = MAX_PRESUM_INPUT_SAMPLES,
     output_rows: tuple[int, int] | None = None,
+    array: Mapping[str, Any] | None = None,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
 
@@ -930,6 +967,8 @@ def raw_data_source(
     output_rows : tuple of int or None, default None
         Half-open ``[a, b)`` of the output pulses to compute (all when None), so a background
         job can build the matrix in row chunks.
+    array : mapping, optional
+        The phased array, as in :func:`raw_data_grid`.
 
     Returns
     -------
@@ -963,6 +1002,7 @@ def raw_data_source(
         beam_pattern,
         flight_start=flight_start,
         flight_stop=flight_stop,
+        array=array,
     )
     first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
     first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
@@ -1001,6 +1041,7 @@ def raw_data_source(
                 flight_start=flight_start,
                 flight_stop=flight_stop,
                 pulse_rows=rows,
+                array=array,
             )["data"]
         return ProcessingData(
             data=data,
@@ -1037,6 +1078,7 @@ def raw_data_source(
                 flight_start=flight_start,
                 flight_stop=flight_stop,
                 pulse_rows=rows[inside],
+                array=array,
             )["data"]
         data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(

@@ -1,6 +1,82 @@
 {
   "components": {
     "schemas": {
+      "AntennaDesignOut": {
+        "description": "Antenna design report; directivity in dBi (aperture formula, information only).",
+        "properties": {
+          "azimuth": {
+            "$ref": "#/components/schemas/AntennaPlaneOut"
+          },
+          "directivity": {
+            "title": "Directivity",
+            "type": "number"
+          },
+          "elevation": {
+            "$ref": "#/components/schemas/AntennaPlaneOut"
+          },
+          "wavelength": {
+            "title": "Wavelength",
+            "type": "number"
+          }
+        },
+        "required": [
+          "wavelength",
+          "directivity",
+          "azimuth",
+          "elevation"
+        ],
+        "title": "AntennaDesignOut",
+        "type": "object"
+      },
+      "AntennaDesignParams": {
+        "description": "Parameters of the ``antenna_design`` stage: carrier and antenna only (SI).",
+        "properties": {
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntennaParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "beam_pattern": {
+            "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          }
+        },
+        "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height"
+        ],
+        "title": "AntennaDesignParams",
+        "type": "object"
+      },
       "AntennaPatternOut": {
         "description": "Two-way beam pattern versus angle and on the ground. Angles in rad, lengths in m.",
         "properties": {
@@ -105,9 +181,22 @@
             "title": "Antenna Length",
             "type": "number"
           },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntennaParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "beam_pattern": {
-            "const": "sinc2",
             "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
             "title": "Beam Pattern",
             "type": "string"
           },
@@ -137,15 +226,259 @@
           }
         },
         "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
           "altitude",
           "look_angle",
           "squint",
-          "velocity",
-          "carrier_frequency",
-          "antenna_length",
-          "antenna_height"
+          "velocity"
         ],
         "title": "AntennaPatternParams",
+        "type": "object"
+      },
+      "AntennaPlaneOut": {
+        "description": "One antenna plane: what the stages use, taper and cuts. Angles in rad, lengths in m.",
+        "properties": {
+          "angles": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Angles",
+            "type": "array"
+          },
+          "beamwidth": {
+            "title": "Beamwidth",
+            "type": "number"
+          },
+          "equivalent_length": {
+            "title": "Equivalent Length",
+            "type": "number"
+          },
+          "grating_lobes": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Grating Lobes",
+            "type": "array"
+          },
+          "islr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Islr"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "main_angles": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Main Angles",
+            "type": "array"
+          },
+          "main_pattern_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Main Pattern Db",
+            "type": "array"
+          },
+          "pattern_db": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Pattern Db",
+            "type": "array"
+          },
+          "positions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positions"
+          },
+          "pslr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pslr"
+          },
+          "spacing": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing"
+          },
+          "spacing_wavelengths": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Wavelengths"
+          },
+          "support": {
+            "title": "Support",
+            "type": "number"
+          },
+          "taper_efficiency": {
+            "title": "Taper Efficiency",
+            "type": "number"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          }
+        },
+        "required": [
+          "length",
+          "equivalent_length",
+          "beamwidth",
+          "support",
+          "spacing",
+          "spacing_wavelengths",
+          "positions",
+          "weights",
+          "taper_efficiency",
+          "grating_lobes",
+          "pslr",
+          "islr",
+          "angles",
+          "pattern_db",
+          "main_angles",
+          "main_pattern_db"
+        ],
+        "title": "AntennaPlaneOut",
+        "type": "object"
+      },
+      "ArrayAntennaParams": {
+        "description": "Separable planar phased array: its azimuth and elevation planes.",
+        "properties": {
+          "azimuth": {
+            "$ref": "#/components/schemas/ArrayPlaneParams"
+          },
+          "elevation": {
+            "$ref": "#/components/schemas/ArrayPlaneParams"
+          }
+        },
+        "required": [
+          "azimuth",
+          "elevation"
+        ],
+        "title": "ArrayAntennaParams",
+        "type": "object"
+      },
+      "ArrayPlaneParams": {
+        "description": "One plane of a phased array: N elements spaced d (m), weighted by a taper.",
+        "properties": {
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "num_elements": {
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "Num Elements",
+            "type": "integer"
+          },
+          "sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Sidelobe Level",
+            "type": "number"
+          },
+          "spacing": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Spacing",
+            "type": "number"
+          },
+          "taper": {
+            "default": "uniform",
+            "enum": [
+              "uniform",
+              "taylor",
+              "chebyshev",
+              "kaiser",
+              "hamming",
+              "hann",
+              "custom"
+            ],
+            "title": "Taper",
+            "type": "string"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1000.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "maxItems": 1024,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          }
+        },
+        "required": [
+          "num_elements",
+          "spacing"
+        ],
+        "title": "ArrayPlaneParams",
         "type": "object"
       },
       "AxisOut": {
@@ -2129,9 +2462,22 @@
             "title": "Antenna Length",
             "type": "number"
           },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntennaParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "beam_pattern": {
-            "const": "sinc2",
             "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
             "title": "Beam Pattern",
             "type": "string"
           },
@@ -2218,13 +2564,13 @@
           }
         },
         "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
           "altitude",
           "look_angle",
           "squint",
           "velocity",
-          "carrier_frequency",
-          "antenna_length",
-          "antenna_height",
           "prf",
           "pulse_duration",
           "chirp_rate",
@@ -2626,6 +2972,25 @@
             "title": "Antenna Length",
             "type": "number"
           },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntennaParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "beam_pattern": {
+            "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
+            "title": "Beam Pattern",
+            "type": "string"
+          },
           "broadening_factor": {
             "default": 1.0,
             "exclusiveMinimum": 0.0,
@@ -2681,13 +3046,13 @@
           }
         },
         "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
           "altitude",
           "look_angle",
           "squint",
           "velocity",
-          "carrier_frequency",
-          "antenna_length",
-          "antenna_height",
           "prf",
           "pulse_duration",
           "chirp_rate",
@@ -3625,6 +3990,48 @@
         "summary": "Clear Store",
         "tags": [
           "processing"
+        ]
+      }
+    },
+    "/stages/antenna_design": {
+      "post": {
+        "description": "Measure the antenna beam and return its cuts and metrics.",
+        "operationId": "run_antenna_design",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AntennaDesignParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntennaDesignOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Antenna Design",
+        "tags": [
+          "stages"
         ]
       }
     },

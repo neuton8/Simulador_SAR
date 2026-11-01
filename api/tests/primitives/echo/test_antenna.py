@@ -4,15 +4,21 @@ import numpy as np
 import pytest
 
 from sar_sim.primitives.echo.antenna import (
+    _array_main_lobe,
+    antenna_planes,
     beam_angles,
-    beam_support_angle,
-    evaluate_beam_pattern,
+    evaluate_plane,
+    full_plane_pattern,
     ground_grid,
     main_lobe_interval,
+    plane_beam,
     sinc_beam_pattern,
+    sinc_pattern,
     sinc_support_angle,
     two_way_pattern,
 )
+from sar_sim.primitives.echo.array import array_beam_pattern, array_pattern
+from sar_sim.primitives.geometry.beam import beamwidth
 
 # Airborne X-band example (handout Table 2, aircraft column), squint 1 deg
 H = 10e3
@@ -23,7 +29,28 @@ G = H * math.tan(THETA_L)
 R0 = H / math.cos(THETA_L)
 ETA_C = -2.09164
 # theta_s = theta_bw / 0.886 = lambda / L_a, with lambda = c / 9.4 GHz and L_a = 1 m
-AZ_SUPPORT = 299_792_458.0 / 9.4e9
+LAM = 299_792_458.0 / 9.4e9
+AZ_SUPPORT = LAM
+UNIFORM = {
+    "azimuth": {"num_elements": 64, "spacing": 1 / 64, "taper": "uniform"},
+    "elevation": {"num_elements": 15, "spacing": 0.016, "taper": "uniform"},
+}
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
 
 
 def _check_metadata(fn):
@@ -178,19 +205,96 @@ class TestGroundGrid:
         _check_metadata(ground_grid)
 
 
-class TestPatternDispatch:
-    def test_sinc2(self):
+class TestSincPattern:
+    def test_equals_the_main_lobe_pattern_inside_it(self):
+        bw = 0.03
+        theta = np.linspace(-bw / 0.886, bw / 0.886, 101)[1:-1]
         np.testing.assert_allclose(
-            evaluate_beam_pattern("sinc2", np.array([0.0, 0.01]), 0.03),
-            sinc_beam_pattern(np.array([0.0, 0.01]), 0.03),
+            sinc_pattern(theta, bw), sinc_beam_pattern(theta, bw), atol=1e-15
         )
-        assert beam_support_angle("sinc2", 0.886) == pytest.approx(1.0)
 
-    def test_unknown_pattern(self):
-        with pytest.raises(ValueError, match="beam_pattern"):
-            evaluate_beam_pattern("rect", 0.0, 0.03)
-        with pytest.raises(ValueError, match="beam_pattern"):
-            beam_support_angle("rect", 0.03)
+    def test_first_sidelobe(self):
+        # |sinc(u)| peaks near u = 1.43 at 0.2172 -> -13.26 dB
+        bw = 0.03
+        theta = np.linspace(bw / 0.886, 3 * bw / 0.886, 20001)
+        peak = float(sinc_pattern(theta, bw).max())
+        assert 20 * math.log10(peak) == pytest.approx(-13.26, abs=0.01)
+
+    def test_shape_and_dtype(self):
+        out = sinc_pattern(np.zeros((2, 3)), 0.03)
+        assert out.shape == (2, 3)
+        assert out.dtype == np.float64
+
+    def test_metadata(self):
+        _check_metadata(sinc_pattern)
+
+
+class TestPlaneBeam:
+    def test_sinc2_is_exact(self):
+        b = plane_beam("sinc2", LAM, 1.0)
+        assert b.pattern == "sinc2"
+        assert b.beamwidth == beamwidth(LAM, 1.0)
+        assert b.support == sinc_support_angle(beamwidth(LAM, 1.0))
+        assert b.equivalent_length == 1.0
+        assert b.positions == () and b.weights == ()
+
+    def test_uniform_array_matches_the_aperture(self):
+        b = plane_beam("array", LAM, 1.0, UNIFORM["azimuth"])
+        assert b.pattern == "array"
+        assert b.equivalent_length == pytest.approx(1.0, rel=2e-4)
+        assert b.beamwidth == pytest.approx(beamwidth(LAM, 1.0), rel=2e-4)
+        assert len(b.positions) == len(b.weights) == 64
+        assert b.spacing == 1 / 64
+
+    def test_taylor_is_wider(self):
+        uniform = plane_beam("array", LAM, 1.0, UNIFORM["azimuth"])
+        taylor = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"])
+        assert taylor.beamwidth > uniform.beamwidth
+        assert taylor.support > uniform.support
+        assert taylor.equivalent_length < 1.0
+
+    def test_evaluate_plane_sinc2(self):
+        b = plane_beam("sinc2", LAM, 1.0)
+        theta = np.linspace(-0.05, 0.05, 101)
+        np.testing.assert_array_equal(
+            evaluate_plane(b, theta), sinc_beam_pattern(theta, b.beamwidth)
+        )
+
+    def test_evaluate_plane_array(self):
+        b = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"])
+        theta = np.linspace(-0.08, 0.08, 101)
+        expected = array_beam_pattern(
+            theta, np.array(b.positions), np.array(b.weights), b.spacing, LAM, b.support
+        )
+        np.testing.assert_array_equal(evaluate_plane(b, theta), expected)
+        assert float(evaluate_plane(b, 0.0)) == pytest.approx(1.0, abs=1e-15)
+        assert float(evaluate_plane(b, 1.01 * b.support)) == 0.0
+
+    def test_full_plane_pattern_has_sidelobes(self):
+        sinc = plane_beam("sinc2", LAM, 1.0)
+        arr = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"])
+        theta = 2.0 * arr.support
+        assert float(full_plane_pattern(sinc, 1.5 * sinc.support)) > 0
+        expected = array_pattern(
+            theta, np.array(arr.positions), np.array(arr.weights), arr.spacing, LAM
+        )
+        assert float(full_plane_pattern(arr, theta)) == pytest.approx(float(expected), rel=1e-15)
+        assert float(full_plane_pattern(arr, theta)) > 0
+
+    def test_antenna_planes_order(self):
+        az, el = antenna_planes("array", LAM, 1.0, 0.24, UNIFORM)
+        assert az.length == 1.0 and el.length == 0.24
+        assert az.beamwidth < el.beamwidth
+        az2, el2 = antenna_planes("sinc2", LAM, 1.0, 0.24)
+        assert az2.beamwidth == beamwidth(LAM, 1.0)
+        assert el2.beamwidth == beamwidth(LAM, 0.24)
+
+    def test_main_lobe_measurement_is_cached(self):
+        plane = {"num_elements": 33, "spacing": 0.0301, "taper": "hamming"}
+        plane_beam("array", LAM, 33 * 0.0301, plane)
+        hits = _array_main_lobe.cache_info().hits
+        plane_beam("array", LAM, 33 * 0.0301, plane)
+        assert _array_main_lobe.cache_info().hits == hits + 1
 
 
 class TestValidation:
@@ -225,6 +329,26 @@ class TestValidation:
     def test_two_way_not_finite(self):
         with pytest.raises(ValueError, match="elevation_pattern"):
             two_way_pattern(0.5, float("nan"))
+
+    def test_sinc_pattern_beamwidth(self):
+        with pytest.raises(ValueError, match="beamwidth"):
+            sinc_pattern(0.0, 0.0)
+
+    def test_plane_beam_array_without_plane(self):
+        with pytest.raises(ValueError, match="needs the array design"):
+            plane_beam("array", LAM, 1.0)
+
+    def test_plane_beam_sinc2_with_plane(self):
+        with pytest.raises(ValueError, match="only used with"):
+            plane_beam("sinc2", LAM, 1.0, UNIFORM["azimuth"])
+
+    def test_plane_beam_unknown_pattern(self):
+        with pytest.raises(ValueError, match="beam_pattern"):
+            plane_beam("rect", LAM, 1.0)
+
+    def test_plane_beam_length_mismatch(self):
+        with pytest.raises(ValueError, match="num_elements"):
+            plane_beam("array", LAM, 0.9, UNIFORM["azimuth"])
 
     def test_support_beamwidth(self):
         with pytest.raises(ValueError, match="beamwidth"):

@@ -21,6 +21,28 @@ AIRCRAFT = dict(
     sampling_rate=120e6,
 )
 
+UNIFORM = {
+    "azimuth": {"num_elements": 64, "spacing": 1 / 64, "taper": "uniform"},
+    "elevation": {"num_elements": 15, "spacing": 0.016, "taper": "uniform"},
+}
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
+LAM = 299_792_458.0 / 9.4e9
+
 
 class TestSceneGeometry:
     def test_worked_values(self):
@@ -95,12 +117,49 @@ class TestSceneGeometry:
             scene_geometry(**{**AIRCRAFT, "prf": 1e5})
 
 
+class TestPhasedArray:
+    def test_uniform_array_follows_the_ideal_aperture(self):
+        ideal = scene_geometry(**AIRCRAFT)
+        arr = scene_geometry(**AIRCRAFT, beam_pattern="array", array=UNIFORM)
+        assert arr["azimuth_beamwidth"] == pytest.approx(ideal["azimuth_beamwidth"], rel=1e-3)
+        assert arr["elevation_beamwidth"] == pytest.approx(ideal["elevation_beamwidth"], rel=1e-3)
+        assert arr["near_ground_range"] == pytest.approx(ideal["near_ground_range"], rel=1e-4)
+
+    def test_taylor_taper_widens_the_beam(self):
+        ideal = scene_geometry(**AIRCRAFT)
+        r = scene_geometry(**AIRCRAFT, beam_pattern="array", array=TAYLOR)
+        bw = r["azimuth_beamwidth"]
+        assert bw == pytest.approx(0.035868, rel=1e-3)
+        # A wider beam sweeps more Doppler: B_D = 2 V cos(theta_rc) theta_bw / lambda.
+        assert r["doppler_bandwidth"] == pytest.approx(
+            2 * 250 * math.cos(math.radians(1.0)) * bw / LAM, rel=1e-9
+        )
+        # rho_a = L_eq / 2 = 0.886 lambda / (2 theta_bw): about 0.394 m, finer than L_a / 2.
+        assert r["azimuth_resolution"] == pytest.approx(0.886 * LAM / (2 * bw), rel=1e-12)
+        assert r["azimuth_resolution"] < 0.5
+        assert r["azimuth_oversampling"] < ideal["azimuth_oversampling"]
+        assert r["exposure_time"] > ideal["exposure_time"]
+        assert r["ground_swath"] > ideal["ground_swath"]
+
+    def test_array_is_required_in_array_mode(self):
+        with pytest.raises(ValueError, match="needs the array design"):
+            scene_geometry(**AIRCRAFT, beam_pattern="array")
+
+    def test_array_is_rejected_in_sinc2_mode(self):
+        with pytest.raises(ValueError, match="only used with"):
+            scene_geometry(**AIRCRAFT, array=UNIFORM)
+
+
 class TestSceneGeometryMetadata:
     def test_metadata(self):
         meta = scene_geometry.__stage__
         assert meta.name == "scene_geometry"
         assert meta.primitives
-        assert {p.name for p in meta.params} == set(AIRCRAFT) | {"broadening_factor"}
+        assert {p.name for p in meta.params} == set(AIRCRAFT) | {
+            "broadening_factor",
+            "beam_pattern",
+            "array",
+        }
 
     def test_output_keys_match_schema(self):
 

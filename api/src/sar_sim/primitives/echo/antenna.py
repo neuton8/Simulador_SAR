@@ -1,17 +1,30 @@
 """Antenna beam pattern: angles of a ground point, one-way and two-way patterns, illumination."""
 
+import functools
 import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
 from sar_sim.core.registry import Param, primitive
+from sar_sim.primitives.echo.array import (
+    array_beam_pattern,
+    array_main_lobe,
+    array_pattern,
+    array_weights,
+    element_positions,
+)
 from sar_sim.primitives.geometry.acquisition import (
     _check_look_angle,
     _check_positive,
     _check_squint,
 )
+from sar_sim.primitives.geometry.beam import beamwidth as sinc_beamwidth
+from sar_sim.primitives.geometry.beam import equivalent_length
 
-BEAM_PATTERNS: tuple[str, ...] = ("sinc2",)
+BEAM_PATTERNS: tuple[str, ...] = ("sinc2", "array")
 
 _ALTITUDE = Param("altitude", unit="m", symbol="H")
 _VELOCITY = Param("velocity", unit="m/s", symbol="V_r")
@@ -150,6 +163,47 @@ def sinc_beam_pattern(angle: np.ndarray | float, beamwidth: float) -> np.ndarray
     _check_positive("beamwidth", beamwidth)
     u = 0.886 * angle / beamwidth
     return np.where(np.abs(u) < 1, np.sinc(u), 0.0)
+
+
+@primitive(
+    name="sinc_pattern",
+    group="echo",
+    equation=(
+        r"p(\theta) = \left|\mathrm{sinc}\left(\frac{0.886\,\theta}{\theta_{bw}}\right)\right|"
+    ),
+    symbols={
+        "p": "one-way beam pattern (amplitude), with its sidelobes",
+        "\\theta": "angle from the beam centre (rad)",
+        "\\theta_{bw}": "half-power beamwidth in that plane (rad)",
+        "\\mathrm{sinc}": "sin(pi u) / (pi u)",
+    },
+    params=[_BEAMWIDTH],
+)
+def sinc_pattern(angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
+    """One-way pattern of a uniformly illuminated aperture, with its sidelobes.
+
+    The untruncated form of ``sinc_beam_pattern``, which keeps the main lobe only.
+
+    Parameters
+    ----------
+    angle : array_like of float
+        Angle theta from the beam centre in radians, any shape.
+    beamwidth : float
+        Half-power beamwidth theta_bw in radians, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Pattern amplitude in [0, 1], same shape as ``angle``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``beamwidth <= 0``.
+    """
+    angle = np.asarray(angle, dtype=float)
+    _check_positive("beamwidth", beamwidth)
+    return np.abs(np.sinc(0.886 * angle / beamwidth))
 
 
 @primitive(
@@ -398,53 +452,197 @@ def ground_grid(
     return np.linspace(x_min, x_max, num_points), np.linspace(y_min, y_max, num_points)
 
 
-def evaluate_beam_pattern(name: str, angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
-    """Evaluate a one-way beam pattern by name; helper, not a primitive.
+@dataclass(frozen=True)
+class PlaneBeam:
+    """One plane (azimuth or elevation) of the antenna as every stage uses it; helper type."""
+
+    pattern: str  # "sinc2" or "array"
+    wavelength: float  # m
+    length: float  # physical dimension L or N d (m)
+    beamwidth: float  # one-way half-power width (rad)
+    support: float  # edge of the simulated main lobe (rad)
+    equivalent_length: float  # 0.886 lambda / beamwidth (m); equals length for sinc2
+    spacing: float = 0.0  # element spacing d (m), array only
+    positions: tuple[float, ...] = ()
+    weights: tuple[float, ...] = ()
+
+
+@functools.lru_cache(maxsize=128)
+def _array_main_lobe(
+    positions: tuple[float, ...], weights: tuple[float, ...], spacing: float, wavelength: float
+) -> tuple[float, float]:
+    """Cached ``array_main_lobe``: one measurement per design, although raw data runs per chunk."""
+    return array_main_lobe(np.array(positions), np.array(weights), spacing, wavelength)
+
+
+def plane_beam(
+    beam_pattern: str,
+    wavelength: float,
+    length: float,
+    plane: Mapping[str, Any] | None = None,
+) -> PlaneBeam:
+    """Build the beam of one antenna plane from its pattern name; helper, not a primitive.
 
     Parameters
     ----------
-    name : str
+    beam_pattern : str
         One of ``BEAM_PATTERNS``.
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+    length : float
+        Physical dimension of the plane in meters, > 0 (``antenna_length`` or
+        ``antenna_height``); for ``"array"`` it must equal ``num_elements * spacing``.
+    plane : mapping, optional
+        The array plane (``num_elements``, ``spacing``, ``taper`` and the optional
+        ``kaiser_beta``, ``taylor_nbar``, ``sidelobe_level``, ``weights``); required by
+        ``"array"`` and rejected by ``"sinc2"``.
+
+    Returns
+    -------
+    PlaneBeam
+        The beamwidth, main-lobe support and equivalent length used by the stages.
+
+    Raises
+    ------
+    ValueError
+        If ``beam_pattern`` is unknown, ``plane`` is missing or given in the wrong mode,
+        ``length`` differs from ``num_elements * spacing``, or the array is invalid.
+    """
+    if beam_pattern == "sinc2":
+        if plane is not None:
+            raise ValueError("array is only used with beam_pattern 'array'.")
+        bw = sinc_beamwidth(wavelength, length)
+        return PlaneBeam("sinc2", wavelength, length, bw, sinc_support_angle(bw), length)
+    if beam_pattern == "array":
+        if plane is None:
+            raise ValueError("beam_pattern 'array' needs the array design.")
+        n, d = int(plane["num_elements"]), float(plane["spacing"])
+        if not math.isclose(length, n * d, rel_tol=1e-9):
+            raise ValueError(
+                f"The antenna dimension {length} m must equal num_elements * spacing = {n * d} m."
+            )
+        w = array_weights(
+            plane["taper"],
+            n,
+            d,
+            kaiser_beta=plane.get("kaiser_beta", 2.5),
+            taylor_nbar=plane.get("taylor_nbar", 4),
+            sidelobe_level=plane.get("sidelobe_level", 30.0),
+            weights=plane.get("weights"),
+        )
+        x = element_positions(n, d)
+        bw, support = _array_main_lobe(tuple(x), tuple(w), d, wavelength)
+        return PlaneBeam(
+            "array",
+            wavelength,
+            length,
+            bw,
+            support,
+            equivalent_length(wavelength, bw),
+            d,
+            tuple(x),
+            tuple(w),
+        )
+    raise ValueError(f"beam_pattern must be one of {BEAM_PATTERNS}, got {beam_pattern!r}.")
+
+
+def antenna_planes(
+    beam_pattern: str,
+    wavelength: float,
+    antenna_length: float,
+    antenna_height: float,
+    array: Mapping[str, Any] | None = None,
+) -> tuple[PlaneBeam, PlaneBeam]:
+    """Azimuth and elevation beams of the antenna; helper, not a primitive.
+
+    Parameters
+    ----------
+    beam_pattern : str
+        One of ``BEAM_PATTERNS``.
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+    antenna_length : float
+        Azimuth dimension L_a in meters, > 0.
+    antenna_height : float
+        Elevation dimension W_a in meters, > 0.
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}``, required when ``beam_pattern`` is
+        ``"array"``.
+
+    Returns
+    -------
+    tuple of PlaneBeam
+        ``(azimuth, elevation)``.
+
+    Raises
+    ------
+    ValueError
+        As ``plane_beam``.
+    """
+    return (
+        plane_beam(
+            beam_pattern, wavelength, antenna_length, None if array is None else array["azimuth"]
+        ),
+        plane_beam(
+            beam_pattern, wavelength, antenna_height, None if array is None else array["elevation"]
+        ),
+    )
+
+
+def evaluate_plane(beam: PlaneBeam, angle: np.ndarray | float) -> np.ndarray:
+    """One-way main-lobe pattern of a plane, zero from its support outwards; helper.
+
+    Parameters
+    ----------
+    beam : PlaneBeam
+        The plane.
     angle : array_like of float
         Angle from the beam centre in radians.
-    beamwidth : float
-        Half-power beamwidth in radians, > 0.
 
     Returns
     -------
     numpy.ndarray
-        Pattern amplitude, same shape as ``angle``, float64.
+        Pattern amplitude in [0, 1], same shape as ``angle``, float64.
 
     Raises
     ------
     ValueError
-        If ``name`` is not in ``BEAM_PATTERNS`` or ``beamwidth <= 0``.
+        If the beam parameters are invalid.
     """
-    if name == "sinc2":
-        return sinc_beam_pattern(angle, beamwidth)
-    raise ValueError(f"beam_pattern must be one of {BEAM_PATTERNS}, got {name!r}.")
+    if beam.pattern == "sinc2":
+        return sinc_beam_pattern(angle, beam.beamwidth)
+    return array_beam_pattern(
+        angle,
+        np.array(beam.positions),
+        np.array(beam.weights),
+        beam.spacing,
+        beam.wavelength,
+        beam.support,
+    )
 
 
-def beam_support_angle(name: str, beamwidth: float) -> float:
-    """First-null (support) angle of a named pattern; helper, not a primitive.
+def full_plane_pattern(beam: PlaneBeam, angle: np.ndarray | float) -> np.ndarray:
+    """One-way pattern of a plane with its sidelobes, for ``abs(angle) <= pi/2``; helper.
 
     Parameters
     ----------
-    name : str
-        One of ``BEAM_PATTERNS``.
-    beamwidth : float
-        Half-power beamwidth in radians, > 0.
+    beam : PlaneBeam
+        The plane.
+    angle : array_like of float
+        Angle from the beam centre in radians.
 
     Returns
     -------
-    float
-        Half width of the simulated main lobe in radians.
+    numpy.ndarray
+        Pattern amplitude >= 0, same shape as ``angle``, float64.
 
     Raises
     ------
     ValueError
-        If ``name`` is not in ``BEAM_PATTERNS`` or ``beamwidth <= 0``.
+        If an angle exceeds pi/2 in the array mode or the beam parameters are invalid.
     """
-    if name == "sinc2":
-        return sinc_support_angle(beamwidth)
-    raise ValueError(f"beam_pattern must be one of {BEAM_PATTERNS}, got {name!r}.")
+    if beam.pattern == "sinc2":
+        return sinc_pattern(angle, beam.beamwidth)
+    return array_pattern(
+        angle, np.array(beam.positions), np.array(beam.weights), beam.spacing, beam.wavelength
+    )

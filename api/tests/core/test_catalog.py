@@ -34,6 +34,7 @@ EXPECTED_PRIMITIVES = {
     "beam_center_crossing_time",
     "range_equation",
     "beamwidth",
+    "equivalent_length",
     "beam_edge_angles",
     "footprint_boundary",
     "real_aperture_resolution",
@@ -76,6 +77,18 @@ EXPECTED_PRIMITIVES = {
     "pulse_support",
     "point_target_echo",
     "sample_index",
+    "element_positions",
+    "chebyshev_weights",
+    "array_factor",
+    "element_factor",
+    "array_pattern",
+    "array_beam_pattern",
+    "array_main_lobe",
+    "pattern_sidelobe_ratios",
+    "taper_efficiency",
+    "aperture_directivity",
+    "grating_lobe_angles",
+    "sinc_pattern",
     # processing
     "replica_matched_filter",
     "analytic_matched_filter",
@@ -123,13 +136,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 35
+    assert len(MODULES) == 37
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 110
+    assert len(EXPECTED_PRIMITIVES) == 123
 
 
 def test_stage_names():
@@ -140,6 +153,7 @@ def test_stage_names():
         "phase_error_analysis",
         "scene_geometry",
         "antenna_pattern",
+        "antenna_design",
         "raw_data",
         "raw_data_grid",
         "raw_data_source",

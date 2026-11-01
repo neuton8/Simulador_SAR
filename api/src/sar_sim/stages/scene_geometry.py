@@ -1,8 +1,13 @@
 """Scene geometry stage: platform, beam footprint, swath, sampling and resolutions."""
 
+from collections.abc import Mapping
+from typing import Any
+
 import numpy as np
 
 from sar_sim.core.registry import Param, stage
+from sar_sim.primitives.echo.antenna import antenna_planes
+from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.geometry.acquisition import (
     beam_center_crossing_time,
     beam_center_range,
@@ -27,6 +32,7 @@ from sar_sim.primitives.geometry.azimuth import (
 from sar_sim.primitives.geometry.beam import (
     beam_edge_angles,
     beamwidth,
+    equivalent_length,
     footprint_boundary,
     real_aperture_resolution,
 )
@@ -60,6 +66,12 @@ from sar_sim.primitives.signal.parameters import resolution_3db
         Param("chirp_rate", unit="Hz/s", symbol="K"),
         Param("sampling_rate", unit="Hz", symbol="f_s"),
         Param("broadening_factor", unit="", symbol="\\gamma_w"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
     ],
     primitives=[
         wavelength,
@@ -71,6 +83,9 @@ from sar_sim.primitives.signal.parameters import resolution_3db
         beam_center_crossing_time,
         range_equation,
         beamwidth,
+        array_beam_pattern,
+        array_main_lobe,
+        equivalent_length,
         beam_edge_angles,
         footprint_boundary,
         real_aperture_resolution,
@@ -108,6 +123,8 @@ def scene_geometry(
     chirp_rate: float,
     sampling_rate: float,
     broadening_factor: float = 1.0,
+    beam_pattern: str = "sinc2",
+    array: Mapping[str, Any] | None = None,
 ) -> dict[str, np.ndarray | float | int]:
     """Compose the flat-Earth acquisition geometry of a side-looking airborne SAR.
 
@@ -139,6 +156,12 @@ def scene_geometry(
         Complex range sampling rate f_s in Hz, > 0.
     broadening_factor : float, default 1.0
         Range IRW broadening gamma_w of the compression window, > 0.
+    beam_pattern : str, default "sinc2"
+        ``"sinc2"`` (ideal aperture) or ``"array"`` (phased array); the beamwidths and the
+        azimuth quantities follow the measured beam.
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
+        ``beam_pattern`` is ``"array"`` (each plane as in ``plane_beam``).
 
     Returns
     -------
@@ -163,11 +186,13 @@ def scene_geometry(
     ------
     ValueError
         If any argument is invalid, the elevation beam includes the nadir or rises above the
-        horizon, or the pulse leaves no receive window.
+        horizon, the pulse leaves no receive window, ``beam_pattern`` is unknown or ``array``
+        does not match it.
     """
     lam = wavelength(carrier_frequency)
-    azimuth_bw = beamwidth(lam, antenna_length)
-    elevation_bw = beamwidth(lam, antenna_height)
+    az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
+    azimuth_bw = az.beamwidth
+    elevation_bw = el.beamwidth
     near_angle, far_angle = beam_edge_angles(look_angle, elevation_bw)
 
     r0 = closest_approach_range(altitude, look_angle)
@@ -195,8 +220,8 @@ def scene_geometry(
     time_resolution = resolution_3db(pulse_duration, chirp_rate, broadening_factor)
     slant_resolution = slant_range_resolution(time_resolution)
 
-    doppler_bw = doppler_bandwidth(velocity, squint, antenna_length)
-    t_a = exposure_time(lam, r_center, antenna_length, velocity, squint)
+    doppler_bw = doppler_bandwidth(velocity, squint, az.equivalent_length)
+    t_a = exposure_time(lam, r_center, az.equivalent_length, velocity, squint)
     aperture_start, aperture_end = synthetic_aperture_endpoints(eta_c, t_a, velocity, altitude)
 
     return {
@@ -243,7 +268,7 @@ def scene_geometry(
         "synthetic_aperture": synthetic_aperture_length(r0, azimuth_bw, squint),
         "aperture_start": aperture_start,
         "aperture_end": aperture_end,
-        "azimuth_resolution": azimuth_resolution(antenna_length),
+        "azimuth_resolution": azimuth_resolution(az.equivalent_length),
         "azimuth_samples": azimuth_samples(t_a, prf),
         "real_aperture_resolution": real_aperture_resolution(r_center, azimuth_bw),
     }

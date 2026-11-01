@@ -1,11 +1,15 @@
 """Azimuth compression block: azimuth matched filtering in the range-Doppler domain."""
 
+from collections.abc import Mapping
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block, row_span
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.primitives.echo.antenna import plane_beam
+from sar_sim.primitives.echo.array import array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
     closest_approach_range,
@@ -17,6 +21,7 @@ from sar_sim.primitives.geometry.azimuth import (
     doppler_bandwidth,
     doppler_centroid,
 )
+from sar_sim.primitives.geometry.beam import equivalent_length
 from sar_sim.primitives.processing.matched_filter import (
     azimuth_matched_filter,
     azimuth_matched_filtering,
@@ -50,6 +55,8 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         "velocity",
         "carrier_frequency",
         "antenna_length",
+        "beam_pattern",
+        "array",
     ),
     chunk="rows",
 )
@@ -63,6 +70,12 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         Param("velocity", unit="m/s", symbol="V_r"),
         Param("carrier_frequency", unit="Hz", symbol="f_0"),
         Param("antenna_length", unit="m", symbol="L_a"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
         Param("window", unit="", description="rectangular, kaiser, hamming, hann or taylor"),
         Param("kaiser_beta", unit="", symbol="\\beta"),
         Param("taylor_nbar", unit="", symbol="\\bar{n}"),
@@ -73,6 +86,8 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         wavelength,
         doppler_centroid,
         doppler_bandwidth,
+        array_main_lobe,
+        equivalent_length,
         shifted_frequency_axis,
         rectangular_window,
         kaiser_window,
@@ -169,6 +184,8 @@ def azimuth_compression(
     taylor_nbar: int = 4,
     taylor_sidelobe_level: float = 30.0,
     reference_range: str = "per_bin",
+    beam_pattern: str = "sinc2",
+    array: Mapping[str, Any] | None = None,
 ) -> ProcessingData:
     """Focus every range bin in azimuth with the matched filter of its azimuth chirp.
 
@@ -187,7 +204,8 @@ def azimuth_compression(
     carrier_frequency : float
         Carrier frequency f_0 in Hz, > 0.
     antenna_length : float
-        Antenna length L_a in meters, > 0 (sets the Doppler bandwidth).
+        Antenna length L_a in meters, > 0 (sets the Doppler bandwidth; for a phased array, its
+        equivalent length ``0.886 lambda / theta_3dB`` does).
     window : str, default "kaiser"
         One of rectangular, kaiser, hamming, hann, taylor.
     kaiser_beta : float, default 2.5
@@ -198,6 +216,11 @@ def azimuth_compression(
         Taylor sidelobe level in dB, > 0.
     reference_range : str, default "per_bin"
         ``"per_bin"`` (K_a at R0 = c tau / 2 of each column) or ``"scene_centre"`` (one K_a).
+    beam_pattern : str, default "sinc2"
+        ``"sinc2"`` (ideal aperture) or ``"array"`` (phased array).
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
+        ``beam_pattern`` is ``"array"``; only the azimuth plane is used.
 
     Returns
     -------
@@ -208,7 +231,8 @@ def azimuth_compression(
     ------
     ValueError
         If the range axis is not in the time domain, the azimuth axis is not in the frequency
-        domain, ``window`` or ``reference_range`` is unknown or the geometry is invalid.
+        domain, ``window``, ``reference_range`` or ``beam_pattern`` is unknown, ``array`` does not
+        match ``beam_pattern`` or the geometry is invalid.
     """
     if data.range.domain != "time":
         raise ValueError(
@@ -224,7 +248,8 @@ def azimuth_compression(
     ]
     # Squint-corrected data already have their Doppler band at 0 Hz.
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
-    band = doppler_bandwidth(velocity, squint, antenna_length)
+    az = plane_beam(beam_pattern, lam, antenna_length, None if array is None else array["azimuth"])
+    band = doppler_bandwidth(velocity, squint, az.equivalent_length)
     weights = evaluate_window(
         window,
         f - centroid,

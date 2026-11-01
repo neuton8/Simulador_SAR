@@ -5,7 +5,7 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from sar_sim.schemas.scene import AcquisitionParams, BeamPatternName
+from sar_sim.schemas.scene import AcquisitionParams
 
 
 class PointTarget(BaseModel, frozen=True):
@@ -23,7 +23,6 @@ class RawDataParams(AcquisitionParams, frozen=True):
     are recorded; both None (Auto) covers every target's main lobe.
     """
 
-    beam_pattern: BeamPatternName = "sinc2"
     targets: list[PointTarget] = Field(min_length=1, max_length=16)
     flight_start: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)
     flight_stop: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)

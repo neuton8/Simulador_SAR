@@ -1,6 +1,6 @@
 """Point-target analysis block: quality of every focused point target of the scenario."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -8,6 +8,8 @@ import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.primitives.echo.antenna import plane_beam
+from sar_sim.primitives.echo.array import array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_index, sample_times
 from sar_sim.primitives.geometry.acquisition import (
     closest_approach_range,
@@ -20,6 +22,7 @@ from sar_sim.primitives.geometry.azimuth import (
     azimuth_resolution,
     doppler_centroid,
 )
+from sar_sim.primitives.geometry.beam import equivalent_length
 from sar_sim.primitives.geometry.swath import slant_range_resolution
 from sar_sim.primitives.geometry.targets import (
     along_track_position,
@@ -235,6 +238,8 @@ def _analyse_target(
         "pulse_duration",
         "chirp_rate",
         "targets",
+        "beam_pattern",
+        "array",
     ),
     chunk="whole",
 )
@@ -254,6 +259,12 @@ def _analyse_target(
         Param("chip_size", unit="samples", symbol="M"),
         Param("upsample_factor", unit="", symbol="U"),
         Param("main_lobe_factor", unit="", symbol="\\alpha"),
+        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
+        Param(
+            "array",
+            unit="",
+            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
+        ),
     ],
     primitives=[
         ground_range,
@@ -265,6 +276,8 @@ def _analyse_target(
         peak_index,
         wavelength,
         doppler_centroid,
+        array_main_lobe,
+        equivalent_length,
         closest_approach_range,
         squint_corrected_position,
         sample_times,
@@ -380,6 +393,8 @@ def point_target_analysis_2d(
     chip_size: int = 32,
     upsample_factor: int = 16,
     main_lobe_factor: float = 2.8,
+    beam_pattern: str = "sinc2",
+    array: Mapping[str, Any] | None = None,
 ) -> PointTargetReport:
     """Find every scenario target in a focused image and measure its quality.
 
@@ -401,7 +416,8 @@ def point_target_analysis_2d(
     carrier_frequency : float
         Carrier frequency f_0 in Hz, > 0.
     antenna_length : float
-        Antenna length L_a in meters, > 0.
+        Antenna length L_a in meters, > 0 (for a phased array, its equivalent length
+        ``0.886 lambda / theta_3dB`` sets the unweighted azimuth resolution).
     pulse_duration : float
         Pulse duration T in seconds, > 0.
     chirp_rate : float
@@ -415,6 +431,11 @@ def point_target_analysis_2d(
         Chip upsampling factor U, >= 1.
     main_lobe_factor : float, default 2.8
         ISLR main-lobe width as a multiple of the IRW, > 0.
+    beam_pattern : str, default "sinc2"
+        ``"sinc2"`` (ideal aperture) or ``"array"`` (phased array).
+    array : mapping, optional
+        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
+        ``beam_pattern`` is ``"array"``; only the azimuth plane is used.
 
     Returns
     -------
@@ -425,7 +446,8 @@ def point_target_analysis_2d(
     ------
     ValueError
         If an axis of ``data`` is not in the time domain, there is no target, an argument is
-        out of range or the geometry is invalid.
+        out of range, ``beam_pattern`` is unknown, ``array`` does not match it or the geometry
+        is invalid.
     """
     if data.range.domain != "time":
         raise ValueError(
@@ -443,11 +465,9 @@ def point_target_analysis_2d(
         raise ValueError(f"upsample_factor must be >= 1, got {upsample_factor}.")
     if main_lobe_factor <= 0:
         raise ValueError(f"main_lobe_factor must be > 0, got {main_lobe_factor}.")
-    centroid = (
-        0.0
-        if data.squint_corrected
-        else doppler_centroid(velocity, squint, wavelength(carrier_frequency))
-    )
+    lam = wavelength(carrier_frequency)
+    az = plane_beam(beam_pattern, lam, antenna_length, None if array is None else array["azimuth"])
+    centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     scene_ground_range = ground_range(altitude, look_angle)
     scene_closest_range = closest_approach_range(altitude, look_angle)
     quality = tuple(
@@ -469,6 +489,6 @@ def point_target_analysis_2d(
     )
     return PointTargetReport(
         slant_range_resolution(resolution_3db(pulse_duration, chirp_rate)),
-        azimuth_resolution(antenna_length),
+        azimuth_resolution(az.equivalent_length),
         quality,
     )

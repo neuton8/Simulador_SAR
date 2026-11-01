@@ -3,7 +3,9 @@ import math
 import numpy as np
 import pytest
 
+import sar_sim.stages.azimuth_compression as azimuth_compression_module
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
+from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.stages.azimuth_compression import azimuth_compression
 from sar_sim.stages.transforms import azimuth_ifft
 
@@ -15,6 +17,23 @@ GEOMETRY = dict(
     carrier_frequency=9.4e9,
     antenna_length=1.0,
 )
+LAM = 299_792_458.0 / 9.4e9
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
 
 
 def _small(range_domain="time", azimuth_domain="frequency"):
@@ -51,6 +70,35 @@ class TestAzimuthCompression:
         assert 3 * np.abs(without.data).max() < np.abs(focused_rect.data).max()
 
 
+class TestPhasedArray:
+    @pytest.fixture
+    def seen(self, monkeypatch):
+        """Record the antenna length that ``doppler_bandwidth`` receives."""
+        calls = []
+        original = azimuth_compression_module.doppler_bandwidth
+
+        def spy(velocity, squint, antenna_length):
+            calls.append(antenna_length)
+            return original(velocity, squint, antenna_length)
+
+        monkeypatch.setattr(azimuth_compression_module, "doppler_bandwidth", spy)
+        return calls
+
+    def test_the_band_follows_the_equivalent_length(self, rcmc_rect, seen):
+        azimuth_compression(rcmc_rect, **GEOMETRY, beam_pattern="array", array=TAYLOR)
+        expected = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"]).equivalent_length
+        assert seen == [pytest.approx(expected, rel=1e-12)]
+        assert expected < 1.0
+
+    def test_sinc2_keeps_the_antenna_length(self, rcmc_rect, seen):
+        azimuth_compression(rcmc_rect, **GEOMETRY)
+        assert seen == [1.0]
+
+    def test_array_mode_needs_the_array(self, rcmc_rect):
+        with pytest.raises(ValueError, match="needs the array design"):
+            azimuth_compression(rcmc_rect, **GEOMETRY, beam_pattern="array")
+
+
 class TestValidation:
     def test_range_must_be_time(self):
         with pytest.raises(ValueError, match="needs range time"):
@@ -82,4 +130,6 @@ class TestBlock:
             "velocity",
             "carrier_frequency",
             "antenna_length",
+            "beam_pattern",
+            "array",
         )

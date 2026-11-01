@@ -61,6 +61,48 @@ def beamwidth(wavelength: float, antenna_dimension: float) -> float:
 
 
 @primitive(
+    name="equivalent_length",
+    group="geometry",
+    equation=r"L_{eq} = \frac{0.886\,\lambda}{\theta_{3dB}}",
+    symbols={
+        "L_{eq}": "equivalent uniform aperture length of the measured beam (m)",
+        "\\lambda": "carrier wavelength (m)",
+        "\\theta_{3dB}": "one-way half-power beamwidth (rad)",
+    },
+    params=[
+        Param("wavelength", unit="m", symbol="\\lambda"),
+        Param("beamwidth", unit="rad", symbol="\\theta_{3dB}"),
+    ],
+)
+def equivalent_length(wavelength: float, beamwidth: float) -> float:
+    """Length of the uniform aperture that has the given half-power beamwidth.
+
+    Inverse of ``beamwidth``: it maps a measured beam (a tapered or phased array) onto the
+    ``L_a`` that the azimuth formulas (Doppler bandwidth, exposure time, resolution) expect.
+
+    Parameters
+    ----------
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+    beamwidth : float
+        One-way half-power beamwidth theta_3dB in radians, > 0.
+
+    Returns
+    -------
+    float
+        Equivalent length L_eq in meters.
+
+    Raises
+    ------
+    ValueError
+        If ``wavelength <= 0`` or ``beamwidth <= 0``.
+    """
+    _check_positive("wavelength", wavelength)
+    _check_positive("beamwidth", beamwidth)
+    return 0.886 * wavelength / beamwidth
+
+
+@primitive(
     name="beam_edge_angles",
     group="geometry",
     equation=(
