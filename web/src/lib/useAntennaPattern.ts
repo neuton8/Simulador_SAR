@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { runAntennaPattern, type AntennaPatternOut } from "@/lib/api/client";
-import { toAntennaPatternBody } from "@/lib/scenario/sceneParams";
-import type { SceneUiParams } from "@/lib/scenario/sceneParams";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
+import { toAntennaPatternBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 
 interface PatternState {
   key: string | null;
@@ -9,9 +9,9 @@ interface PatternState {
   error?: string;
 }
 
-/** Runs `antenna_pattern` for the Scene parameters; keeps the last good result when a request fails. */
-export function useAntennaPattern(scene: SceneUiParams) {
-  const body = toAntennaPatternBody(scene);
+/** Runs `antenna_pattern` for the scene and antenna parameters; keeps the last good result when a request fails. */
+export function useAntennaPattern(scene: SceneUiParams, antenna: AntennaUiParams) {
+  const body = toAntennaPatternBody(scene, antenna);
   const key = JSON.stringify(body);
   const [state, setState] = useState<PatternState>({ key: null });
 

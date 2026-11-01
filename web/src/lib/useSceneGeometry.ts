@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { runPointTarget, runSceneGeometry, type SceneGeometryOut } from "@/lib/api/client";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { toSceneGeometryBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import { toPointTargetBody, type SignalUiParams } from "@/lib/scenario/signalParams";
 
@@ -8,6 +9,8 @@ interface GeometryState {
   geometry?: SceneGeometryOut;
   /** The scene parameters that produced `geometry`. */
   scene?: SceneUiParams;
+  /** The antenna parameters that produced `geometry`. */
+  antenna?: AntennaUiParams;
   /** Range IRW broadening γ_w measured on the Signal workspace's point target. */
   broadening?: number;
   error?: string;
@@ -18,8 +21,8 @@ interface GeometryState {
  * from the Signal point-target analysis (an API cache hit when the Signal tab ran it). Keeps the
  * last good result when a request fails.
  */
-export function useSceneGeometry(signal: SignalUiParams, scene: SceneUiParams) {
-  const key = JSON.stringify([toPointTargetBody(signal), scene]);
+export function useSceneGeometry(signal: SignalUiParams, scene: SceneUiParams, antenna: AntennaUiParams) {
+  const key = JSON.stringify([toPointTargetBody(signal), scene, antenna]);
   const [state, setState] = useState<GeometryState>({ key: null });
 
   useEffect(() => {
@@ -28,10 +31,10 @@ export function useSceneGeometry(signal: SignalUiParams, scene: SceneUiParams) {
       .then(async (pointTarget) => {
         const broadening = pointTarget.irw_broadening;
         const geometry = await runSceneGeometry(
-          toSceneGeometryBody(scene, signal, broadening),
+          toSceneGeometryBody(scene, antenna, signal, broadening),
           controller.signal,
         );
-        setState({ key, geometry, broadening, scene });
+        setState({ key, geometry, broadening, scene, antenna });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -39,7 +42,7 @@ export function useSceneGeometry(signal: SignalUiParams, scene: SceneUiParams) {
         setState((previous) => ({ ...previous, key, error: message }));
       });
     return () => controller.abort();
-    // `key` identifies `signal` and `scene` by value.
+    // `key` identifies `signal`, `scene` and `antenna` by value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 

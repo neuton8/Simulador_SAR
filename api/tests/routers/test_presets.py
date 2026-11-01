@@ -31,6 +31,24 @@ def _scene(duration, rate, sampling, h, v, f0, prf, length, height, look, squint
     }
 
 
+# Taylor -30 dB in both planes: 64 x 1/64 m (azimuth) and 15 x 16 mm (elevation).
+TAYLOR = {
+    "azimuth": {
+        "num_elements": 64,
+        "spacing": 1 / 64,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+    "elevation": {
+        "num_elements": 15,
+        "spacing": 0.016,
+        "taper": "taylor",
+        "taylor_nbar": 4,
+        "sidelobe_level": 30.0,
+    },
+}
+
 # name -> (scene, targets, blocks, (first_pulse, num_pulses, first_sample, num_samples))
 PRESETS = {
     "x_band": (
@@ -38,6 +56,16 @@ PRESETS = {
         CENTRE,
         RDA_BLOCKS,
         (-3551, 4591, 23382, 1231),
+    ),
+    "x_band_array": (
+        {
+            **_scene(10, 10, 120, 10, 250, 9.4, 750, 1, 0.24, 70.5, 1),
+            "beam_pattern": "array",
+            "array": TAYLOR,
+        },
+        CENTRE,
+        RDA_BLOCKS,
+        (-5905, 8666, 23382, 1254),
     ),
     "t5_0": (
         _scene(25, 0.25, 7.5, 10, 150, 5.3, 104, 3.32, 0.3, 60, 0),
@@ -97,7 +125,7 @@ def _targets(targets):
 
 def _body(name):
     scene, targets, _, _ = PRESETS[name]
-    return {**scene, "beam_pattern": "sinc2", "targets": _targets(targets)}
+    return {"beam_pattern": "sinc2", **scene, "targets": _targets(targets)}
 
 
 @pytest.fixture(autouse=True)

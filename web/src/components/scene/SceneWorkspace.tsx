@@ -14,13 +14,11 @@ import {
   useScenario,
   useScenarioRevision,
 } from "@/lib/scenario/scenarioStore";
-import { useAntennaPattern } from "@/lib/useAntennaPattern";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useRawDataGrid } from "@/lib/useRawDataGrid";
 import { useSceneGeometry } from "@/lib/useSceneGeometry";
 import { useSignalDesign } from "@/lib/useSignalDesign";
 import { formatValue } from "@/lib/units";
-import { BeamPatternCard } from "./BeamPatternCard";
 import { SceneDerived } from "./SceneDerived";
 import { SceneParameterPanel } from "./SceneParameterPanel";
 import { TargetPlacementCard } from "./TargetPlacementCard";
@@ -38,25 +36,27 @@ const SKY = "#38bdf8";
 const ROSE = "#f472b6";
 
 export function SceneWorkspace() {
-  const { signal: ui, scene, targets, flight } = useScenario();
+  const { signal: ui, scene, antenna, targets, flight } = useScenario();
   const hydrated = useHydrated();
   const revision = useScenarioRevision();
   const debouncedScene = useDebouncedValue(scene, 300);
+  const debouncedAntenna = useDebouncedValue(antenna, 300);
   const debouncedTargets = useDebouncedValue(targets, 300);
   const debouncedFlight = useDebouncedValue(flight, 300);
   const { signal, error: signalError } = useSignalDesign(ui);
   const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
     ui,
     debouncedScene,
+    debouncedAntenna,
   );
-  const { pattern, error: patternError } = useAntennaPattern(debouncedScene);
   const { grid, error: gridError } = useRawDataGrid(
     debouncedScene,
+    debouncedAntenna,
     ui,
     debouncedTargets,
     debouncedFlight,
   );
-  const error = geometryError ?? patternError ?? signalError;
+  const error = geometryError ?? signalError;
 
   const chirp = useMemo<Series[] | null>(() => {
     if (!signal) return null;
@@ -85,6 +85,8 @@ export function SceneWorkspace() {
           key={`${hydrated ? "stored" : "default"}-${revision}`}
           value={scene}
           onChange={setSceneParams}
+          antenna={antenna}
+          geometry={geometry}
         />
       </div>
       <div className="min-w-0 space-y-6">
@@ -113,7 +115,6 @@ export function SceneWorkspace() {
               velocityMps={applied.velocityMps}
               onFlightChange={setFlight}
             />
-            {pattern && <BeamPatternCard pattern={pattern} />}
             <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
           </>
         ) : (

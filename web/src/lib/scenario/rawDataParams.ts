@@ -1,4 +1,5 @@
 import type { RawDataParams } from "@/lib/api/client";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { toAcquisitionBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import type { FlightUi } from "@/lib/scenario/flight";
@@ -8,13 +9,13 @@ import { toSI } from "@/lib/units";
 /** Scenario part of the processing request: the raw data model (SI). */
 export function toRawDataParams(
   scene: SceneUiParams,
+  antenna: AntennaUiParams,
   signal: SignalUiParams,
   targets: TargetUi[],
   flight: FlightUi,
 ): RawDataParams {
   return {
-    ...toAcquisitionBody(scene, signal),
-    beam_pattern: scene.beamPattern,
+    ...toAcquisitionBody(scene, antenna, signal),
     targets: targets.map((target) => ({
       along_track: target.alongTrackM,
       cross_track: target.crossTrackM,

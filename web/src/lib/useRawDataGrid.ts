@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { runRawDataGrid, type RawDataGridOut } from "@/lib/api/client";
 import { toRawDataParams } from "@/lib/scenario/rawDataParams";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import type { FlightUi } from "@/lib/scenario/flight";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
@@ -15,11 +16,12 @@ interface GridState {
 /** Runs `raw_data_grid` (sizes and checks, no samples) for the scenario; keeps the last good result when a request fails. */
 export function useRawDataGrid(
   scene: SceneUiParams,
+  antenna: AntennaUiParams,
   signal: SignalUiParams,
   targets: TargetUi[],
   flight: FlightUi,
 ) {
-  const body = toRawDataParams(scene, signal, targets, flight);
+  const body = toRawDataParams(scene, antenna, signal, targets, flight);
   const key = JSON.stringify(body);
   const [state, setState] = useState<GridState>({ key: null });
 

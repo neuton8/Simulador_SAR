@@ -1,63 +1,48 @@
-import type { AntennaPatternParams, BeamPattern, SceneGeometryParams } from "@/lib/api/client";
+import type { AntennaPatternParams, SceneGeometryParams } from "@/lib/api/client";
+import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import { toSI } from "@/lib/units";
 
-/** Scene workspace parameters in engineering units (km, m/s, GHz, m, Hz, degrees). */
+/** Scene workspace parameters in engineering units (km, m/s, Hz, degrees); the antenna comes from Antenna. */
 export interface SceneUiParams {
   altitudeKm: number;
   velocityMps: number;
-  carrierFrequencyGHz: number;
   prfHz: number;
-  antennaLengthM: number;
-  antennaHeightM: number;
   /** Off-nadir angle of the beam centre in the zero-Doppler plane. */
   lookAngleDeg: number;
   /** Squint angle at the beam centre; positive looks forward. */
   squintDeg: number;
-  /** Name of the one-way beam pattern used by the raw data and the 3D views. */
-  beamPattern: BeamPattern;
 }
-
-/** Beam patterns the API knows; a new pattern is one more entry here and in the API schema. */
-export const BEAM_PATTERNS: { value: BeamPattern; label: string }[] = [
-  { value: "sinc2", label: "sinc² (uniform aperture)" },
-];
 
 /** Initial form state: the airborne X-band column of the handout's Table 2, squint 1°. */
 export const DEFAULT_SCENE_PARAMS: SceneUiParams = {
   altitudeKm: 10,
   velocityMps: 250,
-  carrierFrequencyGHz: 9.4,
   prfHz: 600,
-  antennaLengthM: 1,
-  // Gives the 10 km slant swath of Table 2.
-  antennaHeightM: 0.24,
   // R(η_c) = 30 km at H = 10 km.
   lookAngleDeg: 70.5,
   squintDeg: 1,
-  beamPattern: "sinc2",
 };
 
-/** Platform, antenna and pointing fields shared by the Scene and antenna pattern stages. */
-export function toPlatformAntennaBody(scene: SceneUiParams) {
+/** Platform, pointing and antenna fields shared by the Scene and antenna pattern stages. */
+export function toPlatformAntennaBody(scene: SceneUiParams, antenna: AntennaUiParams) {
   return {
     altitude: toSI("altitude", scene.altitudeKm),
     look_angle: toSI("angle", scene.lookAngleDeg),
     squint: toSI("angle", scene.squintDeg),
     velocity: scene.velocityMps,
-    carrier_frequency: toSI("carrier_frequency", scene.carrierFrequencyGHz),
-    antenna_length: scene.antennaLengthM,
-    antenna_height: scene.antennaHeightM,
+    ...toAntennaBody(antenna),
   };
 }
 
-/** The 11 acquisition fields: platform, antenna, PRF and the transmitted chirp from Signal. */
+/** The acquisition fields: platform, antenna, PRF and the transmitted chirp from Signal. */
 export function toAcquisitionBody(
   scene: SceneUiParams,
+  antenna: AntennaUiParams,
   signal: SignalUiParams,
-): Omit<SceneGeometryParams, "broadening_factor" | "beam_pattern"> {
+): Omit<SceneGeometryParams, "broadening_factor"> {
   return {
-    ...toPlatformAntennaBody(scene),
+    ...toPlatformAntennaBody(scene, antenna),
     prf: scene.prfHz,
     pulse_duration: toSI("pulse_duration", signal.pulseDurationUs),
     chirp_rate: toSI("chirp_rate", signal.chirpRateMHzPerUs),
@@ -68,16 +53,16 @@ export function toAcquisitionBody(
 /** The Scene stage also needs the chirp and the range-compression broadening γ_w from Signal. */
 export function toSceneGeometryBody(
   scene: SceneUiParams,
+  antenna: AntennaUiParams,
   signal: SignalUiParams,
   broadeningFactor: number,
 ): SceneGeometryParams {
   return {
-    ...toAcquisitionBody(scene, signal),
-    beam_pattern: "sinc2",
+    ...toAcquisitionBody(scene, antenna, signal),
     broadening_factor: broadeningFactor,
   };
 }
 
-export function toAntennaPatternBody(scene: SceneUiParams): AntennaPatternParams {
-  return { ...toPlatformAntennaBody(scene), beam_pattern: scene.beamPattern };
+export function toAntennaPatternBody(scene: SceneUiParams, antenna: AntennaUiParams): AntennaPatternParams {
+  return toPlatformAntennaBody(scene, antenna);
 }

@@ -1,7 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_FLIGHT, parseFlight, type FlightUi } from "./flight";
 import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
-import { BEAM_PATTERNS, DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
+import {
+  DEFAULT_ANTENNA_PARAMS,
+  DEFAULT_AZIMUTH_PLANE,
+  DEFAULT_ELEVATION_PLANE,
+  parsePlane,
+  type AntennaUiParams,
+} from "./antennaParams";
+import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import {
   CHIP_SIZES,
   DEFAULT_SIGNAL_PARAMS,
@@ -16,6 +23,8 @@ import { DEFAULT_TARGETS, parseTargets, type TargetUi } from "./targets";
 export interface Scenario {
   signal: SignalUiParams;
   scene: SceneUiParams;
+  /** Antenna and carrier designed in Antenna, used by Scene and Processing. */
+  antenna: AntennaUiParams;
   /** Point targets placed in Scene and simulated in Processing. */
   targets: TargetUi[];
   /** Recording interval of the platform (Target placement). */
@@ -25,12 +34,18 @@ export interface Scenario {
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v5";
-/** v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v5 is missing. */
-const LEGACY_KEYS = ["sar-sim:scenario:v4", "sar-sim:scenario:v3", "sar-sim:scenario:v2"];
+const STORAGE_KEY = "sar-sim:scenario:v6";
+/** v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v6 is missing. */
+const LEGACY_KEYS = [
+  "sar-sim:scenario:v5",
+  "sar-sim:scenario:v4",
+  "sar-sim:scenario:v3",
+  "sar-sim:scenario:v2",
+];
 const DEFAULT_SCENARIO: Scenario = {
   signal: DEFAULT_SIGNAL_PARAMS,
   scene: DEFAULT_SCENE_PARAMS,
+  antenna: DEFAULT_ANTENNA_PARAMS,
   targets: DEFAULT_TARGETS,
   flight: DEFAULT_FLIGHT,
   graph: DEFAULT_GRAPH,
@@ -57,6 +72,7 @@ export function parseScenario(stored: unknown): Scenario {
   const body = (typeof stored === "object" && stored !== null ? stored : {}) as {
     signal?: unknown;
     scene?: unknown;
+    antenna?: unknown;
     targets?: unknown;
     flight?: unknown;
     graph?: unknown;
@@ -69,12 +85,17 @@ export function parseScenario(stored: unknown): Scenario {
     signal.upsampleFactor = DEFAULT_SIGNAL_PARAMS.upsampleFactor;
   }
   const scene = pick(DEFAULT_SCENE_PARAMS, body.scene);
-  if (!BEAM_PATTERNS.some((pattern) => pattern.value === scene.beamPattern)) {
-    scene.beamPattern = DEFAULT_SCENE_PARAMS.beamPattern;
-  }
+  const storedAntenna = typeof body.antenna === "object" && body.antenna !== null ? body.antenna : null;
+  // v5 and older kept the carrier and the ideal aperture in the scene
+  const antenna = pick(DEFAULT_ANTENNA_PARAMS, storedAntenna ?? body.scene);
+  if (antenna.mode !== "ideal" && antenna.mode !== "array") antenna.mode = "ideal";
+  const source = (storedAntenna ?? {}) as { azimuth?: unknown; elevation?: unknown };
+  antenna.azimuth = parsePlane(source.azimuth, DEFAULT_AZIMUTH_PLANE);
+  antenna.elevation = parsePlane(source.elevation, DEFAULT_ELEVATION_PLANE);
   return {
     signal,
     scene,
+    antenna,
     targets: parseTargets(body.targets),
     flight: parseFlight(body.flight),
     graph: parseGraph(body.graph),
@@ -122,6 +143,10 @@ export function setSignalParams(signal: SignalUiParams): void {
 
 export function setSceneParams(scene: SceneUiParams): void {
   commit({ ...getSnapshot(), scene });
+}
+
+export function setAntennaParams(antenna: AntennaUiParams): void {
+  commit({ ...getSnapshot(), antenna });
 }
 
 export function setTargets(targets: TargetUi[]): void {

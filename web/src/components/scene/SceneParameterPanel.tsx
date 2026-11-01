@@ -3,15 +3,21 @@
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import { NumberField } from "@/components/params/NumberField";
-import { BEAM_PATTERNS, type SceneUiParams } from "@/lib/scenario/sceneParams";
+import type { SceneGeometryOut } from "@/lib/api/client";
+import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
+import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import { UNITS } from "@/lib/units";
+import { AntennaSummary } from "./AntennaSummary";
 
 interface SceneParameterPanelProps {
   value: SceneUiParams;
   onChange: (next: SceneUiParams) => void;
+  /** Antenna designed in Antenna, shown read-only. */
+  antenna: AntennaUiParams;
+  geometry?: SceneGeometryOut;
 }
 
-export function SceneParameterPanel({ value, onChange }: SceneParameterPanelProps) {
+export function SceneParameterPanel({ value, onChange, antenna, geometry }: SceneParameterPanelProps) {
   const set = <K extends keyof SceneUiParams>(key: K, next: SceneUiParams[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -36,13 +42,6 @@ export function SceneParameterPanel({ value, onChange }: SceneParameterPanelProp
         </Group>
         <Group title="Radar">
           <NumberField
-            label="Carrier frequency f0"
-            unit={UNITS.carrier_frequency.label}
-            value={value.carrierFrequencyGHz}
-            onChange={(v) => set("carrierFrequencyGHz", v)}
-            min={0}
-          />
-          <NumberField
             label="Pulse repetition frequency"
             unit="Hz"
             value={value.prfHz}
@@ -50,39 +49,7 @@ export function SceneParameterPanel({ value, onChange }: SceneParameterPanelProp
             min={0}
           />
         </Group>
-        <Group title="Antenna">
-          <NumberField
-            label="Length La (azimuth)"
-            unit="m"
-            value={value.antennaLengthM}
-            onChange={(v) => set("antennaLengthM", v)}
-            min={0}
-          />
-          <NumberField
-            label="Height Wa (elevation)"
-            unit="m"
-            value={value.antennaHeightM}
-            onChange={(v) => set("antennaHeightM", v)}
-            min={0}
-          />
-          <label className="block text-xs">
-            <span className="text-[var(--color-muted)]">Beam pattern</span>
-            <select
-              value={value.beamPattern}
-              onChange={(event) => {
-                const picked = BEAM_PATTERNS.find((pattern) => pattern.value === event.target.value);
-                if (picked) set("beamPattern", picked.value);
-              }}
-              className="mt-1 w-full rounded-lg bg-white/8 px-2.5 py-1.5 text-sm ring-1 ring-white/10 outline-none focus:ring-white/40 [&>option]:bg-[#0b0f17]"
-            >
-              {BEAM_PATTERNS.map((pattern) => (
-                <option key={pattern.value} value={pattern.value}>
-                  {pattern.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Group>
+        <AntennaSummary antenna={antenna} geometry={geometry} />
         <Group title="Pointing">
           <NumberField
             label="Look angle θl (off-nadir)"

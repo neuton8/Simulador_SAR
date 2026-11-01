@@ -9,6 +9,12 @@ export type PhaseErrorParams = components["schemas"]["PhaseErrorParams"];
 export type PhaseErrorOut = components["schemas"]["PhaseErrorOut"];
 export type SceneGeometryParams = components["schemas"]["SceneGeometryParams"];
 export type SceneGeometryOut = components["schemas"]["SceneGeometryOut"];
+export type AntennaDesignParams = components["schemas"]["AntennaDesignParams"];
+export type AntennaDesignOut = components["schemas"]["AntennaDesignOut"];
+export type AntennaPlaneOut = components["schemas"]["AntennaPlaneOut"];
+export type ArrayPlaneParams = components["schemas"]["ArrayPlaneParams"];
+export type ArrayAntennaParams = components["schemas"]["ArrayAntennaParams"];
+export type ArrayTaper = ArrayPlaneParams["taper"];
 export type AntennaPatternParams = components["schemas"]["AntennaPatternParams"];
 export type AntennaPatternOut = components["schemas"]["AntennaPatternOut"];
 export type RawDataParams = components["schemas"]["RawDataParams"];
@@ -93,6 +99,10 @@ export async function runPhaseError(body: PhaseErrorParams, signal?: AbortSignal
 
 export async function runSceneGeometry(body: SceneGeometryParams, signal?: AbortSignal) {
   return unwrap(await api.POST("/stages/scene_geometry", { body, signal }));
+}
+
+export async function runAntennaDesign(body: AntennaDesignParams, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/antenna_design", { body, signal }));
 }
 
 export async function runAntennaPattern(body: AntennaPatternParams, signal?: AbortSignal) {

@@ -16,9 +16,10 @@ A SAR (Synthetic Aperture Radar) simulator. You design the signal, define the im
 ## Features
 
 - **Signal**: linear FM chirp design (pulse duration, chirp rate, sampling rate), smoothing windows (rectangular, Kaiser, Hamming, Hann, Taylor), DFT versus stationary-phase spectrum, range compression, 1D point-target analysis (IRW, PSLR, ISLR) and the quadratic phase error sweep.
-- **Scene**: side-looking airborne geometry (altitude, velocity, carrier, PRF, antenna, look and squint angles), the two-way antenna beam pattern, point targets on the ground and a 3D view of the acquisition.
+- **Antenna**: the carrier and either an ideal aperture or a phased array with uniform, Taylor, Chebyshev, Kaiser, Hamming or Hann tapers; the measured beam, the one-way cuts, the metrics (beamwidth, first null, PSLR, ISLR, taper efficiency, directivity), grating-lobe warnings and the two-way beam pattern.
+- **Scene**: side-looking airborne geometry (altitude, velocity, PRF, look and squint angles), point targets on the ground and a 3D view of the acquisition.
 - **Processing**: a block-diagram canvas fed by the simulated raw echo: range and azimuth FFT/IFFT, range compression, RCMC, azimuth compression, the Range-Doppler Algorithm and its squinted variant as collapsible groups, and a point-target analysis block (IRW, PSLR, ISLR, position error).
-- **Presets**: nine built-in scenarios (airborne X-band, squinted C-band cases, a drone, ERS-1/2, RADARSAT-1, UAVSAR), plus your own saved, exported and imported ones.
+- **Presets**: ten built-in scenarios (airborne X-band, an X-band phased array, squinted C-band cases, a drone, ERS-1/2, RADARSAT-1, UAVSAR), plus your own saved, exported and imported ones.
 - **Equations**: every primitive declares its LaTeX equation next to the Python function that computes it, and the web app renders it with KaTeX.
 
 ## Run with Docker
@@ -67,7 +68,7 @@ After changing an API schema, regenerate the frontend types:
 
 ```
 api/            FastAPI backend: primitives -> stages -> pipelines (src/sar_sim/), pytest suite (tests/)
-web/            Next.js app: Signal, Scene and Processing workspaces (src/app/), components, API client
+web/            Next.js app: Signal, Antenna, Scene and Processing workspaces (src/app/), components, API client
 docs/           specification, decision log, README images
 compose.yaml    production images of the API and the web app
 dev.sh          starts both for development

@@ -7,6 +7,7 @@ import { GlassPanel } from "./GlassPanel";
 
 const LINKS = [
   { href: "/signal", label: "Signal" },
+  { href: "/antenna", label: "Antenna" },
   { href: "/scene", label: "Scene" },
   { href: "/processing", label: "Processing" },
 ] as const;

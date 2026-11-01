@@ -34,17 +34,18 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 - Docker: `docker compose up --build` builds and runs production images: `api/Dockerfile` (python:3.14-slim, uv, one uvicorn worker) and `web/Dockerfile` (node:24-slim, Next `output: "standalone"`). Ports bind to 127.0.0.1; `API_PORT`/`WEB_PORT` override as in `./dev.sh`. `NEXT_PUBLIC_API_URL` is baked into the web bundle at build time, so a new `API_PORT` needs `--build`. No hot reload: develop with `./dev.sh`. See `README.md`.
 - `uv run python -m sar_sim.openapi_export ../web/src/lib/api/openapi.json` then `pnpm gen:api` regenerates the frontend types.
 - Stateless API. The browser holds the parameter set; each call carries params.
-- The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`: `signal`, `scene`, `targets`, `flight`, `graph`), persisted in `localStorage` under `sar-sim:scenario:v5` (bump the suffix whenever `Scenario` changes shape; `v4`, which had no flight, `v3`, which had no graph, and `v2`, which had no targets, are read once when `v5` is missing). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
+- The browser holds one scenario (`web/src/lib/scenario/scenarioStore.ts`: `signal`, `scene`, `antenna`, `targets`, `flight`, `graph`), persisted in `localStorage` under `sar-sim:scenario:v6` (bump the suffix whenever `Scenario` changes shape; `v5`, which kept the carrier and the antenna in the scene, `v4`, which had no flight, `v3`, which had no graph, and `v2`, which had no targets, are read once when `v6` is missing, and `parseScenario` migrates the v5 scene fields into `antenna`). Workspaces read it with `useScenario()`; invalid or missing stored values fall back to the defaults.
 - The API caches intermediates keyed by a hash of the params.
 - Scenarios are saved/loaded as JSON files (`api/scenarios/`).
 - Frontend API types are generated from the FastAPI OpenAPI schema (openapi-typescript), not hand-written.
 - Units are SI (Hz, s, m, m/s). Presets: see Presets.
 
 ## Navigation
-Three workspaces:
+Four workspaces:
 1. Signal: waveform/chirp design.
-2. Scene: imaging area, geometry, targets.
-3. Processing: the block-diagram canvas of the processing chain.
+2. Antenna: carrier and antenna (ideal aperture or phased array).
+3. Scene: imaging area, geometry, targets.
+4. Processing: the block-diagram canvas of the processing chain.
 
 Workspaces form a chain: each one designs its part of the one browser scenario, and later workspaces use it read-only with a link back to edit it.
 
@@ -88,7 +89,7 @@ Model: flat Earth, straight track, side-looking airborne SAR, rectilinear model 
 
 Frame (SI): x azimuth (flight direction), y ground range (right-looking), z up, ground at z = 0. Target `T = (0, G, 0)`; P2 (closest approach, eta = 0) `= (0, 0, H)`; P1 (beam-centre crossing) `= (V_r eta_c, 0, H)`. Squint `theta_rc > 0` looks forward, so `eta_c < 0`. Angles are radians in the API and degrees in the UI.
 
-Inputs: altitude `H` (km), velocity `V_r` (m/s), carrier `f_0` (GHz), PRF (Hz), antenna length `L_a` and height `W_a` (m), look angle `theta_l` (off-nadir, in the zero-Doppler plane, deg), squint `theta_rc` (deg). Defaults are the airborne X-band column of the handout's Table 2 with squint 1 deg: `10 km, 250 m/s, 9.4 GHz, 600 Hz, 1 m, 0.24 m, 70.5 deg, 1 deg`. The Signal defaults match (10 us, 10 MHz/us, 120 MHz, B = 100 MHz).
+Inputs: altitude `H` (km), velocity `V_r` (m/s), PRF (Hz), look angle `theta_l` (off-nadir, in the zero-Doppler plane, deg), squint `theta_rc` (deg). The carrier `f_0` and the antenna (`L_a`, `W_a` or the phased array) come from the Antenna workspace and show in a read-only Antenna block with an "Edit in Antenna" link, where the Antenna group used to be (mode, size, carrier and the measured `theta_3dB` of both planes). Defaults are the airborne X-band column of the handout's Table 2 with squint 1 deg: `10 km, 250 m/s, 600 Hz, 70.5 deg, 1 deg`, with the Antenna defaults `9.4 GHz, 1 m, 0.24 m`. The Signal defaults match (10 us, 10 MHz/us, 120 MHz, B = 100 MHz).
 
 Equations (handout numbers; every one is a `geometry` primitive whose LaTeX the "?" buttons show):
 - `lambda = c/f_0`; `theta_bw = 0.886 lambda/L_a` (5.26); elevation `theta_el = 0.886 lambda/W_a` by analogy (the handout has no elevation formula); edge angles `theta_l -/+ theta_el/2`.
@@ -109,7 +110,7 @@ Point targets are offsets `(Delta x, Delta y)` in meters from the scene centre `
 
 Flight: the platform records between two along-track positions `[x_a, x_b]`, Auto (default, the union of the targets' main lobes) or Manual (km in the UI, `flight_start`/`flight_stop` in m in the API, both null for Auto). Manual starts from the auto interval rounded outwards to whole metres. Sky-blue Start/Stop lines mark it on the map (dashed in Auto, draggable in Manual; the drop commits whole metres). A bar under each target shows the platform x that sees it in the azimuth main lobe, `x - R_0 tan(theta_rc +/- theta_s)`: green inside the flight, amber cut, gray outside. Each table row shows the aperture % and warns when the target's zero-Doppler position is outside the flight. The flight length and time, the matrix size against 2^24 and any error come from `POST /stages/raw_data_grid` (debounced 300 ms).
 
-Beam pattern: the Scene parameter panel selects `beam_pattern` by name (`sinc2` or `array`). The Beam pattern card shows a rotatable surface of the two-way weight `w(theta_az, theta_el)` (dB or linear) with azimuth and elevation cuts and the -6 dB / `theta_bw/2` marks. It comes from `antenna_pattern`, which uses the same primitives as the raw data (the stage still returns the ground grid, which the web app no longer draws).
+Beam pattern: the antenna (`sinc2` or `array`) is chosen in the Antenna workspace, which also hosts the Beam pattern card (moved from Scene). The card shows a rotatable surface of the two-way weight `w(theta_az, theta_el)` (dB or linear) with azimuth and elevation cuts and the -6 dB / `theta_bw/2` marks. It comes from `antenna_pattern`, which uses the same primitives as the raw data (the stage still returns the ground grid, which the web app no longer draws).
 - Angles of a ground point `(x, y)` seen from the platform at absolute slow time `eta'`, in the frame of the footprint equations: `theta_az = arctan((x - V_r eta')/sqrt(H^2 + y^2)) - theta_rc`, `theta_el = arctan(y/H) - theta_l`. The handout's (5.30), `theta = arctan(V_r (eta - eta_c)/R_0)`, is the small-angle form of `theta_az`; the exact form is used so the Beam pattern card and the echo agree.
 - One-way pattern (5.26): `p(theta) = sinc(0.886 theta/theta_bw)` inside its main lobe, 0 from the first null `theta_s = theta_bw/0.886 (= lambda/D)` outwards. Two-way weight (5.27 per plane): `w = p_az^2 p_el^2`, 1 at the beam centre and 0.5 at `+/- theta_bw/2` in a plane. The elevation pattern is by analogy with the elevation beamwidth (the handout has none).
 - `beam_pattern` is `sinc2 | array` on every stage that has the antenna (`scene_geometry`, `antenna_pattern`, `antenna_design`, `raw_data*`, `azimuth_compression`, `point_target_analysis_2d`); `array` needs the `array` design (see Antenna).
@@ -125,11 +126,20 @@ API only for now; the web tab is Plan 2 (pending). `beam_pattern: "array"` plus 
 - Sanity values (default X-band, lambda = 0.0318928 m, N = 64, d = 1/64 m): uniform `theta_3dB = 0.028255 rad` (sinc2 0.028257); Taylor (nbar 4, 30 dB) `theta_3dB = 0.035868 rad` (x1.269), `theta_s = 0.048148 rad`, PSLR -30.30 dB; Chebyshev 30 dB `theta_3dB = 0.034214 rad`, PSLR -30.01 dB.
 - 422 rules: `array` exactly when `beam_pattern` is `array`; in array mode `antenna_length`/`antenna_height` must equal `N d` of their plane (rel 1e-9); at most 1024 elements per plane; `weights` exactly when the taper is `custom`, `N` values >= 0 with one > 0; a pattern with no minimum before 90 deg, or that never drops 3 dB before its first minimum, is rejected ("increase the aperture `num_elements * spacing`").
 - Grating lobes (`d >= lambda`) are allowed: `antenna_design` lists their angles `arcsin(k lambda/d)`, they are not simulated. Directivity uses the aperture formula `4 pi L W eta_az eta_el/lambda^2` with the taper efficiency `eta = (sum a)^2/(N sum a^2)` (information only).
-- Web tab: Plan 2 (pending).
+- Web tab: see Antenna workspace below.
+
+## Antenna workspace
+The second workspace (Signal -> Antenna -> Scene -> Processing) owns the carrier and the antenna; Scene and Processing read them from the scenario part `antenna` (`web/src/lib/scenario/antennaParams.ts`). Layout: a sidebar plus two plane columns, Azimuth | Elevation; below them the directivity row with the grating-lobe warning, then the two-way 3D Beam pattern card in full width.
+- Sidebar (each section has a "?", static text in `web/src/lib/help/antennaHelp.ts`): Carrier `f_0` (GHz) with the `lambda` it gives; Mode, two pills (Ideal aperture (sinc^2), Phased array) and, in array mode, "Match ideal aperture"; Aperture (ideal): `L_a` (azimuth) and `W_a` (elevation) in m; Azimuth array and Elevation array (array): elements `N` (integer, 1 to 1024), spacing `d` (mm), the line `L = N d` and `d/lambda`, and the taper (uniform, Taylor, Chebyshev, Kaiser, Hamming, Hann) with its own fields: Taylor n-bar and sidelobe level (dB), Chebyshev sidelobe level, Kaiser beta. `custom` is not offered until the weights editor (Plan 2b).
+- Each mode keeps its own values. The default array, 64 x 15.625 mm in azimuth and 15 x 16 mm in elevation, matches the default ideal aperture. "Match ideal aperture" sets `N = round(2 L/lambda)` (1 to 1024) and `d = L/N` in both planes.
+- Plane card (from `antenna_design`): the element weights `a_m` as read-only bars with a hover readout (array only); the one-way cut `p(theta)` over +/-90 deg in dB (-60..0) with the -3 dB and PSL lines and the first-null `+/-theta_s` and grating-lobe marks; a zoom of the main lobe (-40..0 dB) with `+/-theta_3dB/2` and `+/-theta_s`; and the metrics theta_3dB, first null, null-to-null, `L`, `L_eq`, `d/lambda` with a badge (amber "grating lobes", green "< 1"; array only), PSLR, ISLR and the taper efficiency (array only), each with a "?". In Ideal mode the cuts show the full sinc cut (-13.26 dB sidelobes) and no weights chart. Angles are in degrees.
+- Directivity `D` in dBi (aperture formula, information only). When a plane has grating lobes an amber line lists their angles and says they are not simulated.
+- The Beam pattern card uses `antenna_pattern` with Scene's platform and pointing values; a Scene error shows only on that card. Scene shows the antenna read-only; the Processing Raw data node reads e.g. "Phased array 64 x 15 (Taylor -30 dB, n-bar 4 / Taylor -30 dB, n-bar 4)".
+- Custom weights editor: Plan 2b (pending).
 
 ## Presets
-Whole-scenario presets: Signal, Scene, targets, flight and the processing graph. A "Presets" button in the nav pill opens a glass dialog (`GlassDialog`, shared with the "?" windows) with three sections: save the current configuration, built-in, saved.
-- Built-in (nine, in `web/src/lib/scenario/presets.ts`, pinned by `api/tests/routers/test_presets.py`): airborne X-band (handout Table 2, the defaults); C-band airborne squint 0 deg (Table 5); squint 22.8 deg (Table 5); squint 3.5 deg and 21.9 deg (Table 6); drone with a wide beam (L_a = 0.1 m, PRF 500 Hz, three targets, migration of about 58 range cells); ERS-1/2; RADARSAT-1 (Cumming & Wong data set); UAVSAR (about 60 s and 2 GiB per run). Squinted ones carry the Squinted RDA group.
+Whole-scenario presets: Signal, Antenna, Scene, targets, flight and the processing graph. A "Presets" button in the nav pill opens a glass dialog (`GlassDialog`, shared with the "?" windows) with three sections: save the current configuration, built-in, saved.
+- Built-in (ten, in `web/src/lib/scenario/presets.ts`, pinned by `api/tests/routers/test_presets.py`): airborne X-band (handout Table 2, the defaults); X-band phased array, Taylor -30 dB in both planes (64 x 15 elements, PRF raised to 750 Hz to keep the azimuth oversampling at about 1.33; focuses with IRW_a 0.512 m and PSLR_a -22.3 dB); C-band airborne squint 0 deg (Table 5); squint 22.8 deg (Table 5); squint 3.5 deg and 21.9 deg (Table 6); drone with a wide beam (L_a = 0.1 m, PRF 500 Hz, three targets, migration of about 58 range cells); ERS-1/2; RADARSAT-1 (Cumming & Wong data set); UAVSAR (about 60 s and 2 GiB per run). Squinted ones carry the Squinted RDA group.
 - Saved presets: name trimmed to 1-60 characters, not a built-in name (case-insensitive), at most 50; saving an existing name replaces it in place ("Replace"). Stored in `localStorage` under `sar-sim:presets:v1`. "Export saved" downloads `sar-sim-presets.json` (`{format: "sar-sim-presets", version: 1, presets}`); "Import..." merges a file (or a bare array): the same name replaces, new names are appended, a built-in name gets " (imported)", invalid items and those past 50 are skipped.
 - Loading asks for confirmation, then `setScenario` replaces the whole scenario and bumps a revision counter (`useScenarioRevision`) that the workspaces add to their form keys so the forms remount with the new values.
 
@@ -247,8 +257,8 @@ Simulador_SAR/
 └── web/                       # Next.js (pnpm)
     ├── Dockerfile             # node:24-slim, Next standalone server
     └── src/
-        ├── app/               # signal/ scene/ processing/
-        ├── components/        # glass/ params/ plots/ equation/ presets/ signal/ scene/ processing/ stepper/
+        ├── app/               # signal/ antenna/ scene/ processing/
+        ├── components/        # glass/ params/ plots/ equation/ presets/ signal/ antenna/ scene/ processing/ stepper/
         ├── lib/               # api/ (generated types + client), scenario/, processing/ (graph model, domains, request)
         └── styles/            # Tailwind tokens, ambient background
 ```

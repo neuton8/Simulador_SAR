@@ -18,6 +18,7 @@ import {
   type ProcessingGraph,
 } from "@/lib/processing/graph";
 import { isConnected } from "@/lib/processing/request";
+import { antennaLabel } from "@/lib/scenario/antennaParams";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue } from "@/lib/units";
 import { currentResult, nodeError, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
@@ -222,7 +223,7 @@ export function NodeDetails(props: NodeDetailsProps) {
                         ["PRF after presum", `${formatValue(out.prf / presum, 1)} Hz`],
                         ["Sampling rate fs", `${formatValue(out.sampling_rate, 1e6)} MHz`],
                         ["Targets", String(out.targets.length)],
-                        ["Beam pattern", scenario.scene.beamPattern === "sinc2" ? "sinc²" : scenario.scene.beamPattern],
+                        ["Beam pattern", antennaLabel(scenario.antenna)],
                       ] as const
                     ).map(([label, value]) => (
                       <div key={label} className="contents">
