@@ -35,6 +35,7 @@ from sar_sim.primitives.signal.chirp import chirp
         Param("chirp_rate", unit="Hz/s", symbol="K"),
         Param("carrier_frequency", unit="Hz", symbol="f_0"),
     ],
+    reference="Handout eq. (5.41), (7.1)",
 )
 def point_target_echo(
     fast_time: np.ndarray,

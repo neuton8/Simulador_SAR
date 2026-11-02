@@ -155,6 +155,7 @@ def zero_doppler_time(along_track: float, velocity: float) -> float:
         Param("slow_time", unit="s", symbol="\\eta'"),
         Param("zero_doppler_time", unit="s", symbol="\\eta_{ca}"),
     ],
+    reference="Handout, note under eq. (7.1)",
 )
 def relative_slow_time(slow_time: np.ndarray | float, zero_doppler_time: float) -> np.ndarray:
     """Slow time referenced to a target's zero Doppler (handout note under eq. 7.1).

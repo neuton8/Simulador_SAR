@@ -61,6 +61,7 @@ def swath_width(near_range: float, far_range: float) -> float:
         "T": "pulse duration (s)",
     },
     params=[_PRF, _PULSE],
+    reference="Handout p. 105",
 )
 def receive_window(prf: float, pulse_duration: float) -> float:
     """Longest echo-receive window between two transmissions (handout p.105).
@@ -104,6 +105,7 @@ def receive_window(prf: float, pulse_duration: float) -> float:
         "T_{win}": "receive window (s)",
     },
     params=[_WINDOW],
+    reference="Handout p. 105",
 )
 def window_slant_extent(receive_window: float) -> float:
     """Slant-range extent that fits in a receive window (handout p.105).
@@ -286,6 +288,7 @@ def pulses_in_flight(near_range: float, prf: float) -> int:
         "\\rho_\\tau": "3 dB time resolution after pulse compression (s)",
     },
     params=[Param("time_resolution", unit="s", symbol="\\rho_\\tau")],
+    reference="Handout eq. (5.21)",
 )
 def slant_range_resolution(time_resolution: float) -> float:
     """Slant-range resolution from the compressed-pulse time resolution (handout eq. 5.21).
@@ -322,6 +325,7 @@ def slant_range_resolution(time_resolution: float) -> float:
         Param("slant_resolution", unit="m", symbol="\\rho_r"),
         Param("incidence_angle", unit="rad", symbol="\\theta_i"),
     ],
+    reference="Handout eq. (5.4)",
 )
 def ground_range_resolution(slant_resolution: float, incidence_angle: float) -> float:
     """Ground-range resolution cell for a given incidence angle (handout eq. 5.4).

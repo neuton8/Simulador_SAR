@@ -653,11 +653,12 @@ export interface components {
         };
         /**
          * CatalogOut
-         * @description All registered primitives, stages, processing blocks and pipelines.
+         * @description All registered primitives, stages, processing blocks, pipelines and the equation model.
          */
         CatalogOut: {
             /** Blocks */
             blocks: components["schemas"]["BlockOut"][];
+            model: components["schemas"]["ModelOut"];
             /** Pipelines */
             pipelines: components["schemas"]["PipelineOut"][];
             /** Primitives */
@@ -944,6 +945,170 @@ export interface components {
             store_bytes: number;
             /** Total Ram */
             total_ram: number;
+        };
+        /**
+         * ModelBranchOptionOut
+         * @description One option of a scenario branch.
+         */
+        ModelBranchOptionOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelBranchOut
+         * @description A scenario choice (a stage param) that switches part of the chain.
+         */
+        ModelBranchOut: {
+            /** Id */
+            id: string;
+            /** Options */
+            options: components["schemas"]["ModelBranchOptionOut"][];
+            /** Param */
+            param: string;
+            /** Stage */
+            stage: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelBranchTagOut
+         * @description The branch option a node or an edge belongs to.
+         */
+        ModelBranchTagOut: {
+            /** Branch */
+            branch: string;
+            /** Option */
+            option: string;
+        };
+        /**
+         * ModelChapterOut
+         * @description A chapter of the design story.
+         */
+        ModelChapterOut: {
+            /** Decide */
+            decide: string;
+            /** Id */
+            id: string;
+            /** Nodes */
+            nodes: string[];
+            /** Notes */
+            notes: string[];
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelEdgeOut
+         * @description The target's equation uses the quantity (a LaTeX symbol) the source produces.
+         */
+        ModelEdgeOut: {
+            branch: components["schemas"]["ModelBranchTagOut"] | null;
+            /** Quantity */
+            quantity: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * ModelLaneOut
+         * @description A column of the equation model diagram.
+         */
+        ModelLaneOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelNodeOut
+         * @description One equation of the model: an input, a primitive or a stage step.
+         */
+        ModelNodeOut: {
+            branch: components["schemas"]["ModelBranchTagOut"] | null;
+            /** Group */
+            group: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "input" | "primitive" | "step";
+            /** Lane */
+            lane: string;
+            /** Notes */
+            notes: string[];
+            /** Order */
+            order: number;
+            /** Param */
+            param: string | null;
+            /** Primitive */
+            primitive: string | null;
+            review: components["schemas"]["ModelReviewOut"];
+            /** Role */
+            role: string;
+            /** Stage */
+            stage: string | null;
+            /** Step */
+            step: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelNoteOut
+         * @description An assumption or a constraint (``$...$`` in ``text`` is inline LaTeX).
+         */
+        ModelNoteOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "assumption" | "constraint";
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ModelOut
+         * @description The equation model: lanes, branches, notes, nodes, edges and the design story.
+         */
+        ModelOut: {
+            /** Branches */
+            branches: components["schemas"]["ModelBranchOut"][];
+            /** Chapters */
+            chapters: components["schemas"]["ModelChapterOut"][];
+            /** Edges */
+            edges: components["schemas"]["ModelEdgeOut"][];
+            /** Lanes */
+            lanes: components["schemas"]["ModelLaneOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["ModelNodeOut"][];
+            /** Notes */
+            notes: components["schemas"]["ModelNoteOut"][];
+            /** Unplaced */
+            unplaced: string[];
+            /** Unused */
+            unused: string[];
+        };
+        /**
+         * ModelReviewOut
+         * @description The audit status of a node.
+         */
+        ModelReviewOut: {
+            /** Date */
+            date: string;
+            /** Note */
+            note: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unreviewed" | "ok" | "issue";
         };
         /**
          * NodeResultOut
@@ -1302,6 +1467,8 @@ export interface components {
             name: string;
             /** Params */
             params: components["schemas"]["ParamOut"][];
+            /** Reference */
+            reference: string;
             /** Summary */
             summary: string;
             /** Symbols */
@@ -1878,6 +2045,8 @@ export interface components {
             equation: string;
             /** Primitives */
             primitives: string[];
+            /** Reference */
+            reference: string;
             /** Text */
             text: string;
             /** Title */

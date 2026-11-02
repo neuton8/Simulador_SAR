@@ -65,6 +65,7 @@ def _check_finite(name: str, value: float) -> None:
         _LOOK,
         _SQUINT,
     ],
+    reference="Handout eq. (5.30), exact form",
 )
 def beam_angles(
     x: np.ndarray | float,
@@ -139,6 +140,7 @@ def beam_angles(
         "\\mathrm{sinc}": "sin(pi u) / (pi u)",
     },
     params=[_BEAMWIDTH],
+    reference="Handout eq. (5.26)",
 )
 def sinc_beam_pattern(angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
     """One-way pattern of a uniformly illuminated aperture, main lobe only (handout eq. 5.26).
@@ -220,6 +222,7 @@ def sinc_pattern(angle: np.ndarray | float, beamwidth: float) -> np.ndarray:
         "\\theta_{el}": "elevation angle from the beam centre (rad)",
     },
     params=[],
+    reference="Handout eq. (5.27)",
 )
 def two_way_pattern(
     azimuth_pattern: np.ndarray | float, elevation_pattern: np.ndarray | float

@@ -203,3 +203,36 @@ def test_stage_primitives_resolve():
     for stage_meta in list_stages():
         for name in stage_meta.primitives:
             get_primitive(name)
+
+
+CITED_PRIMITIVES = {
+    "receive_window",
+    "window_slant_extent",
+    "slant_range_resolution",
+    "ground_range_resolution",
+    "beam_center_range",
+    "beam_center_crossing_time",
+    "range_equation",
+    "relative_slow_time",
+    "beamwidth",
+    "real_aperture_resolution",
+    "doppler_centroid",
+    "doppler_bandwidth",
+    "azimuth_oversampling",
+    "exposure_time",
+    "azimuth_fm_rate",
+    "synthetic_aperture_length",
+    "azimuth_resolution",
+    "beam_angles",
+    "sinc_beam_pattern",
+    "two_way_pattern",
+    "point_target_echo",
+    "range_cell_migration",
+}
+
+
+def test_references_cited():
+    load_catalog()
+    assert {m.name for m in list_primitives() if m.reference} == CITED_PRIMITIVES
+    assert len(CITED_PRIMITIVES) == 22
+    assert get_primitive("range_equation").reference == "Handout eq. (5.8)"

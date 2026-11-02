@@ -31,6 +31,7 @@ _EL_BEAM = Param("elevation_beamwidth", unit="rad", symbol="\\theta_{el}")
         Param("wavelength", unit="m", symbol="\\lambda"),
         Param("antenna_dimension", unit="m", symbol="D"),
     ],
+    reference="Handout eq. (5.26)",
 )
 def beamwidth(wavelength: float, antenna_dimension: float) -> float:
     """Half-power beamwidth of a uniformly illuminated aperture (handout eq. 5.26).
@@ -258,6 +259,7 @@ def footprint_boundary(
         "\\theta_{bw}": "azimuth beamwidth (rad)",
     },
     params=[Param("beam_center_range", unit="m", symbol="R(\\eta_c)"), _AZ_BEAM],
+    reference="Handout eq. (5.46)",
 )
 def real_aperture_resolution(beam_center_range: float, azimuth_beamwidth: float) -> float:
     """Azimuth footprint size without synthetic-aperture processing (handout eq. 5.46).

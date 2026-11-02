@@ -134,3 +134,45 @@ def test_raw_data_source_steps():
     assert steps[12]["title"] == "Presum (optional)"
     assert steps[12]["equation"].strip()
     assert set(steps[12]["primitives"]) <= set(stages["raw_data_source"]["primitives"])
+
+
+def _primitive(name):
+    return next(p for p in client.get("/catalog").json()["primitives"] if p["name"] == name)
+
+
+def test_primitive_reference():
+    assert _primitive("point_target_echo")["reference"] == "Handout eq. (5.41), (7.1)"
+    assert _primitive("chirp")["reference"] == ""
+
+
+def test_steps_have_reference():
+    for stage in client.get("/catalog").json()["stages"]:
+        for step in stage["steps"]:
+            assert isinstance(step["reference"], str)
+
+
+def test_model_in_catalog():
+    model = client.get("/catalog").json()["model"]
+    assert len(model["lanes"]) == 10
+    assert len(model["branches"]) == 5
+    assert len(model["notes"]) == 18
+    assert len(model["nodes"]) == 68
+    assert len(model["edges"]) == 131
+    assert len(model["chapters"]) == 7
+    nodes = {n["id"]: n for n in model["nodes"]}
+    chirp = nodes["chirp"]
+    assert chirp["kind"] == "primitive"
+    assert chirp["lane"] == "signal"
+    assert chirp["review"]["status"] == "ok"
+    assert chirp["review"]["date"] == "2026-11-02"
+    prf = nodes["input.prf"]
+    assert prf["kind"] == "input"
+    assert prf["param"] == "prf"
+    assert prf["group"] == "Scene"
+    assert prf["primitive"] is None
+    amplitude = nodes["step.amplitude"]
+    assert amplitude["step"] == "Amplitude: unitless or radar equation"
+    assert amplitude["branch"] == {"branch": "radiometry", "option": "radar_equation"}
+    assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
+    assert len(model["unplaced"]) == 91
+    assert model["chapters"][0]["id"] == "waveform"

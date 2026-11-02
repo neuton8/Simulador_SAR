@@ -23,6 +23,7 @@ class PrimitiveOut(BaseModel):
     symbols: dict[str, str]
     params: list[ParamOut]
     summary: str
+    reference: str
 
 
 class StepOut(BaseModel):
@@ -32,6 +33,7 @@ class StepOut(BaseModel):
     text: str
     equation: str
     primitives: list[str]
+    reference: str
 
 
 class StageOut(BaseModel):
@@ -76,10 +78,110 @@ class PipelineOut(BaseModel):
     produces: DomainsOut
 
 
+class ModelLaneOut(BaseModel):
+    """A column of the equation model diagram."""
+
+    id: str
+    title: str
+
+
+class ModelBranchOptionOut(BaseModel):
+    """One option of a scenario branch."""
+
+    id: str
+    title: str
+
+
+class ModelBranchOut(BaseModel):
+    """A scenario choice (a stage param) that switches part of the chain."""
+
+    id: str
+    title: str
+    stage: str
+    param: str
+    options: list[ModelBranchOptionOut]
+
+
+class ModelBranchTagOut(BaseModel):
+    """The branch option a node or an edge belongs to."""
+
+    branch: str
+    option: str
+
+
+class ModelNoteOut(BaseModel):
+    """An assumption or a constraint (``$...$`` in ``text`` is inline LaTeX)."""
+
+    id: str
+    kind: Literal["assumption", "constraint"]
+    title: str
+    text: str
+
+
+class ModelReviewOut(BaseModel):
+    """The audit status of a node."""
+
+    status: Literal["unreviewed", "ok", "issue"]
+    date: str
+    note: str
+
+
+class ModelNodeOut(BaseModel):
+    """One equation of the model: an input, a primitive or a stage step."""
+
+    id: str
+    kind: Literal["input", "primitive", "step"]
+    title: str
+    lane: str
+    order: int
+    role: str
+    primitive: str | None
+    stage: str | None
+    param: str | None
+    step: str | None
+    group: str | None
+    branch: ModelBranchTagOut | None
+    notes: list[str]
+    review: ModelReviewOut
+
+
+class ModelEdgeOut(BaseModel):
+    """The target's equation uses the quantity (a LaTeX symbol) the source produces."""
+
+    source: str
+    target: str
+    quantity: str
+    branch: ModelBranchTagOut | None
+
+
+class ModelChapterOut(BaseModel):
+    """A chapter of the design story."""
+
+    id: str
+    title: str
+    decide: str
+    nodes: list[str]
+    notes: list[str]
+
+
+class ModelOut(BaseModel):
+    """The equation model: lanes, branches, notes, nodes, edges and the design story."""
+
+    lanes: list[ModelLaneOut]
+    branches: list[ModelBranchOut]
+    notes: list[ModelNoteOut]
+    nodes: list[ModelNodeOut]
+    edges: list[ModelEdgeOut]
+    chapters: list[ModelChapterOut]
+    unplaced: list[str]
+    unused: list[str]
+
+
 class CatalogOut(BaseModel):
-    """All registered primitives, stages, processing blocks and pipelines."""
+    """All registered primitives, stages, processing blocks, pipelines and the equation model."""
 
     primitives: list[PrimitiveOut]
     stages: list[StageOut]
     blocks: list[BlockOut]
     pipelines: list[PipelineOut]
+    model: ModelOut

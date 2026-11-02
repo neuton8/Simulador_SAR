@@ -30,6 +30,7 @@ _EXPOSURE = Param("exposure_time", unit="s", symbol="T_a")
         "\\lambda": "carrier wavelength (m)",
     },
     params=[_VELOCITY, _SQUINT, _WAVELENGTH],
+    reference="Handout eq. (5.33)",
 )
 def doppler_centroid(velocity: float, squint: float, wavelength: float) -> float:
     """Doppler frequency at the beam-centre crossing (handout eq. 5.33).
@@ -70,6 +71,7 @@ def doppler_centroid(velocity: float, squint: float, wavelength: float) -> float
         "L_a": "antenna length in azimuth (m)",
     },
     params=[_VELOCITY, _SQUINT, _ANTENNA],
+    reference="Handout eq. (5.37)",
 )
 def doppler_bandwidth(velocity: float, squint: float, antenna_length: float) -> float:
     """Doppler bandwidth swept while the target is inside the 3 dB beam (handout eq. 5.37).
@@ -166,6 +168,7 @@ def doppler_beam_angle(
         "\\Delta f_{dop}": "Doppler bandwidth (Hz)",
     },
     params=[_PRF, Param("doppler_bandwidth", unit="Hz", symbol="\\Delta f_{dop}")],
+    reference="Handout p. 109",
 )
 def azimuth_oversampling(prf: float, doppler_bandwidth: float) -> float:
     """Ratio between the PRF and the Doppler bandwidth (handout p.109).
@@ -211,6 +214,7 @@ def azimuth_oversampling(prf: float, doppler_bandwidth: float) -> float:
         _VELOCITY,
         _SQUINT,
     ],
+    reference="Handout eq. (5.38)",
 )
 def exposure_time(
     wavelength: float,
@@ -269,6 +273,7 @@ def exposure_time(
         _WAVELENGTH,
         Param("closest_range", unit="m", symbol="R_0"),
     ],
+    reference="Handout eq. (5.39)",
 )
 def azimuth_fm_rate(
     velocity: float, squint: float, wavelength: float, closest_range: float
@@ -318,6 +323,7 @@ def azimuth_fm_rate(
         Param("azimuth_beamwidth", unit="rad", symbol="\\theta_{bw}"),
         _SQUINT,
     ],
+    reference="Handout eq. (5.51)",
 )
 def synthetic_aperture_length(
     closest_range: float, azimuth_beamwidth: float, squint: float
@@ -413,6 +419,7 @@ def synthetic_aperture_endpoints(
         "\\gamma_{w,a}": "azimuth IRW broadening factor of the processing window",
     },
     params=[_ANTENNA, Param("broadening_factor", unit="", symbol="\\gamma_{w,a}")],
+    reference="Handout eq. (5.47)",
 )
 def azimuth_resolution(antenna_length: float, broadening_factor: float = 1.0) -> float:
     """Processed azimuth resolution (handout eq. 5.47 with V_g = V_s).

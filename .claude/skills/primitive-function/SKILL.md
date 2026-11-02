@@ -54,10 +54,23 @@ if pulse_duration <= 0:
 - Reusable synthetic-data builders go at module scope.
 - Do not use random data without a fixed seed.
 
+## Equation model
+
+Every primitive a stage uses must be a node of the equation model (`api/src/sar_sim/model/`), or `tests/model/test_coverage.py` fails. When you add one:
+
+1. Add a `primitive_node(...)` to `NODES` in `model/nodes.py`: a lane, the next free `order` in it, a plain-text title (letters, digits, spaces, hyphens), a one-sentence role, and `branch`/`notes` when they apply.
+2. Add its incoming and outgoing `Edge`s. An edge means the target's equation uses the quantity the source produces; `quantity` is its LaTeX symbol.
+3. Add the node id to a chapter in `model/chapters.py`.
+4. Pass `reference=` to `@primitive` when a source equation is cited.
+5. Regenerate `docs/MODEL.md` with `cd api && uv run python -m sar_sim.model.docs`.
+
+Do not add review entries; the user sets them during audits.
+
 ## Checklist
 
 1. Check the registry exists (see Prerequisite check).
 2. Write the function: asarray, validations first, NumPy docstring, `@primitive` metadata.
 3. Write `api/tests/.../test_<module>.py` as above.
-4. Run `cd api && uv run pytest tests/<path> -v` and `uv run ruff check src tests`; report results. Never use bare `python` or `pytest`.
-5. Do not commit per function. When the whole task is done, post the `git add` / `git commit` commands following the `conventional-commits` skill. Never run `git add`, `git commit` or `git push`; the user runs them. Never add co-author trailers.
+4. Place the primitive in the equation model (see Equation model) and regenerate docs/MODEL.md.
+5. Run `cd api && uv run pytest tests/<path> -v` and `uv run ruff check src tests`; report results. Never use bare `python` or `pytest`.
+6. Do not commit per function. When the whole task is done, post the `git add` / `git commit` commands following the `conventional-commits` skill. Never run `git add`, `git commit` or `git push`; the user runs them. Never add co-author trailers.

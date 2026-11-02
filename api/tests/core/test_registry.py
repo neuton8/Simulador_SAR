@@ -43,6 +43,13 @@ class TestPrimitiveDecorator:
         assert fn.__primitive__.module == __name__
         assert get_primitive("dummy") is fn.__primitive__
 
+    def test_reference_defaults_empty(self):
+        assert _register().__primitive__.reference == ""
+
+    def test_reference_is_stored(self):
+        fn = _register(reference="Handout eq. (1.1)")
+        assert fn.__primitive__.reference == "Handout eq. (1.1)"
+
     def test_summary_empty_without_docstring(self):
         @primitive(name="nodoc", group="signal", equation="y", symbols={"y": "y"})
         def fn():
@@ -145,6 +152,25 @@ class TestStageDecorator:
         assert steps[0].primitives == ("dummy",)
         assert steps[0].equation == "y = x"
         assert steps[1].primitives == ()
+
+    def test_step_reference(self):
+        p = _register()
+
+        @stage(
+            name="st",
+            title="Stage",
+            primitives=[p],
+            steps=[
+                Step("First", "Do.", reference="C&W eq. (4.1)"),
+                Step("Second", "Done."),
+            ],
+        )
+        def run():
+            """Run it."""
+
+        steps = get_stage("st").steps
+        assert steps[0].reference == "C&W eq. (4.1)"
+        assert steps[1].reference == ""
 
     def test_stage_without_steps(self):
         p = _register()

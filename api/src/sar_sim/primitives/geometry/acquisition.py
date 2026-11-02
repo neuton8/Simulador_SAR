@@ -224,6 +224,7 @@ def ground_range(altitude: float, look_angle: float) -> float:
         "\\theta_{r,c}": "squint angle at the beam centre (rad)",
     },
     params=[_R0, _SQUINT],
+    reference="Handout eq. (5.15)",
 )
 def beam_center_range(closest_range: float, squint: float) -> float:
     """Slant range at the beam-centre crossing (handout eq. 5.15).
@@ -261,6 +262,7 @@ def beam_center_range(closest_range: float, squint: float) -> float:
         "V_r": "platform velocity (m/s)",
     },
     params=[_R0, _SQUINT, _VELOCITY],
+    reference="Handout eq. (5.29)",
 )
 def beam_center_crossing_time(closest_range: float, squint: float, velocity: float) -> float:
     """Time offset between the zero-Doppler and the beam-centre crossings (handout eq. 5.29).
@@ -301,6 +303,7 @@ def beam_center_crossing_time(closest_range: float, squint: float, velocity: flo
         "\\eta": "azimuth (slow) time (s)",
     },
     params=[_R0, _VELOCITY, Param("slow_time", unit="s", symbol="\\eta")],
+    reference="Handout eq. (5.8)",
 )
 def range_equation(
     closest_range: float, velocity: float, slow_time: np.ndarray | float

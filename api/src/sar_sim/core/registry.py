@@ -33,16 +33,21 @@ class PrimitiveMeta:
     summary: str
     module: str
     function: Callable[..., Any] = field(repr=False, compare=False)
+    reference: str = ""
 
 
 @dataclass(frozen=True)
 class Step:
-    """One step of a stage's explanation; inline math in ``text`` goes between ``$`` signs."""
+    """One step of a stage's explanation; inline math in ``text`` goes between ``$`` signs.
+
+    ``reference`` cites the source of ``equation``.
+    """
 
     title: str
     text: str
     equation: str = ""
     primitives: tuple[Callable[..., Any], ...] = ()
+    reference: str = ""
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,7 @@ class StepMeta:
     text: str
     equation: str
     primitives: tuple[str, ...]
+    reference: str = ""
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,7 @@ def primitive(
     equation: str,
     symbols: dict[str, str],
     params: Sequence[Param] = (),
+    reference: str = "",
 ) -> Callable[[F], F]:
     """Register a function as a primitive and attach its metadata.
 
@@ -111,6 +118,8 @@ def primitive(
         Legend for the symbols in ``equation``, with units.
     params : sequence of Param, default ()
         User-settable arguments.
+    reference : str, default ""
+        Source of the equation, e.g. "Handout eq. (5.8)"; empty when none is cited.
 
     Returns
     -------
@@ -145,6 +154,7 @@ def primitive(
             summary=_summary(fn),
             module=fn.__module__,
             function=fn,
+            reference=reference,
         )
         _PRIMITIVES[name] = meta
         fn.__primitive__ = meta  # type: ignore[attr-defined]
@@ -214,7 +224,9 @@ def stage(
                     "which is not one of the stage primitives."
                 )
             step_names.append(p.__primitive__.name)
-        step_metas.append(StepMeta(step.title, step.text, step.equation, tuple(step_names)))
+        step_metas.append(
+            StepMeta(step.title, step.text, step.equation, tuple(step_names), step.reference)
+        )
 
     def decorator(fn: F) -> F:
         meta = StageMeta(

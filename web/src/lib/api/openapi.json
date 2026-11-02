@@ -700,7 +700,7 @@
         "type": "object"
       },
       "CatalogOut": {
-        "description": "All registered primitives, stages, processing blocks and pipelines.",
+        "description": "All registered primitives, stages, processing blocks, pipelines and the equation model.",
         "properties": {
           "blocks": {
             "items": {
@@ -708,6 +708,9 @@
             },
             "title": "Blocks",
             "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelOut"
           },
           "pipelines": {
             "items": {
@@ -735,7 +738,8 @@
           "primitives",
           "stages",
           "blocks",
-          "pipelines"
+          "pipelines",
+          "model"
         ],
         "title": "CatalogOut",
         "type": "object"
@@ -1515,6 +1519,437 @@
           "job_ram_bytes"
         ],
         "title": "MachineOut",
+        "type": "object"
+      },
+      "ModelBranchOptionOut": {
+        "description": "One option of a scenario branch.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ModelBranchOptionOut",
+        "type": "object"
+      },
+      "ModelBranchOut": {
+        "description": "A scenario choice (a stage param) that switches part of the chain.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ModelBranchOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "param": {
+            "title": "Param",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "stage",
+          "param",
+          "options"
+        ],
+        "title": "ModelBranchOut",
+        "type": "object"
+      },
+      "ModelBranchTagOut": {
+        "description": "The branch option a node or an edge belongs to.",
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "option"
+        ],
+        "title": "ModelBranchTagOut",
+        "type": "object"
+      },
+      "ModelChapterOut": {
+        "description": "A chapter of the design story.",
+        "properties": {
+          "decide": {
+            "title": "Decide",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "decide",
+          "nodes",
+          "notes"
+        ],
+        "title": "ModelChapterOut",
+        "type": "object"
+      },
+      "ModelEdgeOut": {
+        "description": "The target's equation uses the quantity (a LaTeX symbol) the source produces.",
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelBranchTagOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "quantity",
+          "branch"
+        ],
+        "title": "ModelEdgeOut",
+        "type": "object"
+      },
+      "ModelLaneOut": {
+        "description": "A column of the equation model diagram.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ModelLaneOut",
+        "type": "object"
+      },
+      "ModelNodeOut": {
+        "description": "One equation of the model: an input, a primitive or a stage step.",
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelBranchTagOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "input",
+              "primitive",
+              "step"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lane": {
+            "title": "Lane",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "param": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Param"
+          },
+          "primitive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primitive"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ModelReviewOut"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "lane",
+          "order",
+          "role",
+          "primitive",
+          "stage",
+          "param",
+          "step",
+          "group",
+          "branch",
+          "notes",
+          "review"
+        ],
+        "title": "ModelNodeOut",
+        "type": "object"
+      },
+      "ModelNoteOut": {
+        "description": "An assumption or a constraint (``$...$`` in ``text`` is inline LaTeX).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "assumption",
+              "constraint"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "text"
+        ],
+        "title": "ModelNoteOut",
+        "type": "object"
+      },
+      "ModelOut": {
+        "description": "The equation model: lanes, branches, notes, nodes, edges and the design story.",
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/ModelBranchOut"
+            },
+            "title": "Branches",
+            "type": "array"
+          },
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/ModelChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/ModelEdgeOut"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelLaneOut"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelNodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "unplaced": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unplaced",
+            "type": "array"
+          },
+          "unused": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unused",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lanes",
+          "branches",
+          "notes",
+          "nodes",
+          "edges",
+          "chapters",
+          "unplaced",
+          "unused"
+        ],
+        "title": "ModelOut",
+        "type": "object"
+      },
+      "ModelReviewOut": {
+        "description": "The audit status of a node.",
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unreviewed",
+              "ok",
+              "issue"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "date",
+          "note"
+        ],
+        "title": "ModelReviewOut",
         "type": "object"
       },
       "NodeResultOut": {
@@ -2337,6 +2772,10 @@
             "title": "Params",
             "type": "array"
           },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -2355,7 +2794,8 @@
           "equation",
           "symbols",
           "params",
-          "summary"
+          "summary",
+          "reference"
         ],
         "title": "PrimitiveOut",
         "type": "object"
@@ -3759,6 +4199,10 @@
             "title": "Primitives",
             "type": "array"
           },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -3772,7 +4216,8 @@
           "title",
           "text",
           "equation",
-          "primitives"
+          "primitives",
+          "reference"
         ],
         "title": "StepOut",
         "type": "object"

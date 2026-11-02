@@ -26,6 +26,7 @@ ROW_BLOCK = 128  # rows interpolated per block, to bound memory
         Param("wavelength", unit="m", symbol="\\lambda"),
         Param("velocity", unit="m/s", symbol="V_r"),
     ],
+    reference="Cumming & Wong eq. (6.25)",
 )
 def range_cell_migration(
     doppler_frequency: np.ndarray | float,
