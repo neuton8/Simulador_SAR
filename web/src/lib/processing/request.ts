@@ -68,9 +68,9 @@ export function flattenGraph(graph: ProcessingGraph, signal: SignalUiParams): Pr
 }
 
 export function toProcessingRequest(scenario: Scenario): ProcessingRequest {
-  const { signal, scene, antenna, targets, flight, graph } = scenario;
+  const { signal, scene, antenna, targets, flight, link, graph } = scenario;
   return {
-    scenario: toRawDataParams(scene, antenna, signal, targets, flight),
+    scenario: toRawDataParams(scene, antenna, signal, targets, flight, link),
     nodes: flattenGraph(graph, signal),
   };
 }

@@ -9,6 +9,7 @@ export const UNITS = {
   carrier_frequency: { label: "GHz", scale: 1e9 },
   spacing: { label: "mm", scale: 1e-3 },
   along_track: { label: "km", scale: 1e3 },
+  attenuation: { label: "dB/km", scale: 1e-3 },
 } as const;
 
 export type UnitKey = keyof typeof UNITS;

@@ -3,8 +3,27 @@
 import { PlotCard } from "@/components/plots/PlotCard";
 import type { RawTargetOut } from "@/lib/api/client";
 
-/** Geometry of every simulated target (Raw data block). */
+const dbw = (watts: number) => (10 * Math.log10(watts)).toFixed(1);
+
+/** Geometry of every simulated target (Raw data block); in the radar-equation radiometry also its σ, P_r and SNR. */
 export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
+  // The run's own result says which radiometry it used.
+  const radar = targets.some((target) => target.snr_in !== null);
+  const headings = [
+    "#",
+    "Δx (m)",
+    "Δy (m)",
+    radar ? "σ (dBsm)" : "A0",
+    "Ground range (km)",
+    "R₀ (km)",
+    "η_ca (s)",
+    "η_c (s)",
+    "Main lobe x (km)",
+    "Aperture (%)",
+    "Elevation weight (dB)",
+    ...(radar ? ["P_r (dBW)", "SNR_in (dB)", "Image SNR (dB)"] : []),
+  ];
+
   return (
     <PlotCard
       title="Targets"
@@ -16,19 +35,18 @@ export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
         "main_lobe_interval",
         "flight_pulse_window",
         "platform_position",
+        ...(radar ? ["received_power", "pulse_snr", "image_snr"] : []),
       ]}
     >
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs tabular-nums">
           <thead className="text-[var(--color-muted)]">
             <tr>
-              {["#", "Δx (m)", "Δy (m)", "A0", "Ground range (km)", "R₀ (km)", "η_ca (s)", "η_c (s)", "Main lobe x (km)", "Aperture (%)", "Elevation weight (dB)"].map(
-                (heading) => (
-                  <th key={heading} className="py-1 pr-4 font-medium">
-                    {heading}
-                  </th>
-                ),
-              )}
+              {headings.map((heading) => (
+                <th key={heading} className="py-1 pr-4 font-medium">
+                  {heading}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -37,7 +55,7 @@ export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
                 <td className="py-1 pr-4">{index + 1}</td>
                 <td className="pr-4">{target.along_track}</td>
                 <td className="pr-4">{target.cross_track}</td>
-                <td className="pr-4">{target.amplitude}</td>
+                <td className="pr-4">{radar ? (10 * Math.log10(target.rcs)).toFixed(1) : target.amplitude}</td>
                 <td className="pr-4">{(target.ground_range / 1e3).toFixed(3)}</td>
                 <td className="pr-4">{(target.closest_range / 1e3).toFixed(3)}</td>
                 <td className="pr-4">{target.zero_doppler_time.toFixed(3)}</td>
@@ -47,6 +65,15 @@ export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
                 </td>
                 <td className="pr-4">{(target.aperture_fraction * 100).toFixed(1)}</td>
                 <td className="pr-4">{(20 * Math.log10(target.elevation_weight)).toFixed(2)}</td>
+                {radar && (
+                  <>
+                    <td className="pr-4">
+                      {target.received_power === null ? "…" : dbw(target.received_power)}
+                    </td>
+                    <td className="pr-4">{target.snr_in?.toFixed(2)}</td>
+                    <td className="pr-4">{target.image_snr?.toFixed(2)}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>

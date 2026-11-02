@@ -6,10 +6,11 @@ import {
   type AntennaUiParams,
 } from "./antennaParams";
 import { DEFAULT_FLIGHT } from "./flight";
+import { DEFAULT_LINK_BUDGET, type LinkBudgetUi } from "./linkBudget";
 import type { Scenario } from "./scenarioStore";
 import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
-import { DEFAULT_TARGETS, type TargetUi } from "./targets";
+import { DEFAULT_RCS_DBSM, DEFAULT_TARGETS, type TargetUi } from "./targets";
 
 /** A named whole-scenario configuration. */
 export interface ScenarioPreset {
@@ -29,7 +30,11 @@ function preset(
   description: string,
   chirp: Chirp,
   { scene, antenna }: { scene: SceneUiParams; antenna: AntennaUiParams },
-  { graph = DEFAULT_GRAPH, targets = DEFAULT_TARGETS }: { graph?: ProcessingGraph; targets?: TargetUi[] } = {},
+  {
+    graph = DEFAULT_GRAPH,
+    targets = DEFAULT_TARGETS,
+    link = DEFAULT_LINK_BUDGET,
+  }: { graph?: ProcessingGraph; targets?: TargetUi[]; link?: LinkBudgetUi } = {},
 ): ScenarioPreset {
   return {
     name,
@@ -40,6 +45,7 @@ function preset(
       antenna,
       targets,
       flight: DEFAULT_FLIGHT,
+      link,
       graph,
     },
   };
@@ -82,6 +88,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
       antenna: DEFAULT_ANTENNA_PARAMS,
       targets: DEFAULT_TARGETS,
       flight: DEFAULT_FLIGHT,
+      link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
     },
   },
@@ -100,6 +107,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
       },
       targets: DEFAULT_TARGETS,
       flight: DEFAULT_FLIGHT,
+      link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
     },
   },
@@ -138,29 +146,44 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
     {
       graph: SQUINT_GRAPH,
       targets: [
-        { alongTrackM: 0, crossTrackM: 0, amplitude: 1 },
-        { alongTrackM: -20, crossTrackM: -30, amplitude: 1 },
-        { alongTrackM: 25, crossTrackM: 40, amplitude: 1 },
+        { alongTrackM: 0, crossTrackM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+        { alongTrackM: -20, crossTrackM: -30, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+        { alongTrackM: 25, crossTrackM: 40, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
       ],
     },
   ),
   preset(
     "ERS-1/2 (C-band satellite)",
-    "Spaceborne on the flat-Earth model: 790 km, 7030 m/s, 10 m antenna, squint 0.",
+    "Spaceborne on the flat-Earth model: 790 km, 7030 m/s, 10 m antenna, squint 0, 4.8 kW peak.",
     chirp(37.12, 0.41891, 18.96, 0.3465),
     geometry(790, 7030, 5.3, 1679.9, 10, 1, 20.3, 0),
+    {
+      // 4.8 kW peak (ESA AMI SAR; radartutorial.eu card index). F, L_s and T_ant are not published: generic.
+      // alpha: 2 alpha R = 0.10 dB over 842 km, the clear-air C-band two-way slant loss (0.013 dB/km would give 22 dB).
+      link: { ...DEFAULT_LINK_BUDGET, transmitPowerW: 4800, attenuationDbPerKm: 6e-5 },
+    },
   ),
   preset(
     "RADARSAT-1 (Cumming & Wong data set)",
-    "Squint −1.584°: Doppler centroid −6902 Hz, about 5.5 PRFs. Uses the Squinted RDA. Flat-Earth approximation.",
+    "Squint −1.584°: Doppler centroid −6902 Hz, about 5.5 PRFs. Uses the Squinted RDA. Flat-Earth approximation. 5 kW peak.",
     chirp(41.75, 0.72135, 32.317, 0.1591),
     geometry(798, 7062, 5.3, 1256.98, 15, 1.5, 37.8, -1.584),
-    { graph: SQUINT_GRAPH },
+    {
+      graph: SQUINT_GRAPH,
+      // 5 kW peak (CRISP RADARSAT tutorial; JPL Mission and Spacecraft Library). F, L_s, T_ant generic.
+      // alpha: 2 alpha R = 0.10 dB over 1010 km.
+      link: { ...DEFAULT_LINK_BUDGET, transmitPowerW: 5000, attenuationDbPerKm: 5e-5 },
+    },
   ),
   preset(
     "UAVSAR (L-band airborne)",
-    "1.2575 GHz, 80 MHz, 1.6 m antenna at 8 km (PRF and f_s assumed). Slow: about 60 s and 2 GiB per run.",
+    "1.2575 GHz, 80 MHz, 1.6 m antenna at 8 km (PRF and f_s assumed), 3.1 kW peak, F = 2.25 dB. Slow: about 60 s and 2 GiB per run.",
     chirp(30, 2.6667, 100, 0.08333),
     geometry(8, 230, 1.2575, 320, 1.6, 0.5, 45, 0),
+    {
+      // 3.1 kW peak (JPL UAVSAR L-band instrument infographic); F = 2.25 dB, T/R module receiver with front-end losses
+      // (Chamberlain and Sadowy, The UAVSAR Transmit/Receive Module, IEEE Aerospace Conf. 2008); alpha 0.006 dB/km, L-band clear air.
+      link: { ...DEFAULT_LINK_BUDGET, transmitPowerW: 3100, noiseFigureDb: 2.25, attenuationDbPerKm: 0.006 },
+    },
   ),
 ];

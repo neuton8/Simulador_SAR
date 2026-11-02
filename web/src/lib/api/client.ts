@@ -17,6 +17,8 @@ export type ArrayAntennaParams = components["schemas"]["ArrayAntennaParams"];
 export type ArrayTaper = ArrayPlaneParams["taper"];
 export type AntennaPatternParams = components["schemas"]["AntennaPatternParams"];
 export type AntennaPatternOut = components["schemas"]["AntennaPatternOut"];
+export type LinkBudgetParams = components["schemas"]["LinkBudgetParams"];
+export type LinkBudgetOut = components["schemas"]["LinkBudgetOut"];
 export type RawDataParams = components["schemas"]["RawDataParams"];
 export type RawDataGridOut = components["schemas"]["RawDataGridOut"];
 export type RawTargetOut = components["schemas"]["RawTargetOut"];
@@ -107,6 +109,10 @@ export async function runAntennaDesign(body: AntennaDesignParams, signal?: Abort
 
 export async function runAntennaPattern(body: AntennaPatternParams, signal?: AbortSignal) {
   return unwrap(await api.POST("/stages/antenna_pattern", { body, signal }));
+}
+
+export async function runLinkBudget(body: LinkBudgetParams, signal?: AbortSignal) {
+  return unwrap(await api.POST("/stages/link_budget", { body, signal }));
 }
 
 export async function runRawDataGrid(body: RawDataParams, signal?: AbortSignal) {

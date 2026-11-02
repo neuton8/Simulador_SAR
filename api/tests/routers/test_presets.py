@@ -118,14 +118,55 @@ PRESETS = {
 }
 NAMES = list(PRESETS)
 
+GENERIC = {
+    "transmit_power": 1000.0,
+    "system_loss": 3.0,
+    "atmospheric_attenuation": 1.3e-5,
+    "noise_figure": 3.0,
+    "antenna_temperature": 290.0,
+}
+# Link budget of presets.ts in SI (alpha in dB/m): published peak power, UAVSAR's noise figure,
+# alpha with 2 alpha R ~ 0.1 dB on the satellites.
+HARDWARE = {name: GENERIC for name in PRESETS} | {
+    "ers": {**GENERIC, "transmit_power": 4800.0, "atmospheric_attenuation": 6e-8},
+    "radarsat": {**GENERIC, "transmit_power": 5000.0, "atmospheric_attenuation": 5e-8},
+    "uavsar": {
+        **GENERIC,
+        "transmit_power": 3100.0,
+        "noise_figure": 2.25,
+        "atmospheric_attenuation": 6e-6,
+    },
+}
+# Ideal image SNR (dB) of a 10 m^2 target at the scene centre.
+IMAGE_SNR = {
+    "x_band": 47.7530,
+    "x_band_array": 47.0027,
+    "t5_0": 56.5378,
+    "t5_228": 56.8728,
+    "t6_35": 46.3897,
+    "t6_219": 46.6763,
+    "drone": 79.9892,
+    "ers": 27.3595,
+    "radarsat": 29.6888,
+    "uavsar": 68.8320,
+}
+
 
 def _targets(targets):
-    return [{"along_track": x, "cross_track": y, "amplitude": a} for x, y, a in targets]
+    return [
+        {"along_track": x, "cross_track": y, "amplitude": a, "rcs": 10.0} for x, y, a in targets
+    ]
 
 
 def _body(name):
     scene, targets, _, _ = PRESETS[name]
-    return {"beam_pattern": "sinc2", **scene, "targets": _targets(targets)}
+    return {
+        "beam_pattern": "sinc2",
+        **scene,
+        **HARDWARE[name],
+        "radiometry": "radar_equation",
+        "targets": _targets(targets),
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -148,6 +189,15 @@ def test_raw_data_grid(name):
     grid = (data["first_pulse"], data["num_pulses"], data["first_sample"], data["num_samples"])
     assert grid == PRESETS[name][3]
     assert data["num_pulses"] * data["num_samples"] <= 2**24
+    assert data["targets"][0]["image_snr"] == pytest.approx(IMAGE_SNR[name], abs=1e-3)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_link_budget(name):
+    body = {**PRESETS[name][0], **HARDWARE[name], "rcs": 10.0}
+    response = client.post("/stages/link_budget", json=body)
+    assert response.status_code == 200
+    assert response.json()["image_snr"] == pytest.approx(IMAGE_SNR[name], abs=1e-3)
 
 
 @pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])

@@ -8,6 +8,7 @@ import { LinePlot, type Series } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
 import {
   setFlight,
+  setLinkBudget,
   setSceneParams,
   setTargets,
   useHydrated,
@@ -15,10 +16,12 @@ import {
   useScenarioRevision,
 } from "@/lib/scenario/scenarioStore";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { useLinkBudget } from "@/lib/useLinkBudget";
 import { useRawDataGrid } from "@/lib/useRawDataGrid";
 import { useSceneGeometry } from "@/lib/useSceneGeometry";
 import { useSignalDesign } from "@/lib/useSignalDesign";
 import { formatValue } from "@/lib/units";
+import { LinkBudgetCard } from "./LinkBudgetCard";
 import { SceneDerived } from "./SceneDerived";
 import { SceneParameterPanel } from "./SceneParameterPanel";
 import { TargetPlacementCard } from "./TargetPlacementCard";
@@ -36,13 +39,14 @@ const SKY = "#38bdf8";
 const ROSE = "#f472b6";
 
 export function SceneWorkspace() {
-  const { signal: ui, scene, antenna, targets, flight } = useScenario();
+  const { signal: ui, scene, antenna, targets, flight, link } = useScenario();
   const hydrated = useHydrated();
   const revision = useScenarioRevision();
   const debouncedScene = useDebouncedValue(scene, 300);
   const debouncedAntenna = useDebouncedValue(antenna, 300);
   const debouncedTargets = useDebouncedValue(targets, 300);
   const debouncedFlight = useDebouncedValue(flight, 300);
+  const debouncedLink = useDebouncedValue(link, 300);
   const { signal, error: signalError } = useSignalDesign(ui);
   const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
     ui,
@@ -55,7 +59,9 @@ export function SceneWorkspace() {
     ui,
     debouncedTargets,
     debouncedFlight,
+    debouncedLink,
   );
+  const { budget, error: budgetError } = useLinkBudget(debouncedScene, debouncedAntenna, ui, debouncedLink);
   const error = geometryError ?? signalError;
 
   const chirp = useMemo<Series[] | null>(() => {
@@ -114,6 +120,16 @@ export function SceneWorkspace() {
               gridError={gridError}
               velocityMps={applied.velocityMps}
               onFlightChange={setFlight}
+              radiometry={link.radiometry}
+            />
+            <LinkBudgetCard
+              key={`${hydrated ? "stored" : "default"}-${revision}`}
+              link={link}
+              onChange={setLinkBudget}
+              budget={budget}
+              error={budgetError}
+              signal={ui}
+              antenna={antenna}
             />
             <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
           </>

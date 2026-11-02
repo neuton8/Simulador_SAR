@@ -7,7 +7,14 @@ import { NumberField } from "@/components/params/NumberField";
 import { PlotCard } from "@/components/plots/PlotCard";
 import type { RawDataGridOut, SceneGeometryOut } from "@/lib/api/client";
 import type { FlightUi } from "@/lib/scenario/flight";
-import { MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
+import type { Radiometry } from "@/lib/scenario/linkBudget";
+import {
+  DEFAULT_RCS_DBSM,
+  MAX_TARGETS,
+  RCS_RANGE_DBSM,
+  dbsmToSquareMeters,
+  type TargetUi,
+} from "@/lib/scenario/targets";
 import { formatSamples, toSI } from "@/lib/units";
 import { TargetMap } from "./TargetMap";
 
@@ -20,6 +27,8 @@ interface TargetPlacementCardProps {
   gridError?: string;
   velocityMps: number;
   onFlightChange: (next: FlightUi) => void;
+  /** Which strength field the rows edit: σ in dBsm (radar equation) or A0 (normalized). */
+  radiometry: Radiometry;
 }
 
 const km = (m: number) => (m / 1e3).toFixed(3);
@@ -34,6 +43,7 @@ export function TargetPlacementCard({
   gridError,
   velocityMps,
   onFlightChange,
+  radiometry,
 }: TargetPlacementCardProps) {
   const [selectedRaw, setSelected] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
@@ -55,7 +65,10 @@ export function TargetPlacementCard({
   const info = (index: number) => {
     const entry = grid?.targets[index];
     const target = targets[index];
-    return entry && entry.along_track === target.alongTrackM && entry.cross_track === target.crossTrackM
+    return entry &&
+      entry.along_track === target.alongTrackM &&
+      entry.cross_track === target.crossTrackM &&
+      entry.rcs === dbsmToSquareMeters(target.rcsDbsm)
       ? entry
       : undefined;
   };
@@ -92,7 +105,7 @@ export function TargetPlacementCard({
   const add = () => {
     setRevision((value) => value + 1);
     setSelected(targets.length);
-    onChange([...targets, { alongTrackM: 0, crossTrackM: 0, amplitude: 1 }]);
+    onChange([...targets, { alongTrackM: 0, crossTrackM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM }]);
   };
 
   return (
@@ -237,12 +250,24 @@ export function TargetPlacementCard({
                   value={target.crossTrackM}
                   onChange={(value) => update(index, { crossTrackM: value })}
                 />
-                <NumberField
-                  label="Amplitude A0"
-                  value={target.amplitude}
-                  min={0}
-                  onChange={(value) => update(index, { amplitude: value })}
-                />
+                {radiometry === "radar_equation" ? (
+                  <NumberField
+                    key={radiometry}
+                    label="RCS σ"
+                    unit="dBsm"
+                    value={target.rcsDbsm}
+                    range={RCS_RANGE_DBSM}
+                    onChange={(value) => update(index, { rcsDbsm: value })}
+                  />
+                ) : (
+                  <NumberField
+                    key={radiometry}
+                    label="Amplitude A0"
+                    value={target.amplitude}
+                    min={0}
+                    onChange={(value) => update(index, { amplitude: value })}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={(event) => {
@@ -269,6 +294,12 @@ export function TargetPlacementCard({
                     {" "}
                     · seen from x = {km(seen.illumination_start)} to {km(seen.illumination_end)} km
                   </span>
+                  {seen.snr_in !== null && seen.image_snr !== null && (
+                    <span className="text-[var(--color-muted)]">
+                      {" "}
+                      · SNR_in {seen.snr_in.toFixed(1)} dB · image SNR {seen.image_snr.toFixed(1)} dB
+                    </span>
+                  )}
                   {grid && (target.alongTrackM < grid.flight_start || target.alongTrackM > grid.flight_stop) && (
                     <span className="text-amber-300">
                       {" "}
@@ -283,7 +314,8 @@ export function TargetPlacementCard({
       </div>
       <p className="mt-3 text-xs text-[var(--color-muted)]">
         Allowed cross-track Δy: {Math.ceil(near)} to {Math.floor(far)} m (footprint near/far edges of the current
-        Scene); any along-track Δx. Offsets are from the scene centre (0, G).
+        Scene); any along-track Δx. Offsets are from the scene centre (0, G). Strength: σ in dBsm (radar equation) or
+        A0 (normalized), as set on the Link budget card.
       </p>
       <p className="mt-2 text-xs text-[var(--color-muted)]">
         Start/Stop: platform positions between which pulses are recorded (drag them in Manual). Bars under the

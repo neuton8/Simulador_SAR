@@ -3,7 +3,7 @@
 import * as d3 from "d3";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { SceneGeometryOut } from "@/lib/api/client";
-import { MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
+import { DEFAULT_RCS_DBSM, MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
 
 const MARGIN = { top: 12, right: 16, bottom: 44, left: 62 };
 const GRID = "rgba(255,255,255,0.07)";
@@ -303,7 +303,12 @@ export function TargetMap({
     if (point.y <= near || point.y >= far) return;
     onChange([
       ...targets,
-      { alongTrackM: clampAlong(point.x), crossTrackM: clampOffset(point.y - centre), amplitude: 1 },
+      {
+        alongTrackM: clampAlong(point.x),
+        crossTrackM: clampOffset(point.y - centre),
+        amplitude: 1,
+        rcsDbsm: DEFAULT_RCS_DBSM,
+      },
     ]);
     onSelect(targets.length);
   };

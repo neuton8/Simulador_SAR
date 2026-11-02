@@ -3,6 +3,7 @@ import { runRawDataGrid, type RawDataGridOut } from "@/lib/api/client";
 import { toRawDataParams } from "@/lib/scenario/rawDataParams";
 import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import type { FlightUi } from "@/lib/scenario/flight";
+import type { LinkBudgetUi } from "@/lib/scenario/linkBudget";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import type { TargetUi } from "@/lib/scenario/targets";
@@ -20,8 +21,9 @@ export function useRawDataGrid(
   signal: SignalUiParams,
   targets: TargetUi[],
   flight: FlightUi,
+  link: LinkBudgetUi,
 ) {
-  const body = toRawDataParams(scene, antenna, signal, targets, flight);
+  const body = toRawDataParams(scene, antenna, signal, targets, flight, link);
   const key = JSON.stringify(body);
   const [state, setState] = useState<GridState>({ key: null });
 

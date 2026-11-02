@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_FLIGHT, parseFlight, type FlightUi } from "./flight";
+import { DEFAULT_LINK_BUDGET, parseLinkBudget, type LinkBudgetUi } from "./linkBudget";
 import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
 import {
   DEFAULT_ANTENNA_PARAMS,
@@ -29,14 +30,17 @@ export interface Scenario {
   targets: TargetUi[];
   /** Recording interval of the platform (Target placement). */
   flight: FlightUi;
+  /** Transmitter, receiver and radiometry of the Link budget card (Scene). */
+  link: LinkBudgetUi;
   /** Processing graph of the canvas. */
   graph: ProcessingGraph;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v7";
-/** v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v7 is missing. */
+const STORAGE_KEY = "sar-sim:scenario:v8";
+/** v7 had no link budget (it loads with the unitless amplitudes), v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v8 is missing. */
 const LEGACY_KEYS = [
+  "sar-sim:scenario:v7",
   "sar-sim:scenario:v6",
   "sar-sim:scenario:v5",
   "sar-sim:scenario:v4",
@@ -49,6 +53,7 @@ const DEFAULT_SCENARIO: Scenario = {
   antenna: DEFAULT_ANTENNA_PARAMS,
   targets: DEFAULT_TARGETS,
   flight: DEFAULT_FLIGHT,
+  link: DEFAULT_LINK_BUDGET,
   graph: DEFAULT_GRAPH,
 };
 
@@ -76,6 +81,7 @@ export function parseScenario(stored: unknown): Scenario {
     antenna?: unknown;
     targets?: unknown;
     flight?: unknown;
+    link?: unknown;
     graph?: unknown;
   };
   const signal = pick(DEFAULT_SIGNAL_PARAMS, body.signal);
@@ -99,6 +105,7 @@ export function parseScenario(stored: unknown): Scenario {
     antenna,
     targets: parseTargets(body.targets),
     flight: parseFlight(body.flight),
+    link: parseLinkBudget(body.link),
     graph: parseGraph(body.graph),
   };
 }
@@ -156,6 +163,10 @@ export function setTargets(targets: TargetUi[]): void {
 
 export function setFlight(flight: FlightUi): void {
   commit({ ...getSnapshot(), flight });
+}
+
+export function setLinkBudget(link: LinkBudgetUi): void {
+  commit({ ...getSnapshot(), link });
 }
 
 export function setGraph(graph: ProcessingGraph): void {
