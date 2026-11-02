@@ -12,6 +12,13 @@ const LINKS = [
   { href: "/processing", label: "Processing" },
 ] as const;
 
+/** Class of a link inside a glass pill; the active one is highlighted. */
+export function pillLinkClass(active: boolean): string {
+  return `block rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+    active ? "bg-white/15 text-white" : "text-[var(--color-muted)] hover:text-white"
+  }`;
+}
+
 export function NavPill() {
   const pathname = usePathname();
   return (
@@ -25,9 +32,7 @@ export function NavPill() {
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`block rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                    active ? "bg-white/15 text-white" : "text-[var(--color-muted)] hover:text-white"
-                  }`}
+                  className={pillLinkClass(active)}
                 >
                   {label}
                 </Link>

@@ -1,9 +1,13 @@
 "use client";
 
-import { useCatalog } from "@/lib/api/CatalogProvider";
+import Link from "next/link";
+import { useMemo } from "react";
+import { useCatalog, useModelCatalog } from "@/lib/api/CatalogProvider";
 import type { PrimitiveOut } from "@/lib/api/client";
+import { indexModel } from "@/lib/model/index";
+import { modelUrl } from "@/lib/model/urlState";
 import { HelpPopover } from "./HelpPopover";
-import { Tex } from "./Tex";
+import { PrimitiveEquation } from "./PrimitiveEquation";
 
 interface EquationButtonProps {
   primitives: string[];
@@ -21,6 +25,8 @@ interface EquationButtonProps {
 export function EquationButton({ primitives, title, catalog: catalogProp, compact = false }: EquationButtonProps) {
   const contextCatalog = useCatalog();
   const catalog = catalogProp !== undefined ? catalogProp : contextCatalog;
+  const model = useModelCatalog();
+  const index = useMemo(() => (model ? indexModel(model) : null), [model]);
   const entries = catalog ? primitives.flatMap((name) => catalog.get(name) ?? []) : [];
 
   return (
@@ -29,25 +35,25 @@ export function EquationButton({ primitives, title, catalog: catalogProp, compac
       {catalog !== null && entries.length === 0 && (
         <p className="text-[var(--color-muted)]">Equations are unavailable.</p>
       )}
-      {entries.map((entry) => (
-        <article key={entry.name}>
-          <h3 className="font-mono text-xs text-teal-300">{entry.name}</h3>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">{entry.summary}</p>
-          <div className="my-2 overflow-x-auto">
-            <Tex tex={entry.equation} display />
-          </div>
-          <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-xs">
-            {Object.entries(entry.symbols).map(([symbol, description]) => (
-              <div key={symbol} className="contents">
-                <dt>
-                  <Tex tex={symbol} />
-                </dt>
-                <dd className="text-[var(--color-muted)]">{description}</dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-      ))}
+      {entries.map((entry) => {
+        const nodeId = index?.primitiveNode.get(entry.name);
+        return (
+          <article key={entry.name}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="font-mono text-xs text-teal-300">{entry.name}</h3>
+              {model && nodeId && (
+                <Link
+                  href={modelUrl({ mode: "explore", chapter: model.chapters[0]?.id ?? "", node: nodeId })}
+                  className="text-[11px] text-sky-300 hover:underline"
+                >
+                  Show in model
+                </Link>
+              )}
+            </div>
+            <PrimitiveEquation entry={entry} />
+          </article>
+        );
+      })}
     </HelpPopover>
   );
 }

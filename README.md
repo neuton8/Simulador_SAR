@@ -68,7 +68,7 @@ After changing an API schema, regenerate the frontend types:
 
 ```
 api/            FastAPI backend: primitives -> stages -> pipelines (src/sar_sim/), pytest suite (tests/)
-web/            Next.js app: Signal, Antenna, Scene and Processing workspaces (src/app/), components, API client
+web/            Next.js app: Signal, Antenna, Scene and Processing workspaces and the Model page (src/app/), components, API client
 docs/           specification, decision log, README images
 compose.yaml    production images of the API and the web app
 dev.sh          starts both for development
