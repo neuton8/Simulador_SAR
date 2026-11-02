@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
+import scipy.fft
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
@@ -19,6 +20,13 @@ from sar_sim.primitives.echo.antenna import (
     two_way_pattern,
 )
 from sar_sim.primitives.echo.array import aperture_directivity, array_beam_pattern, array_main_lobe
+from sar_sim.primitives.echo.noise import (
+    MAX_NOISE_SEED,
+    NOISE_DISTRIBUTIONS,
+    NOISE_MODELS,
+    complex_gaussian_noise,
+    ideal_receiver_filter,
+)
 from sar_sim.primitives.echo.radiometry import (
     image_snr,
     pulse_snr,
@@ -71,6 +79,7 @@ PRESUM_HALF_LENGTH = 16  # D: half length of the presum filter in presummed puls
 PRESUM_KAISER_BETA = 8.0
 PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
 MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
+NOISE_CHUNK_SAMPLES = 2**20  # noise samples drawn and filtered at once
 
 RADIOMETRY_PARAMS: tuple[Param, ...] = (
     Param("radiometry", unit="", description="normalized (unitless A_0) or radar_equation"),
@@ -89,6 +98,17 @@ RADIOMETRY_PARAMS: tuple[Param, ...] = (
         unit="K",
         symbol="T_{ant}",
         description="antenna noise temperature",
+    ),
+)
+
+NOISE_PARAMS: tuple[Param, ...] = (
+    Param(
+        "noise", unit="", description="receiver noise distribution, or none (radar_equation only)"
+    ),
+    Param(
+        "noise_seed",
+        unit="",
+        description="seed of the receiver noise; pulse n draws from (seed, n)",
     ),
 )
 
@@ -230,6 +250,29 @@ RAW_DATA_STEPS: tuple[Step, ...] = (
             r"m_0 = \left\lfloor\left(\frac{2R_{min}}{c} - \frac{T}{2}\right)f_s\right\rfloor"
         ),
         primitives=(range_gate, sample_times, pulse_support),
+    ),
+    Step(
+        title="Receiver noise (optional)",
+        text=(
+            r"In the radar-equation radiometry the receiver can add thermal noise to every "
+            r"recorded sample. Each pulse $n$ draws $L$ white complex samples $w_n$ of unit power "
+            r"(complex circular Gaussian by default) from its own generator, seeded by $(s, n)$, "
+            r"so a pulse gets the same noise in any chunk, with or without presum. An ideal "
+            r"receiver filter keeps $|f| \le B/2$ with $B = |K|T$, and the result is scaled to "
+            r"the noise power $N = k\,T_{sys}\,B$ of the link budget, so one pulse has "
+            r"$\mathrm{SNR}_{in} = P_r/N$. The filter acts on the noise only, and the noise is "
+            r"added before the presum."
+        ),
+        equation=(
+            r"s(\tau_m, \eta'_n) = \sum_i s_{0,i}(\tau_m, \eta'_n) + \sqrt{N}\,n_{B,n}[m], \qquad "
+            r"n_{B,n} = \sqrt{\tfrac{L}{L_B}}\,\mathcal{F}^{-1}\{H\,\mathcal{F}\{w_n\}\}"
+        ),
+        primitives=(
+            complex_gaussian_noise,
+            ideal_receiver_filter,
+            system_noise_temperature,
+            thermal_noise_power,
+        ),
     ),
 )
 
@@ -435,6 +478,7 @@ def raw_data_grid(
         lobe); ``flight_start`` and ``flight_stop`` (the recorded interval, m) and
         ``auto_flight_start`` and ``auto_flight_stop`` (the union of the main lobes, m);
         ``radiometry`` (str) and ``antenna_gain`` (the directivity G in dBi, both radiometries);
+        ``noise_power`` (N = k T_sys B in W in ``"radar_equation"``, NaN otherwise);
         per target ``target_rcs`` (m^2, NaN when not given) and, in ``"radar_equation"`` only
         (NaN otherwise), ``target_received_power`` (W, at the target's beam centre, with its
         elevation weight), ``target_snr_in`` (dB, one pulse before compression) and
@@ -605,6 +649,7 @@ def raw_data_grid(
         "auto_flight_stop": auto_stop,
         "radiometry": radiometry,
         "antenna_gain": gain,
+        "noise_power": noise if radar else float("nan"),
     }
     for key in (
         "along_track",
@@ -671,6 +716,7 @@ def raw_data_grid(
             description="(start, stride, count) of the range columns to compute",
         ),
         *RADIOMETRY_PARAMS,
+        *NOISE_PARAMS,
     ],
     primitives=[
         wavelength,
@@ -703,6 +749,11 @@ def raw_data_grid(
         point_target_echo,
         received_power,
         two_way_atmospheric_loss,
+        system_noise_temperature,
+        thermal_noise_power,
+        bandwidth,
+        complex_gaussian_noise,
+        ideal_receiver_filter,
     ],
     steps=RAW_DATA_STEPS,
 )
@@ -732,6 +783,8 @@ def raw_data(
     atmospheric_attenuation: float = DEFAULT_ATMOSPHERIC_ATTENUATION,
     noise_figure: float = DEFAULT_NOISE_FIGURE,
     antenna_temperature: float = DEFAULT_ANTENNA_TEMPERATURE,
+    noise: str = "none",
+    noise_seed: int = 0,
 ) -> dict[str, np.ndarray | str | float | int | tuple[int, int, int]]:
     """Simulate the demodulated raw data of point targets (stop-and-go, handout eq. 5.41).
 
@@ -786,7 +839,13 @@ def raw_data(
         ``"radar_equation"`` each target's amplitude is sqrt(P_r) at each pulse, in sqrt(W)
         at the receiver input (the two-way beam weight stays outside the root).
     noise_figure, antenna_temperature : optional
-        As in :func:`raw_data_grid` (they set the SNR of the grid, not the samples).
+        As in :func:`raw_data_grid` (they set the SNR of the grid and the power of the receiver
+        noise).
+    noise : str, default "none"
+        One of ``NOISE_MODELS``; a distribution adds thermal noise of power N per sample,
+        band-limited to |f| <= B/2, in ``"radar_equation"`` only.
+    noise_seed : int, default 0
+        In [0, MAX_NOISE_SEED]; pulse n draws from ``pulse_generator(noise_seed, n)``.
 
     Returns
     -------
@@ -798,9 +857,17 @@ def raw_data(
     Raises
     ------
     ValueError
-        For the errors of ``raw_data_grid``, if ``pulse_rows`` or ``sample_grid`` is invalid, or
-        if the requested sub-grid would exceed ``MAX_RAW_SAMPLES`` samples.
+        For the errors of ``raw_data_grid``, if ``pulse_rows`` or ``sample_grid`` is invalid, if
+        the requested sub-grid would exceed ``MAX_RAW_SAMPLES`` samples, if ``noise`` is not one
+        of ``NOISE_MODELS``, if ``noise`` is not ``"none"`` outside ``"radar_equation"`` or if
+        ``noise_seed`` is outside [0, MAX_NOISE_SEED].
     """
+    if noise not in NOISE_MODELS:
+        raise ValueError(f"noise must be one of {NOISE_MODELS}, got {noise!r}.")
+    if noise != "none" and radiometry != "radar_equation":
+        raise ValueError("Receiver noise needs the radar_equation radiometry; set noise to 'none'.")
+    if not 0 <= noise_seed <= MAX_NOISE_SEED:
+        raise ValueError(f"noise_seed must lie in [0, {MAX_NOISE_SEED}], got {noise_seed}.")
     radiometry_fields = dict(
         radiometry=radiometry,
         target_rcs=target_rcs,
@@ -910,6 +977,23 @@ def raw_data(
         out_rows = np.broadcast_to(idx[:, None], columns.shape)
         # Columns are unique within a row, so fancy-index += adds every sample once.
         data[out_rows[valid], j[valid]] += echo[valid]
+
+    if noise != "none":
+        # Thermal noise over the whole range gate of each pulse, band-limited to |f| <= B/2.
+        b = bandwidth(pulse_duration, chirp_rate)
+        scale = math.sqrt(
+            thermal_noise_power(system_noise_temperature(antenna_temperature, noise_figure), b)
+        )
+        length = scipy.fft.next_fast_len(num_samples)
+        columns = start + stride * np.arange(count)
+        inside = columns < num_samples
+        step = max(1, NOISE_CHUNK_SAMPLES // length)
+        for r0 in range(0, rows.size, step):
+            white = NOISE_DISTRIBUTIONS[noise](
+                noise_seed, first_pulse + rows[r0 : r0 + step], length
+            )
+            lines = ideal_receiver_filter(white, b, sampling_rate)
+            data[r0 : r0 + step, inside] += scale * lines[:, columns[inside]]
 
     return {
         **grid,
@@ -1083,6 +1167,7 @@ def raw_output_rows(
         ),
         Param("presum", unit="", symbol="k", description="azimuth presum factor (1 = none)"),
         *RADIOMETRY_PARAMS,
+        *NOISE_PARAMS,
     ],
     primitives=[
         wavelength,
@@ -1119,6 +1204,11 @@ def raw_output_rows(
         presum_lines,
         received_power,
         two_way_atmospheric_loss,
+        system_noise_temperature,
+        thermal_noise_power,
+        bandwidth,
+        complex_gaussian_noise,
+        ideal_receiver_filter,
     ],
     steps=(*RAW_DATA_STEPS, PRESUM_STEP),
 )
@@ -1150,6 +1240,8 @@ def raw_data_source(
     atmospheric_attenuation: float = DEFAULT_ATMOSPHERIC_ATTENUATION,
     noise_figure: float = DEFAULT_NOISE_FIGURE,
     antenna_temperature: float = DEFAULT_ANTENNA_TEMPERATURE,
+    noise: str = "none",
+    noise_seed: int = 0,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
 
@@ -1175,6 +1267,8 @@ def raw_data_source(
         The radiometry and its link-budget arguments, as in :func:`raw_data`.
     noise_figure, antenna_temperature : optional
         As in :func:`raw_data_grid`.
+    noise, noise_seed : optional
+        The receiver noise, as in :func:`raw_data`; added at full rate, before the presum.
 
     Returns
     -------
@@ -1201,6 +1295,7 @@ def raw_data_source(
         noise_figure=noise_figure,
         antenna_temperature=antenna_temperature,
     )
+    noise_fields = dict(noise=noise, noise_seed=noise_seed)
     grid = raw_data_grid(
         altitude,
         look_angle,
@@ -1259,6 +1354,7 @@ def raw_data_source(
                 pulse_rows=rows,
                 array=array,
                 **radiometry_fields,
+                **noise_fields,
             )["data"]
         return ProcessingData(
             data=data,
@@ -1297,6 +1393,7 @@ def raw_data_source(
                 pulse_rows=rows[inside],
                 array=array,
                 **radiometry_fields,
+                **noise_fields,
             )["data"]
         data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(

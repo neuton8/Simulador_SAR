@@ -49,6 +49,8 @@ TAYLOR = {
         "sidelobe_level": 30.0,
     },
 }
+RADAR = {**SCENARIO, "radiometry": "radar_equation"}
+NOISY = {"id": "raw", "block": "raw_data", "noise": "gaussian", "noise_seed": 1}
 LAM = 299_792_458.0 / 9.4e9
 CHAIN = [
     {"id": "raw", "block": "raw_data"},
@@ -454,6 +456,8 @@ class TestSchemaMatchesRegistry:
         assert list_blocks()[0].name == "raw_data"
         assert parameters == set(RAW_DATA_FIELDS) | {
             "presum",
+            "noise",
+            "noise_seed",
             "sample_limit",
             "presum_input_limit",
             "output_rows",
@@ -493,3 +497,43 @@ class TestPresum:
     @pytest.mark.parametrize("presum", [0, 17])
     def test_presum_out_of_range_is_rejected(self, presum):
         assert _run([{**CHAIN[0], "presum": presum}, *CHAIN[1:]]).status_code == 422
+
+
+class TestNoise:
+    def test_noise_is_refused_in_normalized(self):
+        response = _run([NOISY])
+        assert response.status_code == 422
+        assert "radar_equation" in response.text
+        jobs = client.post("/processing/jobs", json={"scenario": SCENARIO, "nodes": [NOISY]})
+        assert jobs.status_code == 422
+
+    def test_noise_power(self):
+        # N = k T_sys B = 1.380649e-23 * 578.6261 K * 100 MHz
+        clean = {"id": "raw", "block": "raw_data"}
+        assert _run([clean], RADAR).json()["noise_power"] == pytest.approx(7.988795e-13, rel=1e-6)
+        assert _run([clean]).json()["noise_power"] is None
+
+    def test_noise_raises_the_raw_peak(self):
+        # sqrt(N) = 8.94e-7 sqrt(W) per sample (maximum about 3.5e-6) against an echo of 1.53e-7
+        clean = _by_id(_run([{"id": "raw", "block": "raw_data"}], RADAR))["raw"]["view"]
+        noisy = _by_id(_run([NOISY], RADAR))["raw"]["view"]
+        assert noisy["peak_magnitude"] > 4 * clean["peak_magnitude"]
+
+    def test_seed_changes_the_realization(self):
+        def peak(seed):
+            response = _run([{**NOISY, "noise_seed": seed}], RADAR)
+            return _by_id(response)["raw"]["view"]["peak_magnitude"]
+
+        assert peak(1) != peak(2)
+        assert peak(1) == peak(1)
+
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {**NOISY, "noise": "uniform"},
+            {**NOISY, "noise_seed": -1},
+            {**NOISY, "noise_seed": 2**32},
+        ],
+    )
+    def test_bad_noise_params(self, node):
+        assert _run([node], RADAR).status_code == 422

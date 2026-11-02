@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 129
+    assert len(data["primitives"]) == 131
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -43,11 +43,19 @@ def test_raw_data_steps():
     data = client.get("/catalog").json()
     stages = {s["name"]: s for s in data["stages"]}
     steps = stages["raw_data"]["steps"]
-    assert len(steps) == 11
+    assert len(steps) == 12
     assert steps[3]["title"] == "Stop-and-go"
     assert steps[8]["equation"].strip()
     assert steps[9]["title"] == "Amplitude: unitless or radar equation"
     assert steps[9]["equation"].strip()
+    assert steps[11]["title"] == "Receiver noise (optional)"
+    assert steps[11]["equation"].strip()
+    assert set(steps[11]["primitives"]) == {
+        "complex_gaussian_noise",
+        "ideal_receiver_filter",
+        "system_noise_temperature",
+        "thermal_noise_power",
+    }
     for step in steps:
         assert step["title"] and step["text"]
         assert set(step["primitives"]) <= set(stages["raw_data"]["primitives"])
@@ -121,8 +129,8 @@ def test_pipelines():
 def test_raw_data_source_steps():
     stages = {s["name"]: s for s in client.get("/catalog").json()["stages"]}
     steps = stages["raw_data_source"]["steps"]
-    assert len(steps) == 12
-    assert [s["title"] for s in steps[:11]] == [s["title"] for s in stages["raw_data"]["steps"]]
-    assert steps[11]["title"] == "Presum (optional)"
-    assert steps[11]["equation"].strip()
-    assert set(steps[11]["primitives"]) <= set(stages["raw_data_source"]["primitives"])
+    assert len(steps) == 13
+    assert [s["title"] for s in steps[:12]] == [s["title"] for s in stages["raw_data"]["steps"]]
+    assert steps[12]["title"] == "Presum (optional)"
+    assert steps[12]["equation"].strip()
+    assert set(steps[12]["primitives"]) <= set(stages["raw_data_source"]["primitives"])

@@ -220,3 +220,34 @@ def test_focuses(name):
         assert t["error"] is None
         assert abs(t["azimuth_error"]) < 0.2
         assert abs(t["range_error"]) < 0.2
+
+
+def _targets_of_run(name, raw):
+    """Point-target analysis of a preset's chain run from the given Raw data node."""
+    nodes = [raw]
+    previous = "raw"
+    for block in PRESETS[name][2]:
+        nodes.append({"id": block, "block": block, "input": previous})
+        previous = block
+    nodes.append({"id": "pta", "block": "point_target_analysis_2d", "input": previous})
+    response = client.post("/processing/run", json={"scenario": _body(name), "nodes": nodes})
+    assert response.status_code == 200
+    by_id = {n["id"]: n for n in response.json()["nodes"]}
+    assert {n["status"] for n in by_id.values()} == {"done"}, by_id
+    targets = by_id["pta"]["analysis"]["targets"]
+    assert len(targets) == len(PRESETS[name][1])
+    assert all(t["error"] is None for t in targets)
+    return targets
+
+
+@pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])
+def test_focuses_with_noise(name):
+    # The X-band presets keep a noise-free azimuth bias of about +0.13 m, so the noise is judged
+    # by how far it moves each peak from the noise-free run (seed 1).
+    clean = _targets_of_run(name, {"id": "raw", "block": "raw_data"})
+    noisy = _targets_of_run(
+        name, {"id": "raw", "block": "raw_data", "noise": "gaussian", "noise_seed": 1}
+    )
+    for c, n in zip(clean, noisy, strict=True):
+        assert abs(n["azimuth_error"] - c["azimuth_error"]) < 0.1 * n["irw_azimuth"]
+        assert abs(n["range_error"] - c["range_error"]) < 0.1 * n["irw_range"]

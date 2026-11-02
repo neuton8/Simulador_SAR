@@ -29,7 +29,15 @@ const HEADINGS = [
 ];
 
 /** Point-target analysis: a metrics table and the chip and cuts of the picked target. */
-export function AnalysisView({ analysis, primitives }: { analysis: PointTargetAnalysisOut; primitives: string[] }) {
+export function AnalysisView({
+  analysis,
+  primitives,
+  noiseOn,
+}: {
+  analysis: PointTargetAnalysisOut;
+  primitives: string[];
+  noiseOn: boolean;
+}) {
   const [picked, setPicked] = useState(0);
   const { targets, range_resolution: rhoR, azimuth_resolution: rhoA } = analysis;
   const target = targets[Math.min(picked, targets.length - 1)];
@@ -43,6 +51,11 @@ export function AnalysisView({ analysis, primitives }: { analysis: PointTargetAn
         subtitle={`ρ_r = ${rhoR.toFixed(3)} m, ρ_a = ${rhoA.toFixed(3)} m (unweighted). Click a row to plot it.`}
         primitives={primitives}
       >
+        {noiseOn && (
+          <p className="mb-2 text-xs text-[var(--color-muted)]">
+            Receiver noise is on: PSLR and ISLR include the noise floor.
+          </p>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs tabular-nums">
             <thead className="text-[var(--color-muted)]">

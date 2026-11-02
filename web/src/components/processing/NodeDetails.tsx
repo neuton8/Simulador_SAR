@@ -6,7 +6,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import type { NodeView } from "@/lib/api/client";
 import { useStageCatalog, type ProcessingCatalog } from "@/lib/api/CatalogProvider";
-import { linkedValues, type BlockInstance } from "@/lib/processing/blocks";
+import { linkedValues, NOISE_KEYS, NOISE_LABELS, type BlockInstance, type NoiseModel } from "@/lib/processing/blocks";
 import {
   childId,
   instanceOf,
@@ -17,10 +17,10 @@ import {
   type GroupNodeModel,
   type ProcessingGraph,
 } from "@/lib/processing/graph";
-import { isConnected } from "@/lib/processing/request";
+import { isConnected, noiseSeed } from "@/lib/processing/request";
 import { antennaLabel } from "@/lib/scenario/antennaParams";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
-import { formatValue } from "@/lib/units";
+import { formatValue, formatWatts } from "@/lib/units";
 import { currentResult, nodeError, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
@@ -45,6 +45,9 @@ const BUTTON =
 
 const PRESUM_TEXT =
   "Presum k low-pass filters the pulses around the Doppler centroid and keeps every k-th one, so the matrix has k times fewer rows. Use it when the raw data is over the 2^24-sample limit, and keep PRF/k above the Doppler bandwidth (≈ 0.886·2V/Lₐ).";
+
+const NOISE_TEXT =
+  "Receiver noise is thermal noise of power N = k·T_sys·B (Scene › Link budget): white complex samples, band-limited to |f| ≤ B/2 by an ideal receiver filter and added to every recorded sample before the presum. Pulse n draws from (seed, n), so a seed always gives the same realization; New realization draws another.";
 
 /** Remount key of NodeViews: the zoom resets when the node or the shape of its matrix changes. */
 function viewKey(nodeId: string, view: NodeView): string {
@@ -151,6 +154,11 @@ export function NodeDetails(props: NodeDetailsProps) {
   const view = good?.view;
   const out = run.out;
   const group = ref.node.kind === "group" ? ref.node : null;
+  const seed = noiseSeed(scenario);
+  const normalized = scenario.link.radiometry !== "radar_equation";
+  let noiseText = `${NOISE_LABELS[instance.params.noise as NoiseModel]} · N = ${out?.noise_power != null ? formatWatts(out.noise_power) : "…"} · seed ${seed}`;
+  if (normalized) noiseText = "Off (normalized amplitude model)";
+  else if (seed === null) noiseText = "Off";
 
   let statusLine: string | null = null;
   if (!isConn) statusLine = "Not connected to Raw data: wire an input into it to run it.";
@@ -224,6 +232,7 @@ export function NodeDetails(props: NodeDetailsProps) {
                         ["Sampling rate fs", `${formatValue(out.sampling_rate, 1e6)} MHz`],
                         ["Targets", String(out.targets.length)],
                         ["Beam pattern", antennaLabel(scenario.antenna)],
+                        ["Receiver noise", noiseText],
                       ] as const
                     ).map(([label, value]) => (
                       <div key={label} className="contents">
@@ -234,13 +243,24 @@ export function NodeDetails(props: NodeDetailsProps) {
                   </dl>
                 )}
                 <p className="text-[var(--color-muted)]">Geometry, targets and pulse are set in Scene and Signal.</p>
+                {normalized && (
+                  <p className="text-amber-300">
+                    Receiver noise needs the radar-equation amplitude model (
+                    <Link href="/scene" className="text-sky-300 hover:underline">
+                      Scene › Link budget
+                    </Link>
+                    ); the raw data is noise-free.
+                  </p>
+                )}
                 <BlockParamsForm
                   instance={instance}
                   signal={scenario.signal}
                   onParams={(params) => edit((b) => ({ ...b, params }))}
                   onFollowSignal={() => undefined}
+                  disabledKeys={normalized ? NOISE_KEYS : undefined}
                 />
                 <p className="text-[var(--color-muted)]">{PRESUM_TEXT}</p>
+                <p className="text-[var(--color-muted)]">{NOISE_TEXT}</p>
               </div>
             ) : (
               <BlockParamsForm
@@ -260,7 +280,7 @@ export function NodeDetails(props: NodeDetailsProps) {
         </GlassPanel>
         <div className="min-w-0 space-y-6">
           {good?.analysis ? (
-            <AnalysisView analysis={good.analysis} primitives={stage?.primitives ?? []} />
+            <AnalysisView analysis={good.analysis} primitives={stage?.primitives ?? []} noiseOn={seed !== null} />
           ) : view ? (
             <NodeViews
               key={viewKey(flowId, view)}

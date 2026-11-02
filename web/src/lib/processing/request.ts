@@ -67,10 +67,22 @@ export function flattenGraph(graph: ProcessingGraph, signal: SignalUiParams): Pr
   return nodes;
 }
 
+/** Seed of the receiver noise the Raw data block adds, or null when it adds none (noise off, or the normalized amplitude model). */
+export function noiseSeed(scenario: Scenario): number | null {
+  const source = findNode(scenario.graph, SOURCE_ID);
+  if (scenario.link.radiometry !== "radar_equation" || source?.kind !== "block") return null;
+  const { noise, noise_seed } = source.instance.params;
+  return noise === "none" ? null : Number(noise_seed);
+}
+
 export function toProcessingRequest(scenario: Scenario): ProcessingRequest {
   const { signal, scene, antenna, targets, flight, link, graph } = scenario;
+  // The API refuses noise in the normalized amplitude model; the stored choice comes back with the radar equation.
+  const silent = noiseSeed(scenario) === null;
   return {
     scenario: toRawDataParams(scene, antenna, signal, targets, flight, link),
-    nodes: flattenGraph(graph, signal),
+    nodes: flattenGraph(graph, signal).map((node) =>
+      silent && node.block === "raw_data" ? { ...node, noise: "none" as const } : node,
+    ),
   };
 }

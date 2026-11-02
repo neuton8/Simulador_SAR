@@ -15,6 +15,7 @@ import {
   useScenario,
   useScenarioRevision,
 } from "@/lib/scenario/scenarioStore";
+import { noiseSeed } from "@/lib/processing/request";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useLinkBudget } from "@/lib/useLinkBudget";
 import { useRawDataGrid } from "@/lib/useRawDataGrid";
@@ -39,7 +40,8 @@ const SKY = "#38bdf8";
 const ROSE = "#f472b6";
 
 export function SceneWorkspace() {
-  const { signal: ui, scene, antenna, targets, flight, link } = useScenario();
+  const scenario = useScenario();
+  const { signal: ui, scene, antenna, targets, flight, link } = scenario;
   const hydrated = useHydrated();
   const revision = useScenarioRevision();
   const debouncedScene = useDebouncedValue(scene, 300);
@@ -130,6 +132,7 @@ export function SceneWorkspace() {
               error={budgetError}
               signal={ui}
               antenna={antenna}
+              noiseSeed={noiseSeed(scenario)}
             />
             <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
           </>

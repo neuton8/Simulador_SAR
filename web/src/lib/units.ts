@@ -29,6 +29,11 @@ export function formatSamples(n: number): string {
   return Number.isInteger(exponent) && n > 1 ? `2^${exponent}` : n.toLocaleString("en-US");
 }
 
+/** A power in W and dBW, e.g. "7.989e-13 W (-121.0 dBW)". */
+export function formatWatts(power: number): string {
+  return `${power.toExponential(3)} W (${(10 * Math.log10(power)).toFixed(1)} dBW)`;
+}
+
 /** Bytes in GiB, one decimal under 10 ("7.0 GiB", "117 GiB"); MiB under 1 GiB. */
 export function formatBytes(n: number): string {
   const gib = n / 2 ** 30;

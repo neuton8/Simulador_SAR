@@ -1,11 +1,12 @@
 """Request and response models of the processing graph."""
 
 import hashlib
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from sar_sim.core.graph import NodeSpec, node_keys, order_graph
+from sar_sim.primitives.echo.noise import MAX_NOISE_SEED
 from sar_sim.schemas.catalog import DomainsOut
 from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut
 from sar_sim.schemas.signal import FilterDesign, WindowName
@@ -15,15 +16,18 @@ ReferenceRange = Literal["per_bin", "scene_centre"]
 ImageComponent = Literal["magnitude", "phase", "real"]
 JobState = Literal["idle", "running", "done", "error", "cancelled"]
 JobNodeStatus = Literal["queued", "running", "done", "error", "blocked"]
+NoiseModel = Literal["none", "gaussian"]  # NOISE_MODELS of primitives/echo/noise.py
 
 
 class RawDataNode(BaseModel, frozen=True):
-    """The source: the raw data of the scenario, optionally presummed in azimuth."""
+    """The source: raw data of the scenario, optionally presummed, with optional receiver noise."""
 
     id: NodeId
     block: Literal["raw_data"]
     input: None = None
     presum: int = Field(1, ge=1, le=16)
+    noise: NoiseModel = "none"
+    noise_seed: int = Field(0, ge=0, le=MAX_NOISE_SEED)
 
 
 class RangeFftNode(BaseModel, frozen=True):
@@ -134,6 +138,16 @@ class ProcessingRequest(BaseModel, frozen=True):
 
     scenario: RawDataParams
     nodes: list[ProcessingNode] = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def _check_noise(self) -> Self:
+        noisy = any(isinstance(n, RawDataNode) and n.noise != "none" for n in self.nodes)
+        if noisy and self.scenario.radiometry != "radar_equation":
+            raise ValueError(
+                "Receiver noise needs the radar_equation radiometry; "
+                "set the Raw data noise to 'none'."
+            )
+        return self
 
 
 def graph_order(request: ProcessingRequest) -> tuple[list[NodeSpec], dict[str, str]]:
@@ -276,6 +290,7 @@ class ProcessingOut(BaseModel):
     first_sample: int
     prf: float
     sampling_rate: float
+    noise_power: float | None  # W, N = k T_sys B (radar_equation); None in normalized
     mode: Literal["live", "background"]  # background: over live_limit, nothing computed here
     request_key: str  # sha256 of the request; a job with the same key ran this graph
     raw_samples: int  # samples of the Raw data output (after presum)

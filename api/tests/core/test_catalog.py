@@ -82,6 +82,8 @@ EXPECTED_PRIMITIVES = {
     "thermal_noise_power",
     "pulse_snr",
     "image_snr",
+    "complex_gaussian_noise",
+    "ideal_receiver_filter",
     "sample_index",
     "element_positions",
     "chebyshev_weights",
@@ -148,7 +150,7 @@ def test_modules_listed():
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 129
+    assert len(EXPECTED_PRIMITIVES) == 131
 
 
 def test_stage_names():

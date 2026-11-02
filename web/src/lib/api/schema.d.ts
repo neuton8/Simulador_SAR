@@ -1325,6 +1325,8 @@ export interface components {
             mode: "live" | "background";
             /** Nodes */
             nodes: components["schemas"]["NodeResultOut"][];
+            /** Noise Power */
+            noise_power: number | null;
             /** Num Pulses */
             num_pulses: number;
             /** Num Samples */
@@ -1456,7 +1458,7 @@ export interface components {
         };
         /**
          * RawDataNode
-         * @description The source: the raw data of the scenario, optionally presummed in azimuth.
+         * @description The source: raw data of the scenario, optionally presummed, with optional receiver noise.
          */
         RawDataNode: {
             /**
@@ -1468,6 +1470,17 @@ export interface components {
             id: string;
             /** Input */
             input?: null;
+            /**
+             * Noise
+             * @default none
+             * @enum {string}
+             */
+            noise: "none" | "gaussian";
+            /**
+             * Noise Seed
+             * @default 0
+             */
+            noise_seed: number;
             /**
              * Presum
              * @default 1

@@ -4,6 +4,7 @@ import json
 import os
 
 import numpy as np
+import pytest
 
 import sar_sim.background.worker as worker_module
 import sar_sim.core.blocks as blocks_module
@@ -74,9 +75,9 @@ def _limits(**overrides):
     return compute_limits(read_machine(), 0, 0, env)
 
 
-def _job(disk_tmp, nodes, store=None, limits=None):
+def _job(disk_tmp, nodes, store=None, limits=None, scenario=SCENARIO):
     """Run a job inline; returns its final status and the store."""
-    request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
     store = store or NodeStore(disk_tmp / "store", None)
     status_path = disk_tmp / "status.json"
     limits_json = json.dumps(dataclasses.asdict(limits or _limits()))
@@ -84,14 +85,14 @@ def _job(disk_tmp, nodes, store=None, limits=None):
     return JobOut.model_validate_json(status_path.read_text()), store
 
 
-def _keys(nodes):
-    request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+def _keys(nodes, scenario=SCENARIO):
+    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
     return graph_order(request)[1]
 
 
-def _live(nodes):
+def _live(nodes, scenario=SCENARIO):
     """Evaluate every node of the graph in memory, as the live mode does."""
-    request = ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
     fields = stage_fields(request.scenario) | {
@@ -314,3 +315,24 @@ class TestGraphs:
         view = NodeView.model_validate_json(store.read_text(_keys(nodes)["af"], "view.json"))
         assert view.num_rows > 4591
         assert not store.scratch.exists() or list(store.scratch.iterdir()) == []
+
+
+class TestNoise:
+    @pytest.mark.parametrize("presum", [1, 2])
+    def test_chunked_noisy_raw_data_equals_the_live_run(self, disk_tmp, presum):
+        scenario = {**SCENARIO, "radiometry": "radar_equation"}
+        nodes = [
+            {
+                "id": "raw",
+                "block": "raw_data",
+                "presum": presum,
+                "noise": "gaussian",
+                "noise_seed": 1,
+            }
+        ]
+        status, store = _job(disk_tmp, nodes, scenario=scenario)
+        assert status.state == "done"
+        stored = store.open_matrix(_keys(nodes, scenario)["raw"])
+        live = _live(nodes, scenario)["raw"]
+        peak = float(np.abs(live.data).max())
+        np.testing.assert_allclose(stored.data, live.data, rtol=1e-5, atol=1e-6 * peak)

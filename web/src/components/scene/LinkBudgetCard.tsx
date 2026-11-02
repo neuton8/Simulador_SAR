@@ -12,7 +12,7 @@ import type { LinkBudgetOut } from "@/lib/api/client";
 import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { LINK_RANGES, RADIOMETRIES, type LinkBudgetUi, type Radiometry } from "@/lib/scenario/linkBudget";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
-import { formatValue } from "@/lib/units";
+import { formatValue, formatWatts } from "@/lib/units";
 
 interface LinkBudgetCardProps {
   link: LinkBudgetUi;
@@ -21,6 +21,8 @@ interface LinkBudgetCardProps {
   error?: string;
   signal: SignalUiParams;
   antenna: AntennaUiParams;
+  /** Seed of the receiver noise the Raw data block adds, or null when it adds none. */
+  noiseSeed: number | null;
 }
 
 const RADIOMETRY_LABELS: Record<Radiometry, string> = {
@@ -29,8 +31,6 @@ const RADIOMETRY_LABELS: Record<Radiometry, string> = {
 };
 
 const PENDING = "…";
-
-const watts = (power: number) => `${power.toExponential(3)} W (${(10 * Math.log10(power)).toFixed(1)} dBW)`;
 
 /** One row of the symbol table: an editable field, or a value inherited from another workspace. */
 interface SymbolRow {
@@ -55,7 +55,7 @@ function Values({ items }: { items: [string, ReactNode][] }) {
 }
 
 /** Radar equation of a reference target at the scene centre: fields, inherited values and the filled-in budget. */
-export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna }: LinkBudgetCardProps) {
+export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna, noiseSeed }: LinkBudgetCardProps) {
   const stages = useStageCatalog();
   const equation = stages?.get("link_budget")?.steps.find((step) => step.title === "The radar equation")?.equation;
 
@@ -211,9 +211,9 @@ export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna 
         <Values
           items={[
             ["Gain G", budget ? `${budget.gain.toFixed(2)} dBi` : PENDING],
-            ["Received power P_r", budget ? watts(budget.received_power) : PENDING],
+            ["Received power P_r", budget ? formatWatts(budget.received_power) : PENDING],
             ["System temperature T_sys", budget ? `${budget.system_temperature.toFixed(1)} K` : PENDING],
-            ["Noise power N", budget ? watts(budget.noise_power) : PENDING],
+            ["Noise power N", budget ? formatWatts(budget.noise_power) : PENDING],
             ["SNR_in", budget ? `${budget.snr_in.toFixed(2)} dB` : PENDING],
             [
               "Range gain",
@@ -242,7 +242,18 @@ export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna 
 
       <p className="mt-3 text-xs text-[var(--color-muted)]">
         Ideal: rectangular windows, no beam or window loss. Per-target values (Target placement) include the
-        elevation weight. No noise is added to the raw data yet.
+        elevation weight.
+        {link.radiometry === "radar_equation" && (
+          <>
+            {" "}
+            {noiseSeed !== null
+              ? `The Raw data block adds this noise N to every sample (seed ${noiseSeed}).`
+              : "Receiver noise is off on the Raw data block."}{" "}
+            <Link href="/processing" className="text-sky-300 hover:underline">
+              Open Processing
+            </Link>
+          </>
+        )}
       </p>
       {error && <p className="mt-2 text-xs text-amber-300">{error} Showing the last valid budget.</p>}
     </PlotCard>

@@ -11,10 +11,11 @@ interface NumberFieldProps {
   min?: number;
   /** Accepted interval; a typed value outside it is flagged and not reported. */
   range?: [number, number];
+  disabled?: boolean;
 }
 
 /** Keeps the typed text locally; reports only finite numbers so bad input never reaches the API. */
-export function NumberField({ label, unit, value, onChange, step = "any", min, range }: NumberFieldProps) {
+export function NumberField({ label, unit, value, onChange, step = "any", min, range, disabled = false }: NumberFieldProps) {
   const [text, setText] = useState(String(value));
   const [invalid, setInvalid] = useState(false);
 
@@ -30,7 +31,7 @@ export function NumberField({ label, unit, value, onChange, step = "any", min, r
   };
 
   return (
-    <label className="block text-xs">
+    <label className={`block text-xs ${disabled ? "opacity-50" : ""}`}>
       <span className="text-[var(--color-muted)]">{label}</span>
       <span
         className={`mt-1 flex items-center rounded-lg bg-white/8 ring-1 ${
@@ -42,6 +43,7 @@ export function NumberField({ label, unit, value, onChange, step = "any", min, r
           inputMode="decimal"
           step={step}
           min={min}
+          disabled={disabled}
           value={text}
           onChange={(event) => handle(event.target.value)}
           className="min-w-0 w-full bg-transparent px-2.5 py-1.5 text-sm tabular-nums outline-none"

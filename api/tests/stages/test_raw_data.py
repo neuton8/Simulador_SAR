@@ -6,7 +6,9 @@ import pytest
 
 import sar_sim.stages.raw_data as raw_data_module
 from sar_sim.core.blocks import AxisState
-from sar_sim.primitives.processing.presum import presum_window
+from sar_sim.primitives.geometry.acquisition import wavelength
+from sar_sim.primitives.geometry.azimuth import doppler_centroid
+from sar_sim.primitives.processing.presum import presum_filter, presum_window
 from sar_sim.stages.azimuth_compression import azimuth_compression
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
 from sar_sim.stages.range_compression import range_compression
@@ -379,8 +381,9 @@ class TestRawDataSourcePresum:
     def test_block_stage(self):
         assert raw_data_source.__block__.stage == "raw_data_source"
         steps = raw_data_source.__stage__.steps
-        assert len(steps) == 12
+        assert len(steps) == 13
         assert steps[-1].title == "Presum (optional)"
+        assert steps[-2].title == "Receiver noise (optional)"
 
 
 class TestRawDataSourceErrors:
@@ -478,6 +481,7 @@ class TestRadarEquation:
         assert g["target_received_power"][0] == pytest.approx(2.342298e-14, rel=1e-5)
         assert g["target_snr_in"][0] == pytest.approx(-15.3284, abs=1e-3)
         assert g["target_image_snr"][0] == pytest.approx(47.7530, abs=1e-3)
+        assert g["noise_power"] == pytest.approx(7.988795e-13, rel=1e-6)
 
     def test_normalized_grid_has_no_budget(self):
         g = raw_data_grid(**AIRCRAFT, targets=CENTRE)
@@ -485,6 +489,7 @@ class TestRadarEquation:
         assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
         for key in ("target_rcs", "target_received_power", "target_snr_in", "target_image_snr"):
             assert np.isnan(g[key][0])
+        assert np.isnan(g["noise_power"])
 
     def test_off_centre_target_has_a_lower_snr(self):
         # 1000 m further in ground range: the elevation weight and R^-4 both drop
@@ -537,3 +542,112 @@ class TestRadarEquationErrors:
             raw_data_grid(
                 **AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[float("nan")]
             )
+
+
+RADAR_ONLY = dict(radiometry="radar_equation", target_rcs=[10.0])
+NOISY = dict(**RADAR_ONLY, noise="gaussian", noise_seed=1)
+# N = k T_sys B with T_sys = 290 + 290 (10^0.3 - 1) = 578.6261 K and B = |K| T = 100 MHz
+N = 7.988795e-13
+
+
+@pytest.fixture(scope="module")
+def radar_clean():
+    return raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY)["data"]
+
+
+@pytest.fixture(scope="module")
+def radar_noisy():
+    return raw_data(**AIRCRAFT, targets=CENTRE, **NOISY)["data"]
+
+
+class TestNoise:
+    def test_noise_power_is_k_tsys_b(self, radar_clean, radar_noisy):
+        d = radar_noisy.astype(np.complex128) - radar_clean
+        assert np.mean(np.abs(d) ** 2) == pytest.approx(N, rel=0.02)
+
+    def test_noise_is_band_limited(self, radar_clean, radar_noisy):
+        # f_s = 120 MHz, B = 100 MHz: white noise would put 8.3 % of its power above 55 MHz
+        d = radar_noisy.astype(np.complex128) - radar_clean
+        power = np.abs(np.fft.fft(d, axis=1)) ** 2
+        outside = np.abs(np.fft.fftfreq(d.shape[1], 1 / 120e6)) > 0.55e8
+        assert power[:, outside].sum() / power.sum() < 1e-3
+
+    def test_noise_is_circular(self, radar_clean, radar_noisy):
+        d = radar_noisy.astype(np.complex128) - radar_clean
+        assert abs(np.mean(d**2)) < 0.02 * N
+        assert abs(np.mean(d)) < 0.01 * math.sqrt(N)
+
+    def test_none_is_noise_free(self, radar_clean):
+        clean = raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="none", noise_seed=5)
+        assert np.array_equal(clean["data"], radar_clean)
+
+    def test_rows_get_the_same_noise_alone(self, radar_noisy):
+        rows = [10, 2296, 4590]
+        part = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=rows, **NOISY)["data"]
+        np.testing.assert_allclose(part, radar_noisy[rows], rtol=0, atol=1e-12)
+
+    def test_sub_grid_gets_the_same_noise(self, radar_noisy):
+        rows = np.arange(0, 4591, 7)
+        part = raw_data(
+            **AIRCRAFT, targets=CENTRE, pulse_rows=rows, sample_grid=(5, 3, 400), **NOISY
+        )["data"]
+        np.testing.assert_allclose(part, radar_noisy[rows][:, 5::3][:, :400], rtol=0, atol=1e-12)
+
+    def test_seed_sets_the_realization(self, radar_noisy):
+        same = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **NOISY)["data"][0]
+        np.testing.assert_allclose(same, radar_noisy[2296], rtol=0, atol=1e-12)
+        other = raw_data(
+            **AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **{**NOISY, "noise_seed": 2}
+        )["data"][0]
+        assert not np.allclose(other, radar_noisy[2296], rtol=0, atol=1e-12)
+
+    @pytest.mark.parametrize("presum", [1, 2])
+    def test_source_rows_equal_the_whole_matrix(self, presum):
+        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum, **NOISY)
+        rows = whole.data.shape[0]
+        peak = np.abs(whole.data).max()
+        for a, b in [(0, 7), (7, rows // 2), (rows // 2, rows)]:
+            part = raw_data_source(
+                **AIRCRAFT, targets=CENTRE, presum=presum, output_rows=(a, b), **NOISY
+            )
+            np.testing.assert_allclose(part.data, whole.data[a:b], rtol=1e-5, atol=1e-6 * peak)
+
+    def test_presum_filters_the_noise(self):
+        # The noise is added at full rate, so a presum k = 2 leaves N sum|h|^2 per sample
+        # (sum|h|^2 = 0.484542 at the defaults); the edge filters reach unrecorded pulses
+        clean = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **RADAR_ONLY).data
+        noisy = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY).data
+        d = noisy.astype(np.complex128) - clean
+        assert d.shape == (2295, 1231)
+        taps = presum_filter(
+            2,
+            doppler_centroid(250.0, math.radians(1.0), wavelength(9.4e9)),
+            600.0,
+            raw_data_module.PRESUM_HALF_LENGTH,
+            raw_data_module.PRESUM_KAISER_BETA,
+        )
+        gain = np.sum(np.abs(taps) ** 2)
+        assert np.mean(np.abs(d[20:-20]) ** 2) == pytest.approx(N * gain, rel=0.03)
+
+    def test_presum_chunks_do_not_change_the_noise(self, monkeypatch):
+        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY)
+        monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**18)
+        small = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY)
+        np.testing.assert_allclose(
+            small.data, whole.data, rtol=0, atol=1e-6 * np.abs(whole.data).max()
+        )
+
+
+class TestNoiseErrors:
+    def test_noise_needs_the_radar_equation(self):
+        with pytest.raises(ValueError, match="radar_equation"):
+            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[0], noise="gaussian")
+
+    def test_unknown_distribution(self):
+        with pytest.raises(ValueError, match="noise must be one of"):
+            raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="uniform")
+
+    @pytest.mark.parametrize("seed", [-1, 2**32])
+    def test_seed_out_of_range(self, seed):
+        with pytest.raises(ValueError, match="noise_seed"):
+            raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="gaussian", noise_seed=seed)

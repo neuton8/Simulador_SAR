@@ -6,6 +6,7 @@ export function SelectField<T extends string | number>({
   options,
   onChange,
   format = String,
+  disabled = false,
 }: {
   label: string;
   value: T;
@@ -13,12 +14,14 @@ export function SelectField<T extends string | number>({
   onChange: (value: T) => void;
   /** Option text; the value itself by default. */
   format?: (value: T) => string;
+  disabled?: boolean;
 }) {
   return (
-    <label className="block text-xs">
+    <label className={`block text-xs ${disabled ? "opacity-50" : ""}`}>
       <span className="text-[var(--color-muted)]">{label}</span>
       <select
         value={value}
+        disabled={disabled}
         onChange={(event) => {
           const picked = options.find((option) => String(option) === event.target.value);
           if (picked !== undefined) onChange(picked);

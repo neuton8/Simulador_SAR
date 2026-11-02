@@ -1,5 +1,6 @@
 """Endpoints that run a processing graph on the raw data of a scenario, live or in a job."""
 
+import math
 import threading
 from collections.abc import Mapping
 from typing import Any
@@ -179,6 +180,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
         first_sample=int(grid["first_sample"]),
         prf=scenario.prf,
         sampling_rate=scenario.sampling_rate,
+        noise_power=None if math.isnan(grid["noise_power"]) else float(grid["noise_power"]),
         mode=mode,
         request_key=request_key(request),
         raw_samples=raw_samples,

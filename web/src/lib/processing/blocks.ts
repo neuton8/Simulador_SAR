@@ -10,9 +10,18 @@ export type ParamValue = number | string | boolean;
 export const SOURCE_BLOCK: BlockName = "raw_data";
 export const SINK_BLOCKS: readonly BlockName[] = ["point_target_analysis_2d"];
 
+export const MAX_NOISE_SEED = 2 ** 32 - 1;
+/** Seed of new scenarios, reset and presets: everyone sees the same noise. */
+export const DEFAULT_NOISE_SEED = 1;
+export type NoiseModel = BlockParams<"raw_data">["noise"];
+export const NOISE_LABELS: Record<NoiseModel, string> = { gaussian: "Complex Gaussian (thermal)", none: "Off" };
+/** Raw data params that only the radar-equation amplitude model uses. */
+export const NOISE_KEYS: readonly string[] = ["noise", "noise_seed"];
+
 /** Defaults of every block's params; the compiler checks them against the generated API schema. */
 export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
-  raw_data: { presum: 1 },
+  // The web turns the receiver noise on (the API default is "none").
+  raw_data: { presum: 1, noise: "gaussian", noise_seed: DEFAULT_NOISE_SEED },
   range_fft: { zero_padding: true },
   range_ifft: {},
   azimuth_fft: { zero_padding: true },
@@ -39,7 +48,7 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
 interface FieldBase {
   key: string;
   label: string;
-  when?: { key: string; equals: ParamValue };
+  when?: { key: string; equals: ParamValue } | { key: string; notEquals: ParamValue };
 }
 export type FieldSpec =
   | (FieldBase & {
@@ -53,6 +62,7 @@ export type FieldSpec =
       options: readonly (string | number)[];
       labels?: Record<string, string>;
     })
+  | (FieldBase & { kind: "seed"; range: [number, number] })
   | (FieldBase & { kind: "toggle" });
 
 const WINDOW_FIELDS: FieldSpec[] = [
@@ -101,7 +111,17 @@ const REFERENCE_RANGE: FieldSpec = {
 
 /** Form fields of each block's parameter panel, in display order. */
 export const FIELDS: Record<BlockName, FieldSpec[]> = {
-  raw_data: [{ key: "presum", label: "Azimuth presum factor k", kind: "number", range: [1, 16], integer: true }],
+  raw_data: [
+    { key: "presum", label: "Azimuth presum factor k", kind: "number", range: [1, 16], integer: true },
+    { key: "noise", label: "Receiver noise", kind: "select", options: ["gaussian", "none"], labels: NOISE_LABELS },
+    {
+      key: "noise_seed",
+      label: "Noise seed",
+      kind: "seed",
+      range: [0, MAX_NOISE_SEED],
+      when: { key: "noise", notEquals: "none" },
+    },
+  ],
   range_fft: [ZERO_PADDING],
   range_ifft: [],
   azimuth_fft: [ZERO_PADDING],
@@ -171,10 +191,10 @@ export function isValidParam(block: BlockName, key: string, value: unknown): val
   if (typeof value === "number" && !Number.isFinite(value)) return false;
   const field = FIELDS[block].find((spec) => spec.key === key);
   if (field?.kind === "select") return field.options.includes(value as string | number);
-  if (field?.kind === "number") {
+  if (field?.kind === "number" || field?.kind === "seed") {
     const number = value as number;
     if (number < field.range[0] || number > field.range[1]) return false;
-    if (field.integer && !Number.isInteger(number)) return false;
+    if ((field.kind === "seed" || field.integer) && !Number.isInteger(number)) return false;
   }
   return true;
 }
@@ -184,5 +204,7 @@ export function isSink(block: BlockName): boolean {
 }
 
 export function isVisible(field: FieldSpec, params: Record<string, ParamValue>): boolean {
-  return !field.when || params[field.when.key] === field.when.equals;
+  if (!field.when) return true;
+  const value = params[field.when.key];
+  return "equals" in field.when ? value === field.when.equals : value !== field.when.notEquals;
 }

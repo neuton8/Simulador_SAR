@@ -2372,6 +2372,17 @@
             "title": "Nodes",
             "type": "array"
           },
+          "noise_power": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Power"
+          },
           "num_pulses": {
             "title": "Num Pulses",
             "type": "integer"
@@ -2413,6 +2424,7 @@
           "first_sample",
           "prf",
           "sampling_rate",
+          "noise_power",
           "mode",
           "request_key",
           "raw_samples",
@@ -2687,7 +2699,7 @@
         "type": "object"
       },
       "RawDataNode": {
-        "description": "The source: the raw data of the scenario, optionally presummed in azimuth.",
+        "description": "The source: raw data of the scenario, optionally presummed, with optional receiver noise.",
         "properties": {
           "block": {
             "const": "raw_data",
@@ -2702,6 +2714,22 @@
           "input": {
             "title": "Input",
             "type": "null"
+          },
+          "noise": {
+            "default": "none",
+            "enum": [
+              "none",
+              "gaussian"
+            ],
+            "title": "Noise",
+            "type": "string"
+          },
+          "noise_seed": {
+            "default": 0,
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Noise Seed",
+            "type": "integer"
           },
           "presum": {
             "default": 1,

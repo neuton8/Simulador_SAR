@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CheckboxField } from "@/components/params/CheckboxField";
 import { NumberField } from "@/components/params/NumberField";
+import { SeedField } from "@/components/params/SeedField";
 import { SelectField } from "@/components/params/SelectField";
 import { FIELDS, isVisible, resolveParams, SIGNAL_LINKED, type BlockInstance, type ParamValue } from "@/lib/processing/blocks";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
@@ -12,6 +13,8 @@ interface BlockParamsFormProps {
   signal: SignalUiParams;
   onParams: (params: Record<string, ParamValue>) => void;
   onFollowSignal: (follow: boolean) => void;
+  /** Param keys shown but not editable. */
+  disabledKeys?: readonly string[];
 }
 
 const FOLLOW_TEXT: Record<string, string> = {
@@ -20,7 +23,7 @@ const FOLLOW_TEXT: Record<string, string> = {
 };
 
 /** Parameter fields of one block, with the 'Same as Signal' switch where the block has one. */
-export function BlockParamsForm({ instance, signal, onParams, onFollowSignal }: BlockParamsFormProps) {
+export function BlockParamsForm({ instance, signal, onParams, onFollowSignal, disabledKeys = [] }: BlockParamsFormProps) {
   const linked = SIGNAL_LINKED[instance.block] ?? [];
   const effective = resolveParams(instance, signal);
   const following = linked.length > 0 && instance.followSignal;
@@ -70,6 +73,7 @@ export function BlockParamsForm({ instance, signal, onParams, onFollowSignal }: 
                 value={value as number}
                 range={field.range}
                 step={field.integer ? 1 : "any"}
+                disabled={disabledKeys.includes(field.key)}
                 onChange={(v) => onParams({ ...instance.params, [field.key]: field.integer ? Math.round(v) : v })}
               />
             );
@@ -82,6 +86,19 @@ export function BlockParamsForm({ instance, signal, onParams, onFollowSignal }: 
                 value={value as string | number}
                 options={field.options}
                 format={(option) => field.labels?.[String(option)] ?? String(option)}
+                disabled={disabledKeys.includes(field.key)}
+                onChange={(v) => onParams({ ...instance.params, [field.key]: v })}
+              />
+            );
+          }
+          if (field.kind === "seed") {
+            return (
+              <SeedField
+                key={field.key}
+                label={field.label}
+                value={value as number}
+                range={field.range}
+                disabled={disabledKeys.includes(field.key)}
                 onChange={(v) => onParams({ ...instance.params, [field.key]: v })}
               />
             );
