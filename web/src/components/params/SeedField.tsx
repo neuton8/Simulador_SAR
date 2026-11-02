@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { NumberField } from "./NumberField";
 
 interface SeedFieldProps {
@@ -15,6 +16,7 @@ interface SeedFieldProps {
 export function SeedField({ label, value, range, disabled = false, onChange }: SeedFieldProps) {
   // NumberField keeps its typed text, so a draw remounts it to show the new seed.
   const [draws, setDraws] = useState(0);
+  const locked = useScenarioLocked();
   return (
     <div className="flex items-end gap-2">
       <div className="min-w-0 flex-1">
@@ -30,7 +32,7 @@ export function SeedField({ label, value, range, disabled = false, onChange }: S
       </div>
       <button
         type="button"
-        disabled={disabled}
+        disabled={disabled || locked}
         onClick={() => {
           onChange(range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1)));
           setDraws((n) => n + 1);

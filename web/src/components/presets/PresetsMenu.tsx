@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { GlassDialog } from "@/components/glass/GlassDialog";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { BUILT_IN_PRESETS } from "@/lib/scenario/presets";
 import {
   MAX_PRESET_NAME,
@@ -36,6 +37,7 @@ export function PresetsMenu() {
   const fileInput = useRef<HTMLInputElement>(null);
   const scenario = useScenario();
   const saved = useSavedPresets();
+  const locked = useScenarioLocked();
 
   const trimmed = name.trim();
   const nameError = presetNameError(name, saved);
@@ -89,6 +91,7 @@ export function PresetsMenu() {
         Presets
       </button>
       <GlassDialog open={open} onClose={() => setOpen(false)} title="Presets" widthClass="w-[40rem]">
+        {locked && <p className="text-xs text-amber-300">Loading a preset is locked while a simulation runs.</p>}
         <section className="space-y-2">
           <h3 className={HEADING}>Save the current configuration</h3>
           <p className="text-xs text-[var(--color-muted)]">
@@ -124,7 +127,7 @@ export function PresetsMenu() {
                   <p className="text-sm font-medium">{preset.name}</p>
                   <p className="text-xs text-[var(--color-muted)]">{preset.description}</p>
                 </div>
-                <button type="button" onClick={() => load(preset.name, preset.scenario)} className={BUTTON}>
+                <button type="button" disabled={locked} onClick={() => load(preset.name, preset.scenario)} className={BUTTON}>
                   Load
                 </button>
               </li>
@@ -149,7 +152,7 @@ export function PresetsMenu() {
                     )}
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => load(preset.name, preset.scenario)} className={BUTTON}>
+                    <button type="button" disabled={locked} onClick={() => load(preset.name, preset.scenario)} className={BUTTON}>
                       Load
                     </button>
                     <button type="button" onClick={() => remove(preset.name)} className={BUTTON}>

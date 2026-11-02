@@ -1,5 +1,7 @@
 "use client";
 
+import { useScenarioLocked } from "@/lib/jobStore";
+
 export function SelectField<T extends string | number>({
   label,
   value,
@@ -16,12 +18,14 @@ export function SelectField<T extends string | number>({
   format?: (value: T) => string;
   disabled?: boolean;
 }) {
+  const locked = useScenarioLocked();
+  const off = disabled || locked;
   return (
-    <label className={`block text-xs ${disabled ? "opacity-50" : ""}`}>
+    <label className={`block text-xs ${off ? "opacity-50" : ""}`}>
       <span className="text-[var(--color-muted)]">{label}</span>
       <select
         value={value}
-        disabled={disabled}
+        disabled={off}
         onChange={(event) => {
           const picked = options.find((option) => String(option) === event.target.value);
           if (picked !== undefined) onChange(picked);

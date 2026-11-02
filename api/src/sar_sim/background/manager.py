@@ -14,6 +14,11 @@ from sar_sim.background.worker import run_job
 from sar_sim.core.machine import Limits
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
 
+RESTART_MESSAGE = (
+    "The API restarted while the job ran; finished blocks are kept: "
+    "press Run in background to continue."
+)
+
 
 class JobRunningError(RuntimeError):
     """A background job is already running."""
@@ -60,6 +65,37 @@ class JobManager:
         except FileNotFoundError, ValueError:
             return JobOut(state="idle")
 
+    def _adopt(self) -> bool:
+        """Take over the newest status file in ``jobs/`` that a previous API process left.
+
+        Called (under the lock) only while this process has started no job, so a status still
+        ``running`` has no worker any more: it is rewritten as ``error`` with ``RESTART_MESSAGE``,
+        ``current_title`` and ``progress`` None and ``finished_at`` now (nodes kept as they were).
+        Not called from ``__init__``: the spawned worker must never touch the status file this way.
+
+        Returns
+        -------
+        bool
+            True when a status file was found (``_status_path`` is then set).
+        """
+        files = (
+            sorted(self._jobs_dir.glob("*.json"), key=lambda p: p.stat().st_mtime)
+            if self._jobs_dir.is_dir()
+            else []
+        )
+        if not files:
+            return False
+        self._status_path = files[-1]
+        status = self._read()
+        if status.state == "running":
+            status.state = "error"
+            status.error = RESTART_MESSAGE
+            status.current_title = None
+            status.progress = None
+            status.finished_at = time.time()
+            self._write(status)
+        return True
+
     def start(self, request: ProcessingRequest, limits: Limits) -> JobOut:
         """Start a worker for ``request`` with ``limits`` (raises JobRunningError while one runs).
 
@@ -99,9 +135,13 @@ class JobManager:
             return status
 
     def current(self) -> JobOut:
-        """The last job's status; ``idle`` when none started since the API started."""
+        """The last job's status.
+
+        ``idle`` when no job ran since the store was created; a job a previous API process left
+        running is reported as interrupted.
+        """
         with self._lock:
-            if self._status_path is None:
+            if self._status_path is None and not self._adopt():
                 return JobOut(state="idle")
             status = self._read()
             process = self._process
@@ -125,7 +165,9 @@ class JobManager:
         with self._lock:
             process = self._process
             if process is None or not process.is_alive():
-                return self._read() if self._status_path is not None else JobOut(state="idle")
+                if self._status_path is None and not self._adopt():
+                    return JobOut(state="idle")
+                return self._read()
             process.terminate()
             process.join(5)
             if process.is_alive():

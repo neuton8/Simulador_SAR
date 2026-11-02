@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExplainButton } from "@/components/equation/ExplainButton";
 import { WeightBars } from "@/components/plots/WeightBars";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { ANTENNA_SECTION_HELP } from "@/lib/help/antennaHelp";
 import {
   MAX_ARRAY_ELEMENTS,
@@ -23,10 +24,11 @@ interface WeightEditorProps {
   onChange: (next: ArrayPlaneUi) => void;
 }
 
-const PILL = "rounded-full border border-white/15 px-2.5 py-0.5 text-[var(--color-muted)] hover:text-white";
+const PILL = "rounded-full border border-white/15 px-2.5 py-0.5 text-[var(--color-muted)] hover:text-white disabled:opacity-40";
 
 /** Paintable weight bars of one plane with Mirror, Reset, Copy and Paste. */
 export function WeightEditor({ ui, shown, color, onChange }: WeightEditorProps) {
+  const locked = useScenarioLocked();
   const [mirror, setMirror] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -90,6 +92,7 @@ export function WeightEditor({ ui, shown, color, onChange }: WeightEditorProps) 
               onChange(resetPlane(ui));
               setNotice(null);
             }}
+            disabled={locked}
             className={PILL}
           >
             Reset to {taperLabel({ ...ui, taper: ui.resetTaper })}
@@ -105,15 +108,20 @@ export function WeightEditor({ ui, shown, color, onChange }: WeightEditorProps) 
             setPasteMessage(null);
             setPasteOpen(true);
           }}
+          disabled={locked}
           className={PILL}
         >
           Paste…
         </button>
         <ExplainButton title="Weights editor" help={ANTENNA_SECTION_HELP.weights} />
       </div>
-      <WeightBars weights={shown} color={color} height={140} onPaint={editable ? paint : undefined} mirror={mirror} />
+      <WeightBars weights={shown} color={color} height={140} onPaint={editable && !locked ? paint : undefined} mirror={mirror} />
       <p className="text-[11px] text-[var(--color-muted)]">
-        {editable ? "Drag across the bars to paint the weights." : "Updating the weights…"}
+        {locked
+          ? "Locked while a simulation runs."
+          : editable
+            ? "Drag across the bars to paint the weights."
+            : "Updating the weights…"}
       </p>
       {notice && <p className="text-[11px] text-amber-300">{notice}</p>}
       {pasteOpen && (
@@ -132,7 +140,7 @@ export function WeightEditor({ ui, shown, color, onChange }: WeightEditorProps) 
           </p>
           {pasteMessage && <p className="text-[11px] text-amber-300">{pasteMessage}</p>}
           <div className="flex items-center gap-2 text-xs">
-            <button type="button" onClick={apply} className={PILL}>
+            <button type="button" onClick={apply} disabled={locked} className={PILL}>
               Apply
             </button>
             <button type="button" onClick={() => setPasteOpen(false)} className={PILL}>

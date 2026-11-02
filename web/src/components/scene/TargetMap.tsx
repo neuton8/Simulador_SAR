@@ -3,6 +3,7 @@
 import * as d3 from "d3";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { SceneGeometryOut } from "@/lib/api/client";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { DEFAULT_RCS_DBSM, MAX_TARGETS, type TargetUi } from "@/lib/scenario/targets";
 
 const MARGIN = { top: 12, right: 16, bottom: 44, left: 62 };
@@ -58,7 +59,8 @@ function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
  * Top view of the scene at true scale (along-track horizontal, ground range vertical, far at the
  * top). The footprint's Near and Far edges bound the allowed band; targets move by dragging and
  * only the drop commits. Double-click inside the band adds a target, Delete removes the selected
- * one, scroll zooms and dragging the background pans.
+ * one, scroll zooms and dragging the background pans. While a simulation runs, targets and flight
+ * lines only select.
  */
 export function TargetMap({
   targets,
@@ -73,6 +75,7 @@ export function TargetMap({
   resetToken,
   height = 380,
 }: TargetMapProps) {
+  const locked = useScenarioLocked();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -234,6 +237,11 @@ export function TargetMap({
   const clampAlong = (value: number) => Math.min(1e5, Math.max(-1e5, Math.round(value)));
 
   const startDrag = (event: PointerEvent<SVGCircleElement>, index: number) => {
+    if (locked) {
+      event.stopPropagation();
+      onSelect(index);
+      return;
+    }
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     containerRef.current?.focus();
@@ -269,7 +277,7 @@ export function TargetMap({
   };
 
   const startFlightDrag = (event: PointerEvent<SVGLineElement>, end: "start" | "stop") => {
-    if (!flight) return;
+    if (!flight || locked) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.closest<HTMLElement>("[tabindex]")?.focus();
@@ -298,7 +306,7 @@ export function TargetMap({
   };
 
   const addAt = (event: React.MouseEvent<SVGSVGElement>) => {
-    if ((event.target as Element).closest("[data-target],[data-flight]") || targets.length >= MAX_TARGETS) return;
+    if ((event.target as Element).closest("[data-target],[data-flight]") || locked || targets.length >= MAX_TARGETS) return;
     const point = toData(event);
     if (point.y <= near || point.y >= far) return;
     onChange([
@@ -322,7 +330,7 @@ export function TargetMap({
       setDraft(null);
       return;
     }
-    if ((event.key === "Delete" || event.key === "Backspace") && selected !== null && targets.length > 1) {
+    if ((event.key === "Delete" || event.key === "Backspace") && selected !== null && !locked && targets.length > 1) {
       event.preventDefault();
       onChange(targets.filter((_, i) => i !== selected));
       onSelect(null);
@@ -446,7 +454,7 @@ export function TargetMap({
                           y2={innerH}
                           stroke="transparent"
                           strokeWidth={12}
-                          className="cursor-ew-resize"
+                          className={locked ? undefined : "cursor-ew-resize"}
                           onPointerDown={(event) => startFlightDrag(event, end)}
                           onPointerMove={moveFlightDrag}
                           onPointerUp={endFlightDrag}
@@ -491,7 +499,7 @@ export function TargetMap({
                       fill={outside ? "none" : ROSE}
                       stroke={outside ? AMBER : "#0b0f17"}
                       strokeWidth={outside ? 2 : 1.5}
-                      className="cursor-grab active:cursor-grabbing"
+                      className={locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}
                       onPointerDown={(event) => startDrag(event, index)}
                       onPointerMove={moveDrag}
                       onPointerUp={endDrag}

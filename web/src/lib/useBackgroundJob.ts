@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  cancelJob,
   clearStore,
-  fetchCurrentJob,
   fetchMachine,
   fetchStore,
-  startJob,
   type JobOut,
   type MachineOut,
   type ProcessingRequest,
   type StoreOut,
 } from "@/lib/api/client";
+import { cancelBackgroundJob, getJob, onJobChange, startBackgroundJob, useJob } from "@/lib/jobStore";
 
 export interface BackgroundJob {
   job: JobOut | undefined;
@@ -24,8 +22,6 @@ export interface BackgroundJob {
   clear: () => void;
 }
 
-const POLL_MS = 1000;
-
 /** Changes whenever the job starts, stores a node or ends. */
 function refreshKey(job: JobOut): string {
   const done = Object.values(job.nodes ?? {}).filter((status) => status === "done").length;
@@ -37,16 +33,16 @@ function message(err: unknown): string {
 }
 
 /**
- * Background job and store while `active`: fetched once on activation, then the job polled every 1 s while running.
- * `onRefresh` receives a new key whenever the job stores a node or ends; it is called from the fetch callbacks,
- * never synchronously in an effect body (lint rule `set-state-in-effect`).
+ * Background job and store while `active`: the job comes from the app-wide job store (`jobStore`), the store and
+ * machine are fetched on activation and again whenever the job stores a node or ends.
+ * `onRefresh` receives a new key whenever the job stores a node or ends; it is called from the job store's fetch
+ * callbacks, never synchronously in an effect body (lint rule `set-state-in-effect`).
  */
 export function useBackgroundJob(active: boolean, onRefresh: (key: string) => void): BackgroundJob {
-  const [job, setJob] = useState<JobOut>();
+  const job = useJob();
   const [store, setStore] = useState<StoreOut>();
   const [machine, setMachine] = useState<MachineOut>();
   const [error, setError] = useState<string>();
-  const lastKey = useRef<string | null>(null);
   const clears = useRef(0);
 
   const refetchStore = useCallback(() => {
@@ -58,29 +54,9 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
       .catch(() => undefined);
   }, []);
 
-  /** Shows a job; when it changed since the last one, refetches the store and tells the caller. */
-  const apply = useCallback(
-    (next: JobOut, notify: boolean) => {
-      setJob(next);
-      const key = refreshKey(next);
-      if (key === lastKey.current) return;
-      lastKey.current = key;
-      refetchStore();
-      if (notify) onRefresh(key);
-    },
-    [onRefresh, refetchStore],
-  );
-
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    fetchCurrentJob(controller.signal)
-      .then((current) => {
-        if (controller.signal.aborted) return;
-        lastKey.current = null;
-        apply(current, false);
-      })
-      .catch(() => undefined);
     fetchStore(controller.signal)
       .then(setStore)
       .catch(() => undefined);
@@ -88,46 +64,30 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
       .then(setMachine)
       .catch(() => undefined);
     return () => controller.abort();
-  }, [active, apply]);
+  }, [active]);
 
-  const running = job?.state === "running";
   useEffect(() => {
-    if (!active || !running) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      fetchCurrentJob()
-        .then((current) => {
-          if (!stopped) apply(current, true);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          if (!stopped) timer = setTimeout(tick, POLL_MS);
-        });
-    };
-    timer = setTimeout(tick, POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [active, running, apply]);
+    if (!active) return;
+    const current = getJob();
+    let lastKey = current ? refreshKey(current) : null;
+    return onJobChange((next) => {
+      const key = refreshKey(next);
+      if (key === lastKey) return;
+      lastKey = key;
+      refetchStore();
+      onRefresh(key);
+    });
+  }, [active, onRefresh, refetchStore]);
 
-  const start = useCallback(
-    (request: ProcessingRequest) => {
-      setError(undefined);
-      startJob(request)
-        .then((started) => apply(started, true))
-        .catch((err: unknown) => setError(message(err)));
-    },
-    [apply],
-  );
+  const start = useCallback((request: ProcessingRequest) => {
+    setError(undefined);
+    startBackgroundJob(request).catch((err: unknown) => setError(message(err)));
+  }, []);
 
   const cancel = useCallback(() => {
     setError(undefined);
-    cancelJob()
-      .then((cancelled) => apply(cancelled, true))
-      .catch((err: unknown) => setError(message(err)));
-  }, [apply]);
+    cancelBackgroundJob().catch((err: unknown) => setError(message(err)));
+  }, []);
 
   const clear = useCallback(() => {
     setError(undefined);

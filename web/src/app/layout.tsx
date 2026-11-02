@@ -3,6 +3,7 @@ import "./globals.css";
 import "katex/dist/katex.min.css";
 import "@avenra/liquid-glass/styles";
 import { AmbientBackground } from "@/components/glass/AmbientBackground";
+import { JobPill } from "@/components/glass/JobPill";
 import { NavPill } from "@/components/glass/NavPill";
 import { SystemStrip } from "@/components/glass/SystemStrip";
 
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SystemStrip />
         <NavPill />
         <main>{children}</main>
+        <JobPill />
       </body>
     </html>
   );

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import type { ProcessingOut, ProcessingRequest } from "@/lib/api/client";
-import { formatBytes, formatSamples } from "@/lib/units";
+import { jobCounts } from "@/lib/jobStore";
+import { formatBytes, formatClock, formatSamples } from "@/lib/units";
 import type { BackgroundJob } from "@/lib/useBackgroundJob";
 
 interface BackgroundBarProps {
@@ -15,11 +16,6 @@ interface BackgroundBarProps {
 
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40 disabled:hover:border-white/15 disabled:hover:text-[var(--color-muted)]";
-
-function clock(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
 
 /** Run, progress and store of a graph that runs in the background: the bar under the Processing header. */
 export function BackgroundBar({ out, request, background }: BackgroundBarProps) {
@@ -34,9 +30,7 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
 
   const hasPending = out.nodes.some((node) => node.status === "pending");
   const matches = job?.request_key === out.request_key;
-  const statuses = Object.values(job?.nodes ?? {});
-  const total = statuses.length;
-  const finished = statuses.filter((s) => s !== "queued" && s !== "running").length;
+  const { finished, total } = job ? jobCounts(job) : { finished: 0, total: 0 };
   const elapsed = job?.started_at ? (now - job.started_at * 1000) / 1000 : 0;
 
   return (
@@ -65,7 +59,7 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
           (matches ? (
             <span className="text-xs tabular-nums">
               Block {Math.min(finished + 1, total)}/{total}: {job?.current_title ?? "…"}
-              {job?.progress != null && ` ${Math.round(100 * job.progress)} %`} · {clock(elapsed)}
+              {job?.progress != null && ` ${Math.round(100 * job.progress)} %`} · {formatClock(elapsed)}
             </span>
           ) : (
             <span className="text-xs text-amber-300">A job for an earlier version of the graph is running</span>

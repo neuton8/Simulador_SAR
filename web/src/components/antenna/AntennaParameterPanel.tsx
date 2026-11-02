@@ -6,6 +6,7 @@ import { Group } from "@/components/params/Group";
 import { NumberField } from "@/components/params/NumberField";
 import { SelectField } from "@/components/params/SelectField";
 import type { AntennaDesignOut, AntennaPlaneOut, ArrayTaper } from "@/lib/api/client";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { ANTENNA_SECTION_HELP } from "@/lib/help/antennaHelp";
 import {
   ARRAY_TAPERS_UI,
@@ -120,6 +121,7 @@ function PlaneFields({ value, onChange, out }: PlaneFieldsProps) {
 }
 
 export function AntennaParameterPanel({ value, onChange, onReplace, design }: AntennaParameterPanelProps) {
+  const locked = useScenarioLocked();
   const set = <K extends keyof AntennaUiParams>(key: K, next: AntennaUiParams[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -148,7 +150,8 @@ export function AntennaParameterPanel({ value, onChange, onReplace, design }: An
                 type="button"
                 onClick={() => set("mode", option.value)}
                 aria-pressed={value.mode === option.value}
-                className={`rounded-full border px-2.5 py-0.5 ${
+                disabled={locked}
+                className={`rounded-full border px-2.5 py-0.5 disabled:opacity-40 ${
                   value.mode === option.value
                     ? "border-white/40 text-white"
                     : "border-white/15 text-[var(--color-muted)] hover:text-white"
@@ -163,7 +166,8 @@ export function AntennaParameterPanel({ value, onChange, onReplace, design }: An
               <button
                 type="button"
                 onClick={() => onReplace(matchIdealAperture(value))}
-                className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-[var(--color-muted)] hover:text-white"
+                disabled={locked}
+                className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-[var(--color-muted)] hover:text-white disabled:opacity-40"
               >
                 Match ideal aperture
               </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useScenarioLocked } from "@/lib/jobStore";
 
 interface NumberFieldProps {
   label: string;
@@ -16,6 +17,8 @@ interface NumberFieldProps {
 
 /** Keeps the typed text locally; reports only finite numbers so bad input never reaches the API. */
 export function NumberField({ label, unit, value, onChange, step = "any", min, range, disabled = false }: NumberFieldProps) {
+  const locked = useScenarioLocked();
+  const off = disabled || locked;
   const [text, setText] = useState(String(value));
   const [invalid, setInvalid] = useState(false);
 
@@ -31,7 +34,7 @@ export function NumberField({ label, unit, value, onChange, step = "any", min, r
   };
 
   return (
-    <label className={`block text-xs ${disabled ? "opacity-50" : ""}`}>
+    <label className={`block text-xs ${off ? "opacity-50" : ""}`}>
       <span className="text-[var(--color-muted)]">{label}</span>
       <span
         className={`mt-1 flex items-center rounded-lg bg-white/8 ring-1 ${
@@ -43,7 +46,7 @@ export function NumberField({ label, unit, value, onChange, step = "any", min, r
           inputMode="decimal"
           step={step}
           min={min}
-          disabled={disabled}
+          disabled={off}
           value={text}
           onChange={(event) => handle(event.target.value)}
           className="min-w-0 w-full bg-transparent px-2.5 py-1.5 text-sm tabular-nums outline-none"

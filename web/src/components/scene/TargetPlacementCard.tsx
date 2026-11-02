@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CheckboxField } from "@/components/params/CheckboxField";
 import { NumberField } from "@/components/params/NumberField";
 import { PlotCard } from "@/components/plots/PlotCard";
+import { useScenarioLocked } from "@/lib/jobStore";
 import type { RawDataGridOut, SceneGeometryOut } from "@/lib/api/client";
 import type { FlightUi } from "@/lib/scenario/flight";
 import type { Radiometry } from "@/lib/scenario/linkBudget";
@@ -45,6 +46,7 @@ export function TargetPlacementCard({
   onFlightChange,
   radiometry,
 }: TargetPlacementCardProps) {
+  const locked = useScenarioLocked();
   const [selectedRaw, setSelected] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const [resetToken, setResetToken] = useState(0);
@@ -184,7 +186,7 @@ export function TargetPlacementCard({
         <button
           type="button"
           onClick={add}
-          disabled={targets.length >= MAX_TARGETS}
+          disabled={locked || targets.length >= MAX_TARGETS}
           className="rounded-full border border-white/15 px-3 py-1 text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40"
         >
           Add at centre
@@ -274,7 +276,7 @@ export function TargetPlacementCard({
                     event.stopPropagation();
                     remove(index);
                   }}
-                  disabled={targets.length <= 1}
+                  disabled={locked || targets.length <= 1}
                   className="mb-1.5 text-xs text-[var(--color-muted)] hover:text-white disabled:opacity-40"
                 >
                   Remove

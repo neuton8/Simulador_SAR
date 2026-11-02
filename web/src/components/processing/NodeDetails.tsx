@@ -6,6 +6,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import type { NodeView } from "@/lib/api/client";
 import { useStageCatalog, type ProcessingCatalog } from "@/lib/api/CatalogProvider";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { linkedValues, NOISE_KEYS, NOISE_LABELS, type BlockInstance, type NoiseModel } from "@/lib/processing/blocks";
 import {
   childId,
@@ -57,6 +58,7 @@ function viewKey(nodeId: string, view: NodeView): string {
 function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNodeModel }) {
   const { graph, scenario, catalog, run, connected, onGraphChange, onSelect } = props;
   const stages = useStageCatalog();
+  const locked = useScenarioLocked();
   const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {} };
   const statuses = group.blocks.map((_, i) => nodeStatus(run, childId(group.id, i), isConnected(connected, group.id)));
   const lastId = childId(group.id, group.blocks.length - 1);
@@ -81,7 +83,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!group.custom}
+              disabled={locked || !group.custom}
               onClick={() => onGraphChange(restoreGroup(graph, group.id), true)}
               className={BUTTON}
             >
@@ -89,6 +91,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
             </button>
             <button
               type="button"
+              disabled={locked}
               onClick={() => {
                 onGraphChange(ungroup(graph, group.id), true);
                 onSelect(null);

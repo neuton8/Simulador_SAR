@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_FLIGHT, parseFlight, type FlightUi } from "./flight";
 import { DEFAULT_LINK_BUDGET, parseLinkBudget, type LinkBudgetUi } from "./linkBudget";
+import { isScenarioLocked } from "@/lib/jobStore";
 import { DEFAULT_GRAPH, parseGraph, type ProcessingGraph } from "@/lib/processing/graph";
 import {
   DEFAULT_ANTENNA_PARAMS,
@@ -9,6 +10,7 @@ import {
   parsePlane,
   type AntennaUiParams,
 } from "./antennaParams";
+import { toProcessingRequest } from "@/lib/processing/request";
 import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import {
   CHIP_SIZES,
@@ -135,7 +137,14 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** True while a background job runs and `next` would change the request it computes (block positions and expanded groups do not). */
+function lockedOut(next: Scenario): boolean {
+  if (!isScenarioLocked()) return false;
+  return JSON.stringify(toProcessingRequest(next)) !== JSON.stringify(toProcessingRequest(getSnapshot()));
+}
+
 function commit(next: Scenario): void {
+  if (lockedOut(next)) return;
   current = next;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
@@ -177,6 +186,7 @@ let revision = 0;
 
 /** Replaces the whole scenario (a preset) and remounts the forms so they show its values. */
 export function setScenario(next: Scenario): void {
+  if (lockedOut(next)) return;
   revision += 1;
   commit(next);
 }

@@ -3,11 +3,11 @@ import time
 
 import pytest
 
-from sar_sim.background.manager import JobManager, JobRunningError
+from sar_sim.background.manager import RESTART_MESSAGE, JobManager, JobRunningError
 from sar_sim.background.store import NodeStore
 from sar_sim.core.machine import compute_limits, read_machine
 from sar_sim.pipelines.rda import RDA_BLOCKS
-from sar_sim.schemas.processing import ProcessingRequest
+from sar_sim.schemas.processing import JobOut, ProcessingRequest
 
 SCENARIO = {
     "altitude": 10e3,
@@ -146,3 +146,48 @@ def test_worker_pid_follows_the_running_job(manager):
     assert isinstance(manager.worker_pid(), int)
     manager.cancel()
     assert manager.worker_pid() is None
+
+
+def _leave_status(root, **fields):
+    """A status file as a previous API process leaves it in ``<root>/jobs/``."""
+    jobs = root / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    status = JobOut(
+        id="old",
+        request_key="k",
+        nodes={"raw": "done", "rf": "running"},
+        current_title="Range FFT",
+        progress=0.4,
+        started_at=1.0,
+        **fields,
+    )
+    (jobs / "old.json").write_text(status.model_dump_json())
+
+
+def test_a_job_left_running_by_a_previous_api_is_reported_interrupted(disk_tmp):
+    root = disk_tmp / "store"
+    _leave_status(root, state="running")
+    status = JobManager(NodeStore(root, None)).current()
+    assert status.state == "error"
+    assert status.error == RESTART_MESSAGE
+    assert status.id == "old"
+    assert status.nodes == {"raw": "done", "rf": "running"}
+    assert status.current_title is None
+    assert status.progress is None
+    assert status.finished_at is not None
+    assert JobManager(NodeStore(root, None)).current().state == "error"  # the file was rewritten
+
+
+def test_a_finished_job_of_a_previous_api_is_shown_unchanged(disk_tmp):
+    root = disk_tmp / "store"
+    _leave_status(root, state="done", finished_at=2.0)
+    status = JobManager(NodeStore(root, None)).current()
+    assert status.state == "done"
+    assert status.error is None
+    assert status.finished_at == 2.0
+
+
+def test_cancel_after_a_restart_returns_the_interrupted_job(disk_tmp):
+    root = disk_tmp / "store"
+    _leave_status(root, state="running")
+    assert JobManager(NodeStore(root, None)).cancel().state == "error"

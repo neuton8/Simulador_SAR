@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import type { ProcessingCatalog } from "@/lib/api/CatalogProvider";
+import { useScenarioLocked } from "@/lib/jobStore";
 import { connectionProblem } from "@/lib/processing/domains";
 import {
   addBlockNode,
@@ -61,6 +62,7 @@ function Canvas({
   onReset,
 }: ProcessingCanvasProps) {
   const { screenToFlowPosition, fitView } = useReactFlow();
+  const locked = useScenarioLocked();
   const [measured, setMeasured] = useState<Record<string, Size>>({});
   const [dragged, setDragged] = useState<Record<string, XY>>({});
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -149,13 +151,14 @@ function Canvas({
   };
 
   const onDragOver = (event: DragEvent) => {
-    if (event.dataTransfer.types.includes(DRAG_TYPE)) {
+    if (!locked && event.dataTransfer.types.includes(DRAG_TYPE)) {
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
     }
   };
 
   const onDrop = (event: DragEvent) => {
+    if (locked) return;
     const raw = event.dataTransfer.getData(DRAG_TYPE);
     if (!raw) return;
     event.preventDefault();
@@ -203,7 +206,8 @@ function Canvas({
           onDrop={onDrop}
           colorMode="dark"
           style={{ backgroundColor: "transparent" }}
-          deleteKeyCode={["Backspace", "Delete"]}
+          nodesConnectable={!locked}
+          deleteKeyCode={locked ? null : ["Backspace", "Delete"]}
           multiSelectionKeyCode={null}
           selectionKeyCode={null}
           fitView

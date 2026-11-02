@@ -45,3 +45,9 @@ export function formatBytes(n: number): string {
 export function formatPhase(radians: number): string {
   return `${(radians / Math.PI).toFixed(3)}π rad`;
 }
+
+/** "m:ss" for a duration in seconds (negative clamps to 0:00). */
+export function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
