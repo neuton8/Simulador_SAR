@@ -1193,6 +1193,276 @@
         "title": "JobOut",
         "type": "object"
       },
+      "LinkBudgetLatexOut": {
+        "description": "The budget's equations with the numbers filled in (KaTeX).",
+        "properties": {
+          "image_snr": {
+            "title": "Image Snr",
+            "type": "string"
+          },
+          "noise_power": {
+            "title": "Noise Power",
+            "type": "string"
+          },
+          "received_power": {
+            "title": "Received Power",
+            "type": "string"
+          },
+          "snr_in": {
+            "title": "Snr In",
+            "type": "string"
+          }
+        },
+        "required": [
+          "received_power",
+          "noise_power",
+          "snr_in",
+          "image_snr"
+        ],
+        "title": "LinkBudgetLatexOut",
+        "type": "object"
+      },
+      "LinkBudgetOut": {
+        "description": "Every key of ``link_budget`` (W, K, Hz, m, s; gain in dBi, SNR and gains in dB), + latex.",
+        "properties": {
+          "atmospheric_loss_factor": {
+            "title": "Atmospheric Loss Factor",
+            "type": "number"
+          },
+          "azimuth_gain": {
+            "title": "Azimuth Gain",
+            "type": "number"
+          },
+          "azimuth_samples": {
+            "title": "Azimuth Samples",
+            "type": "integer"
+          },
+          "bandwidth": {
+            "title": "Bandwidth",
+            "type": "number"
+          },
+          "beam_center_range": {
+            "title": "Beam Center Range",
+            "type": "number"
+          },
+          "closest_range": {
+            "title": "Closest Range",
+            "type": "number"
+          },
+          "exposure_time": {
+            "title": "Exposure Time",
+            "type": "number"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "image_snr": {
+            "title": "Image Snr",
+            "type": "number"
+          },
+          "latex": {
+            "$ref": "#/components/schemas/LinkBudgetLatexOut"
+          },
+          "noise_factor": {
+            "title": "Noise Factor",
+            "type": "number"
+          },
+          "noise_power": {
+            "title": "Noise Power",
+            "type": "number"
+          },
+          "range_gain": {
+            "title": "Range Gain",
+            "type": "number"
+          },
+          "received_power": {
+            "title": "Received Power",
+            "type": "number"
+          },
+          "snr_in": {
+            "title": "Snr In",
+            "type": "number"
+          },
+          "system_loss_factor": {
+            "title": "System Loss Factor",
+            "type": "number"
+          },
+          "system_temperature": {
+            "title": "System Temperature",
+            "type": "number"
+          },
+          "time_bandwidth_product": {
+            "title": "Time Bandwidth Product",
+            "type": "number"
+          },
+          "wavelength": {
+            "title": "Wavelength",
+            "type": "number"
+          }
+        },
+        "required": [
+          "wavelength",
+          "gain",
+          "closest_range",
+          "beam_center_range",
+          "system_loss_factor",
+          "atmospheric_loss_factor",
+          "received_power",
+          "noise_factor",
+          "system_temperature",
+          "bandwidth",
+          "noise_power",
+          "snr_in",
+          "time_bandwidth_product",
+          "range_gain",
+          "exposure_time",
+          "azimuth_samples",
+          "azimuth_gain",
+          "image_snr",
+          "latex"
+        ],
+        "title": "LinkBudgetOut",
+        "type": "object"
+      },
+      "LinkBudgetParams": {
+        "description": "Parameters of the ``link_budget`` stage (SI units, angles in rad).",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "antenna_temperature": {
+            "default": 290.0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Antenna Temperature",
+            "type": "number"
+          },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntennaParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "atmospheric_attenuation": {
+            "default": 1.3e-05,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Atmospheric Attenuation",
+            "type": "number"
+          },
+          "beam_pattern": {
+            "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          },
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "noise_figure": {
+            "default": 3.0,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Noise Figure",
+            "type": "number"
+          },
+          "prf": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Prf",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "rcs": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Rcs",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "system_loss": {
+            "default": 3.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "System Loss",
+            "type": "number"
+          },
+          "transmit_power": {
+            "default": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Transmit Power",
+            "type": "number"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height",
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "prf",
+          "pulse_duration",
+          "chirp_rate"
+        ],
+        "title": "LinkBudgetParams",
+        "type": "object"
+      },
       "MachineOut": {
         "description": "Resources of the API machine and the limits derived from them.",
         "properties": {
@@ -1711,6 +1981,13 @@
             "maximum": 100000.0,
             "minimum": -100000.0,
             "title": "Cross Track",
+            "type": "number"
+          },
+          "rcs": {
+            "default": 10.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Rcs",
             "type": "number"
           }
         },
@@ -2442,7 +2719,7 @@
         "type": "object"
       },
       "RawDataParams": {
-        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).\n\n``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses\nare recorded; both None (Auto) covers every target's main lobe.",
+        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).\n\n``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses\nare recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the\nunitless amplitude (``normalized``) or the radar equation with the hardware parameters\n(``radar_equation``).",
         "properties": {
           "altitude": {
             "exclusiveMinimum": 0.0,
@@ -2462,6 +2739,13 @@
             "title": "Antenna Length",
             "type": "number"
           },
+          "antenna_temperature": {
+            "default": 290.0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Antenna Temperature",
+            "type": "number"
+          },
           "array": {
             "anyOf": [
               {
@@ -2471,6 +2755,13 @@
                 "type": "null"
               }
             ]
+          },
+          "atmospheric_attenuation": {
+            "default": 1.3e-05,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Atmospheric Attenuation",
+            "type": "number"
           },
           "beam_pattern": {
             "default": "sinc2",
@@ -2523,6 +2814,13 @@
             "title": "Look Angle",
             "type": "number"
           },
+          "noise_figure": {
+            "default": 3.0,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Noise Figure",
+            "type": "number"
+          },
           "prf": {
             "exclusiveMinimum": 0.0,
             "maximum": 100000.0,
@@ -2534,6 +2832,15 @@
             "maximum": 0.001,
             "title": "Pulse Duration",
             "type": "number"
+          },
+          "radiometry": {
+            "default": "normalized",
+            "enum": [
+              "normalized",
+              "radar_equation"
+            ],
+            "title": "Radiometry",
+            "type": "string"
           },
           "sampling_rate": {
             "exclusiveMinimum": 0.0,
@@ -2547,6 +2854,13 @@
             "title": "Squint",
             "type": "number"
           },
+          "system_loss": {
+            "default": 3.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "System Loss",
+            "type": "number"
+          },
           "targets": {
             "items": {
               "$ref": "#/components/schemas/PointTarget"
@@ -2555,6 +2869,13 @@
             "minItems": 1,
             "title": "Targets",
             "type": "array"
+          },
+          "transmit_power": {
+            "default": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Transmit Power",
+            "type": "number"
           },
           "velocity": {
             "exclusiveMinimum": 0.0,
@@ -2627,6 +2948,43 @@
             "title": "Illumination Start",
             "type": "number"
           },
+          "image_snr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Snr"
+          },
+          "rcs": {
+            "title": "Rcs",
+            "type": "number"
+          },
+          "received_power": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Power"
+          },
+          "snr_in": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snr In"
+          },
           "zero_doppler_time": {
             "title": "Zero Doppler Time",
             "type": "number"
@@ -2636,6 +2994,7 @@
           "along_track",
           "cross_track",
           "amplitude",
+          "rcs",
           "ground_range",
           "closest_range",
           "zero_doppler_time",
@@ -2644,7 +3003,10 @@
           "elevation_weight",
           "illumination_start",
           "illumination_end",
-          "aperture_fraction"
+          "aperture_fraction",
+          "received_power",
+          "snr_in",
+          "image_snr"
         ],
         "title": "RawTargetOut",
         "type": "object"
@@ -4072,6 +4434,48 @@
           }
         },
         "summary": "Run Antenna Pattern",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/link_budget": {
+      "post": {
+        "description": "Radar equation, receiver noise and ideal SNR of a reference target at the scene centre.",
+        "operationId": "run_link_budget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBudgetParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkBudgetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Link Budget",
         "tags": [
           "stages"
         ]

@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 123
+    assert len(data["primitives"]) == 129
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -16,6 +16,7 @@ def test_catalog_contents():
         "scene_geometry",
         "antenna_pattern",
         "antenna_design",
+        "link_budget",
         "raw_data",
         "raw_data_grid",
         "raw_data_source",
@@ -42,13 +43,16 @@ def test_raw_data_steps():
     data = client.get("/catalog").json()
     stages = {s["name"]: s for s in data["stages"]}
     steps = stages["raw_data"]["steps"]
-    assert len(steps) == 10
+    assert len(steps) == 11
     assert steps[3]["title"] == "Stop-and-go"
     assert steps[8]["equation"].strip()
+    assert steps[9]["title"] == "Amplitude: unitless or radar equation"
+    assert steps[9]["equation"].strip()
     for step in steps:
         assert step["title"] and step["text"]
         assert set(step["primitives"]) <= set(stages["raw_data"]["primitives"])
     with_steps = {
+        "link_budget",
         "raw_data",
         "raw_data_source",
         "range_fft",
@@ -117,8 +121,8 @@ def test_pipelines():
 def test_raw_data_source_steps():
     stages = {s["name"]: s for s in client.get("/catalog").json()["stages"]}
     steps = stages["raw_data_source"]["steps"]
-    assert len(steps) == 11
-    assert [s["title"] for s in steps[:10]] == [s["title"] for s in stages["raw_data"]["steps"]]
-    assert steps[10]["title"] == "Presum (optional)"
-    assert steps[10]["equation"].strip()
-    assert set(steps[10]["primitives"]) <= set(stages["raw_data_source"]["primitives"])
+    assert len(steps) == 12
+    assert [s["title"] for s in steps[:11]] == [s["title"] for s in stages["raw_data"]["steps"]]
+    assert steps[11]["title"] == "Presum (optional)"
+    assert steps[11]["equation"].strip()
+    assert set(steps[11]["primitives"]) <= set(stages["raw_data_source"]["primitives"])

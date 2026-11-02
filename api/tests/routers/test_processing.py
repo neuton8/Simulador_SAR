@@ -118,6 +118,16 @@ class TestChain:
         assert raw["range_axis"]["start"] == pytest.approx(23382 / 120e6)
         assert raw["azimuth_axis"]["step"] == pytest.approx(1 / 600.0)
 
+    def test_radar_equation_scales_the_raw_data(self):
+        # sqrt(P_r) = 1.5305e-7 sqrt(W) at the beam centre for sigma = 10 m^2 (the default)
+        scenario = {**SCENARIO, "radiometry": "radar_equation"}
+        response = _run([{"id": "raw", "block": "raw_data"}], scenario)
+        assert response.status_code == 200
+        assert _by_id(response)["raw"]["view"]["peak_magnitude"] == pytest.approx(
+            1.5305e-7, rel=1e-2
+        )
+        assert response.json()["targets"][0]["snr_in"] == pytest.approx(-15.33, abs=1e-2)
+
     def test_scene_summary(self):
         data = _run(CHAIN).json()
         # 29957.443 m for exactly 70.5 deg; the rounded look angle above gives 29957.433 m

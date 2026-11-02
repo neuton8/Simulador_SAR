@@ -5,6 +5,7 @@ import pytest
 
 from sar_sim.primitives.echo.antenna import (
     _array_main_lobe,
+    antenna_directivity,
     antenna_planes,
     beam_angles,
     evaluate_plane,
@@ -19,6 +20,7 @@ from sar_sim.primitives.echo.antenna import (
 )
 from sar_sim.primitives.echo.array import array_beam_pattern, array_pattern
 from sar_sim.primitives.geometry.beam import beamwidth
+from sar_sim.stages.antenna_design import antenna_design
 
 # Airborne X-band example (handout Table 2, aircraft column), squint 1 deg
 H = 10e3
@@ -295,6 +297,28 @@ class TestPlaneBeam:
         hits = _array_main_lobe.cache_info().hits
         plane_beam("array", LAM, 33 * 0.0301, plane)
         assert _array_main_lobe.cache_info().hits == hits + 1
+
+
+class TestAntennaDirectivity:
+    def test_sinc2(self):
+        # D = 10 log10(4 pi * 1 * 0.24 / lambda^2) = 34.7204 dBi, taper efficiency 1
+        az, el = antenna_planes("sinc2", LAM, 1.0, 0.24)
+        assert antenna_directivity(az, el) == pytest.approx(34.7204, abs=1e-4)
+        design = antenna_design(carrier_frequency=9.4e9, antenna_length=1.0, antenna_height=0.24)
+        assert antenna_directivity(az, el) == pytest.approx(design["directivity"], abs=1e-12)
+
+    def test_taylor_array_matches_the_antenna_design(self):
+        az, el = antenna_planes("array", LAM, 1.0, 0.24, TAYLOR)
+        design = antenna_design(
+            carrier_frequency=9.4e9,
+            antenna_length=1.0,
+            antenna_height=0.24,
+            beam_pattern="array",
+            array=TAYLOR,
+        )
+        assert antenna_directivity(az, el) == pytest.approx(design["directivity"], abs=1e-12)
+        sinc_az, sinc_el = antenna_planes("sinc2", LAM, 1.0, 0.24)
+        assert antenna_directivity(az, el) < antenna_directivity(sinc_az, sinc_el)
 
 
 class TestValidation:

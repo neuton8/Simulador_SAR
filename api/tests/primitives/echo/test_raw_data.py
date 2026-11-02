@@ -67,6 +67,20 @@ class TestPointTargetEcho:
         three = point_target_echo(fast, r, w, 3.0, T, K, F0)
         np.testing.assert_allclose(three, 3 * one)
 
+    def test_amplitude_per_line(self):
+        # amplitudes 1 and 2 at equal weight: the second row is twice the first in magnitude
+        fast, r, w = _lines([29957.443, 29957.443])
+        echo = point_target_echo(fast, r, w, np.array([1.0, 2.0]), T, K, F0)
+        inside = np.abs(fast[0] - 2 * r[0] / C) < T / 2
+        np.testing.assert_allclose(np.abs(echo[1][inside]), 2 * np.abs(echo[0][inside]), rtol=1e-12)
+        np.testing.assert_allclose(np.abs(echo[0][inside]), 1.0, rtol=1e-12)
+
+    def test_scalar_equals_constant_array(self):
+        fast, r, w = _lines([29957.443, 29960.0], [0.5, 1.0], num_samples=50)
+        scalar = point_target_echo(fast, r, w, 2.0, T, K, F0)
+        array = point_target_echo(fast, r, w, np.array([2.0, 2.0]), T, K, F0)
+        np.testing.assert_array_equal(scalar, array)
+
     def test_shape_and_dtype(self):
         fast, r, w = _lines([29957.443, 29960.0, 29962.0], num_samples=50)
         echo = point_target_echo(fast, r, w, 1.0, T, K, F0)
@@ -99,6 +113,18 @@ class TestValidation:
             point_target_echo(np.zeros((1, 5)), np.ones(1), np.ones(1), 0.0, T, K, F0)
         with pytest.raises(ValueError, match="amplitude"):
             point_target_echo(np.zeros((1, 5)), np.ones(1), np.ones(1), float("nan"), T, K, F0)
+
+    def test_amplitude_shape(self):
+        with pytest.raises(ValueError, match="amplitude"):
+            point_target_echo(np.zeros((2, 5)), np.ones(2), np.ones(2), np.ones(3), T, K, F0)
+        with pytest.raises(ValueError, match="amplitude"):
+            point_target_echo(np.zeros((2, 5)), np.ones(2), np.ones(2), np.ones((2, 1)), T, K, F0)
+
+    def test_amplitude_array_values(self):
+        with pytest.raises(ValueError, match="amplitude"):
+            point_target_echo(
+                np.zeros((2, 5)), np.ones(2), np.ones(2), np.array([1.0, 0.0]), T, K, F0
+            )
 
     def test_pulse_duration(self):
         with pytest.raises(ValueError, match="pulse_duration"):

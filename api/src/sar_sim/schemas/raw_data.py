@@ -1,10 +1,12 @@
 """Scenario (raw data model) and simulated-target models of the processing graph."""
 
+import math
 from collections.abc import Mapping
 from typing import Any, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from sar_sim.schemas.link_budget import HardwareParams, Radiometry
 from sar_sim.schemas.scene import AcquisitionParams
 
 
@@ -14,15 +16,19 @@ class PointTarget(BaseModel, frozen=True):
     along_track: float = Field(ge=-1e5, le=1e5, allow_inf_nan=False)
     cross_track: float = Field(ge=-1e5, le=1e5, allow_inf_nan=False)
     amplitude: float = Field(1.0, gt=0, le=1e3, allow_inf_nan=False)
+    rcs: float = Field(10.0, gt=0, le=1e6, allow_inf_nan=False)  # m^2, radar_equation
 
 
-class RawDataParams(AcquisitionParams, frozen=True):
+class RawDataParams(AcquisitionParams, HardwareParams, frozen=True):
     """Parameters of the ``raw_data`` stage (SI units, angles in rad).
 
     ``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses
-    are recorded; both None (Auto) covers every target's main lobe.
+    are recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the
+    unitless amplitude (``normalized``) or the radar equation with the hardware parameters
+    (``radar_equation``).
     """
 
+    radiometry: Radiometry = "normalized"
     targets: list[PointTarget] = Field(min_length=1, max_length=16)
     flight_start: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)
     flight_stop: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)
@@ -42,6 +48,7 @@ class RawTargetOut(BaseModel):
     along_track: float
     cross_track: float
     amplitude: float
+    rcs: float  # m^2
     ground_range: float
     closest_range: float
     zero_doppler_time: float
@@ -51,6 +58,9 @@ class RawTargetOut(BaseModel):
     illumination_start: float  # platform x where the target enters the azimuth main lobe
     illumination_end: float  # platform x where it leaves the main lobe
     aperture_fraction: float  # lit pulses inside the flight over lit pulses of the whole main lobe
+    received_power: float | None  # W at its beam centre (radar_equation)
+    snr_in: float | None  # dB, one pulse before compression
+    image_snr: float | None  # dB, ideal
 
 
 class RawDataGridOut(BaseModel):
@@ -72,7 +82,15 @@ class RawDataGridOut(BaseModel):
 def stage_fields(params: RawDataParams) -> dict[str, Any]:
     """Keyword arguments of the raw data stages, with targets as (x, y, amplitude) tuples."""
     targets = [(t.along_track, t.cross_track, t.amplitude) for t in params.targets]
-    return params.model_dump(exclude={"targets"}) | {"targets": targets}
+    return params.model_dump(exclude={"targets"}) | {
+        "targets": targets,
+        "target_rcs": [t.rcs for t in params.targets],
+    }
+
+
+def _optional(value: float) -> float | None:
+    """``value``, or None when it is NaN (a budget the normalized radiometry does not have)."""
+    return None if math.isnan(value) else float(value)
 
 
 def simulated_targets(params: RawDataParams, grid: Mapping[str, Any]) -> list[RawTargetOut]:
@@ -82,6 +100,7 @@ def simulated_targets(params: RawDataParams, grid: Mapping[str, Any]) -> list[Ra
             along_track=t.along_track,
             cross_track=t.cross_track,
             amplitude=t.amplitude,
+            rcs=t.rcs,
             ground_range=float(grid["target_ground_range"][i]),
             closest_range=float(grid["target_closest_range"][i]),
             zero_doppler_time=float(grid["target_zero_doppler_time"][i]),
@@ -91,6 +110,9 @@ def simulated_targets(params: RawDataParams, grid: Mapping[str, Any]) -> list[Ra
             illumination_start=float(grid["target_illumination_start"][i]),
             illumination_end=float(grid["target_illumination_end"][i]),
             aperture_fraction=float(grid["target_aperture_fraction"][i]),
+            received_power=_optional(grid["target_received_power"][i]),
+            snr_in=_optional(grid["target_snr_in"][i]),
+            image_snr=_optional(grid["target_image_snr"][i]),
         )
         for i, t in enumerate(params.targets)
     ]

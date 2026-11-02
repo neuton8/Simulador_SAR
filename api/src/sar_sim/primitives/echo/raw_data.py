@@ -1,7 +1,5 @@
 """Raw (demodulated baseband) echo of a point target."""
 
-import math
-
 import numpy as np
 
 from sar_sim.core.constants import SPEED_OF_LIGHT
@@ -22,7 +20,7 @@ from sar_sim.primitives.signal.chirp import chirp
         "s_0": "demodulated baseband raw signal of the target",
         "\\tau": "fast (range) time (s)",
         "\\eta": "slow (azimuth) time (s)",
-        "A_0": "target amplitude",
+        "A_0": "target amplitude: A_0, or sqrt(P_r) at each pulse in the radar-equation radiometry",
         "w": "two-way beam weight at each pulse",
         "R(\\eta)": "slant range at each pulse (m)",
         "c": "speed of light (m/s)",
@@ -42,7 +40,7 @@ def point_target_echo(
     fast_time: np.ndarray,
     range_history: np.ndarray,
     beam_weight: np.ndarray,
-    amplitude: float,
+    amplitude: float | np.ndarray,
     pulse_duration: float,
     chirp_rate: float,
     carrier_frequency: float,
@@ -61,8 +59,9 @@ def point_target_echo(
         Slant range R(eta) in meters, shape (N,), all > 0.
     beam_weight : array_like of float
         Two-way beam weight w, shape (N,).
-    amplitude : float
-        Target amplitude A_0, finite and > 0.
+    amplitude : float or array_like of float
+        Target amplitude: A_0 (scalar) or one amplitude per line, shape (N,), such as
+        sqrt(P_r) of the radar equation. Finite and > 0.
     pulse_duration : float
         Pulse duration T in seconds, > 0.
     chirp_rate : float
@@ -79,8 +78,9 @@ def point_target_echo(
     ------
     ValueError
         If ``fast_time`` is not 2D, ``range_history`` or ``beam_weight`` do not have shape
-        (N,), a range is ``<= 0``, ``amplitude`` is not finite or ``<= 0``,
-        ``pulse_duration <= 0``, ``chirp_rate == 0`` or ``carrier_frequency <= 0``.
+        (N,), a range is ``<= 0``, ``amplitude`` is neither a scalar nor of shape (N,),
+        not finite or ``<= 0``, ``pulse_duration <= 0``, ``chirp_rate == 0`` or
+        ``carrier_frequency <= 0``.
     """
     fast_time = np.asarray(fast_time, dtype=float)
     range_history = np.asarray(range_history, dtype=float)
@@ -94,7 +94,12 @@ def point_target_echo(
         raise ValueError(f"beam_weight must have shape ({lines},), got {beam_weight.shape}.")
     if np.any(range_history <= 0):
         raise ValueError("range_history must be > 0.")
-    if not math.isfinite(amplitude) or amplitude <= 0:
+    amplitude = np.asarray(amplitude, dtype=float)
+    if amplitude.ndim not in (0, 1) or (amplitude.ndim == 1 and amplitude.shape != (lines,)):
+        raise ValueError(
+            f"amplitude must be a scalar or have shape ({lines},), got {amplitude.shape}."
+        )
+    if not np.all(np.isfinite(amplitude)) or np.any(amplitude <= 0):
         raise ValueError(f"amplitude must be finite and > 0, got {amplitude}.")
     _check_positive("pulse_duration", pulse_duration)
     if chirp_rate == 0:
@@ -103,4 +108,4 @@ def point_target_echo(
     delay = 2 * range_history / SPEED_OF_LIGHT
     phase = np.exp(-4j * np.pi * carrier_frequency * range_history / SPEED_OF_LIGHT)
     pulse = chirp(fast_time - delay[:, None], pulse_duration, chirp_rate)
-    return amplitude * (beam_weight * phase)[:, None] * pulse
+    return (amplitude * beam_weight * phase)[:, None] * pulse

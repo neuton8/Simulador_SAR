@@ -379,7 +379,7 @@ class TestRawDataSourcePresum:
     def test_block_stage(self):
         assert raw_data_source.__block__.stage == "raw_data_source"
         steps = raw_data_source.__stage__.steps
-        assert len(steps) == 11
+        assert len(steps) == 12
         assert steps[-1].title == "Presum (optional)"
 
 
@@ -452,3 +452,88 @@ class TestRawOutputRows:
         np.testing.assert_allclose(
             chunked, raw_data(**AIRCRAFT, targets=CENTRE)["data"], rtol=1e-6, atol=1e-6
         )
+
+
+class TestRadarEquation:
+    RADAR = dict(radiometry="radar_equation", target_rcs=[10.0])
+
+    def test_amplitude_is_the_square_root_of_the_received_power(self):
+        # Row 2296 is the beam-centre crossing, R(eta) = 29962.0066 m: sigma = 10 m^2 gives
+        # P_r = 2.342298e-14 W, so the amplitude is sqrt(P_r) = 1.5304567e-7 sqrt(W)
+        normalized = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296])["data"]
+        radar = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **self.RADAR)["data"]
+        inside = normalized != 0
+        assert inside.any()
+        np.testing.assert_allclose(
+            np.abs(radar[inside]) / np.abs(normalized[inside]), 1.5304567e-07, rtol=1e-5
+        )
+        np.testing.assert_allclose(np.angle(radar[inside]), np.angle(normalized[inside]), atol=1e-4)
+
+    def test_grid_budget_of_the_centre_target(self):
+        # Same budget as the link_budget stage with sigma = 10 m^2 (+10 dB)
+        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, **self.RADAR)
+        assert g["radiometry"] == "radar_equation"
+        assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
+        assert g["target_rcs"][0] == 10.0
+        assert g["target_received_power"][0] == pytest.approx(2.342298e-14, rel=1e-5)
+        assert g["target_snr_in"][0] == pytest.approx(-15.3284, abs=1e-3)
+        assert g["target_image_snr"][0] == pytest.approx(47.7530, abs=1e-3)
+
+    def test_normalized_grid_has_no_budget(self):
+        g = raw_data_grid(**AIRCRAFT, targets=CENTRE)
+        assert g["radiometry"] == "normalized"
+        assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
+        for key in ("target_rcs", "target_received_power", "target_snr_in", "target_image_snr"):
+            assert np.isnan(g[key][0])
+
+    def test_off_centre_target_has_a_lower_snr(self):
+        # 1000 m further in ground range: the elevation weight and R^-4 both drop
+        g = raw_data_grid(
+            **AIRCRAFT,
+            targets=[(0.0, 0.0, 1.0), (0.0, 1000.0, 1.0)],
+            radiometry="radar_equation",
+            target_rcs=[10.0, 10.0],
+        )
+        assert g["target_snr_in"][1] < g["target_snr_in"][0]
+
+    def test_source_rows_equal_the_whole_matrix(self):
+        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, **self.RADAR).data
+        part = raw_data_source(
+            **AIRCRAFT, targets=CENTRE, output_rows=(100, 900), **self.RADAR
+        ).data
+        np.testing.assert_array_equal(part, whole[100:900])
+
+    def test_normalized_ignores_the_rcs(self):
+        plain = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2000, 2400)).data
+        with_rcs = raw_data_source(
+            **AIRCRAFT,
+            targets=CENTRE,
+            output_rows=(2000, 2400),
+            radiometry="normalized",
+            target_rcs=[5.0],
+        ).data
+        np.testing.assert_array_equal(plain, with_rcs)
+
+
+class TestRadarEquationErrors:
+    def test_unknown_radiometry(self):
+        with pytest.raises(ValueError, match="radiometry"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="watts")
+
+    def test_rcs_missing(self):
+        with pytest.raises(ValueError, match="target_rcs"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="radar_equation")
+
+    def test_rcs_count(self):
+        with pytest.raises(ValueError, match="target_rcs"):
+            raw_data_grid(
+                **AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[1.0, 2.0]
+            )
+
+    def test_rcs_value(self):
+        with pytest.raises(ValueError, match="RCS"):
+            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[0.0])
+        with pytest.raises(ValueError, match="RCS"):
+            raw_data_grid(
+                **AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[float("nan")]
+            )

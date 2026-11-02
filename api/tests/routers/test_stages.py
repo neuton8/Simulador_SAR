@@ -314,6 +314,51 @@ class TestAntennaDesign:
         assert STAGE_CACHE.hits == 1
 
 
+LINK_BUDGET = {k: v for k, v in AIRCRAFT.items() if k != "sampling_rate"}
+
+
+class TestLinkBudget:
+    def test_aircraft(self):
+        response = client.post("/stages/link_budget", json=LINK_BUDGET)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["snr_in"] == pytest.approx(-25.33, abs=1e-2)
+        assert data["image_snr"] == pytest.approx(37.75, abs=1e-2)
+        assert data["azimuth_samples"] == 2033
+        assert data["gain"] == pytest.approx(34.72, abs=1e-2)
+        assert set(data["latex"]) == {"received_power", "noise_power", "snr_in", "image_snr"}
+        assert all(data["latex"].values())
+
+    def test_hardware_changes_the_budget(self):
+        body = {**LINK_BUDGET, "transmit_power": 10000.0, "rcs": 10.0}
+        data = client.post("/stages/link_budget", json=body).json()
+        assert data["snr_in"] == pytest.approx(-25.33 + 20.0, abs=1e-2)
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"transmit_power": 0.0},
+            {"rcs": 0.0},
+            {"system_loss": -1.0},
+            {"noise_figure": 31.0},
+            {"atmospheric_attenuation": 1.0},
+            {"rcs": 1e7},
+        ],
+    )
+    def test_invalid_is_rejected(self, change):
+        response = client.post("/stages/link_budget", json={**LINK_BUDGET, **change})
+        assert response.status_code == 422
+
+    def test_domain_error_is_422(self):
+        body = {**LINK_BUDGET, "chirp_rate": 0.0}
+        assert client.post("/stages/link_budget", json=body).status_code == 422
+
+    def test_cached(self):
+        client.post("/stages/link_budget", json=LINK_BUDGET)
+        client.post("/stages/link_budget", json=LINK_BUDGET)
+        assert STAGE_CACHE.hits == 1
+
+
 RAW = {
     **AIRCRAFT,
     "beam_pattern": "sinc2",
@@ -322,6 +367,22 @@ RAW = {
 
 
 class TestRawDataGrid:
+    def test_radar_targets(self):
+        body = {**RAW, "radiometry": "radar_equation"}
+        body["targets"] = [{**RAW["targets"][0], "rcs": 10.0}]
+        target = client.post("/stages/raw_data_grid", json=body).json()["targets"][0]
+        assert target["rcs"] == 10.0
+        assert target["snr_in"] == pytest.approx(-15.33, abs=1e-2)
+        assert target["image_snr"] == pytest.approx(47.75, abs=1e-2)
+        assert target["received_power"] == pytest.approx(2.3423e-14, rel=1e-3)
+
+    def test_normalized_targets_have_no_budget(self):
+        target = client.post("/stages/raw_data_grid", json=RAW).json()["targets"][0]
+        assert target["rcs"] == 10.0
+        assert target["snr_in"] is None
+        assert target["received_power"] is None
+        assert target["image_snr"] is None
+
     def test_auto(self):
         response = client.post("/stages/raw_data_grid", json=RAW)
         assert response.status_code == 200

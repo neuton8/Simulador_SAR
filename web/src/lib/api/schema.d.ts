@@ -230,6 +230,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stages/link_budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Link Budget
+         * @description Radar equation, receiver noise and ideal SNR of a reference target at the scene centre.
+         */
+        post: operations["run_link_budget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stages/phase_error_analysis": {
         parameters: {
             query?: never;
@@ -782,6 +802,126 @@ export interface components {
             state: "idle" | "running" | "done" | "error" | "cancelled";
         };
         /**
+         * LinkBudgetLatexOut
+         * @description The budget's equations with the numbers filled in (KaTeX).
+         */
+        LinkBudgetLatexOut: {
+            /** Image Snr */
+            image_snr: string;
+            /** Noise Power */
+            noise_power: string;
+            /** Received Power */
+            received_power: string;
+            /** Snr In */
+            snr_in: string;
+        };
+        /**
+         * LinkBudgetOut
+         * @description Every key of ``link_budget`` (W, K, Hz, m, s; gain in dBi, SNR and gains in dB), + latex.
+         */
+        LinkBudgetOut: {
+            /** Atmospheric Loss Factor */
+            atmospheric_loss_factor: number;
+            /** Azimuth Gain */
+            azimuth_gain: number;
+            /** Azimuth Samples */
+            azimuth_samples: number;
+            /** Bandwidth */
+            bandwidth: number;
+            /** Beam Center Range */
+            beam_center_range: number;
+            /** Closest Range */
+            closest_range: number;
+            /** Exposure Time */
+            exposure_time: number;
+            /** Gain */
+            gain: number;
+            /** Image Snr */
+            image_snr: number;
+            latex: components["schemas"]["LinkBudgetLatexOut"];
+            /** Noise Factor */
+            noise_factor: number;
+            /** Noise Power */
+            noise_power: number;
+            /** Range Gain */
+            range_gain: number;
+            /** Received Power */
+            received_power: number;
+            /** Snr In */
+            snr_in: number;
+            /** System Loss Factor */
+            system_loss_factor: number;
+            /** System Temperature */
+            system_temperature: number;
+            /** Time Bandwidth Product */
+            time_bandwidth_product: number;
+            /** Wavelength */
+            wavelength: number;
+        };
+        /**
+         * LinkBudgetParams
+         * @description Parameters of the ``link_budget`` stage (SI units, angles in rad).
+         */
+        LinkBudgetParams: {
+            /** Altitude */
+            altitude: number;
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            /**
+             * Antenna Temperature
+             * @default 290
+             */
+            antenna_temperature: number;
+            array?: components["schemas"]["ArrayAntennaParams"] | null;
+            /**
+             * Atmospheric Attenuation
+             * @default 0.000013
+             */
+            atmospheric_attenuation: number;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @enum {string}
+             */
+            beam_pattern: "sinc2" | "array";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+            /** Chirp Rate */
+            chirp_rate: number;
+            /** Look Angle */
+            look_angle: number;
+            /**
+             * Noise Figure
+             * @default 3
+             */
+            noise_figure: number;
+            /** Prf */
+            prf: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /**
+             * Rcs
+             * @default 1
+             */
+            rcs: number;
+            /** Squint */
+            squint: number;
+            /**
+             * System Loss
+             * @default 3
+             */
+            system_loss: number;
+            /**
+             * Transmit Power
+             * @default 1000
+             */
+            transmit_power: number;
+            /** Velocity */
+            velocity: number;
+        };
+        /**
          * MachineOut
          * @description Resources of the API machine and the limits derived from them.
          */
@@ -992,6 +1132,11 @@ export interface components {
             amplitude: number;
             /** Cross Track */
             cross_track: number;
+            /**
+             * Rcs
+             * @default 10
+             */
+            rcs: number;
         };
         /**
          * PointTargetAnalysis2dNode
@@ -1334,7 +1479,9 @@ export interface components {
          * @description Parameters of the ``raw_data`` stage (SI units, angles in rad).
          *
          *     ``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses
-         *     are recorded; both None (Auto) covers every target's main lobe.
+         *     are recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the
+         *     unitless amplitude (``normalized``) or the radar equation with the hardware parameters
+         *     (``radar_equation``).
          */
         RawDataParams: {
             /** Altitude */
@@ -1343,7 +1490,17 @@ export interface components {
             antenna_height: number;
             /** Antenna Length */
             antenna_length: number;
+            /**
+             * Antenna Temperature
+             * @default 290
+             */
+            antenna_temperature: number;
             array?: components["schemas"]["ArrayAntennaParams"] | null;
+            /**
+             * Atmospheric Attenuation
+             * @default 0.000013
+             */
+            atmospheric_attenuation: number;
             /**
              * Beam Pattern
              * @default sinc2
@@ -1360,16 +1517,37 @@ export interface components {
             flight_stop?: number | null;
             /** Look Angle */
             look_angle: number;
+            /**
+             * Noise Figure
+             * @default 3
+             */
+            noise_figure: number;
             /** Prf */
             prf: number;
             /** Pulse Duration */
             pulse_duration: number;
+            /**
+             * Radiometry
+             * @default normalized
+             * @enum {string}
+             */
+            radiometry: "normalized" | "radar_equation";
             /** Sampling Rate */
             sampling_rate: number;
             /** Squint */
             squint: number;
+            /**
+             * System Loss
+             * @default 3
+             */
+            system_loss: number;
             /** Targets */
             targets: components["schemas"]["PointTarget"][];
+            /**
+             * Transmit Power
+             * @default 1000
+             */
+            transmit_power: number;
             /** Velocity */
             velocity: number;
         };
@@ -1400,6 +1578,14 @@ export interface components {
             illumination_end: number;
             /** Illumination Start */
             illumination_start: number;
+            /** Image Snr */
+            image_snr: number | null;
+            /** Rcs */
+            rcs: number;
+            /** Received Power */
+            received_power: number | null;
+            /** Snr In */
+            snr_in: number | null;
             /** Zero Doppler Time */
             zero_doppler_time: number;
         };
@@ -2054,6 +2240,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AntennaPatternOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_link_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBudgetParams"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkBudgetOut"];
                 };
             };
             /** @description Validation Error */

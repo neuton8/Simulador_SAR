@@ -7,6 +7,7 @@ from sar_sim.background.limits import current_limits
 from sar_sim.background.store import NODE_STORE
 from sar_sim.core.cache import STAGE_CACHE
 from sar_sim.core.machine import Limits
+from sar_sim.render.latex import link_budget_latex
 from sar_sim.render.profiles import (
     magnitude_db,
     masked_unwrapped_phase,
@@ -20,6 +21,7 @@ from sar_sim.schemas.antenna import (
     AntennaPatternParams,
     AntennaPlaneOut,
 )
+from sar_sim.schemas.link_budget import LinkBudgetLatexOut, LinkBudgetOut, LinkBudgetParams
 from sar_sim.schemas.raw_data import (
     RawDataGridOut,
     RawDataParams,
@@ -37,6 +39,7 @@ from sar_sim.schemas.signal import (
 )
 from sar_sim.stages.antenna_design import antenna_design
 from sar_sim.stages.antenna_pattern import antenna_pattern
+from sar_sim.stages.link_budget import link_budget
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
 from sar_sim.stages.raw_data import raw_data_grid
@@ -230,6 +233,18 @@ def run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
 def run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
     """Measure the antenna beam and return its cuts and metrics."""
     return STAGE_CACHE.get_or_compute("antenna_design", params, lambda: _run_antenna_design(params))
+
+
+def _run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
+    r = link_budget(**params.model_dump())
+    latex = link_budget_latex(r, params.transmit_power, params.rcs, params.antenna_temperature)
+    return LinkBudgetOut(**r, latex=LinkBudgetLatexOut(**latex))
+
+
+@router.post("/link_budget", operation_id="run_link_budget", response_model=LinkBudgetOut)
+def run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
+    """Radar equation, receiver noise and ideal SNR of a reference target at the scene centre."""
+    return STAGE_CACHE.get_or_compute("link_budget", params, lambda: _run_link_budget(params))
 
 
 def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:

@@ -76,6 +76,12 @@ EXPECTED_PRIMITIVES = {
     "sample_times",
     "pulse_support",
     "point_target_echo",
+    "received_power",
+    "two_way_atmospheric_loss",
+    "system_noise_temperature",
+    "thermal_noise_power",
+    "pulse_snr",
+    "image_snr",
     "sample_index",
     "element_positions",
     "chebyshev_weights",
@@ -136,13 +142,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 37
+    assert len(MODULES) == 39
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 123
+    assert len(EXPECTED_PRIMITIVES) == 129
 
 
 def test_stage_names():
@@ -154,6 +160,7 @@ def test_stage_names():
         "scene_geometry",
         "antenna_pattern",
         "antenna_design",
+        "link_budget",
         "raw_data",
         "raw_data_grid",
         "raw_data_source",

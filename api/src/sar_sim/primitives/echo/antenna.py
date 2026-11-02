@@ -10,11 +10,13 @@ import numpy as np
 
 from sar_sim.core.registry import Param, primitive
 from sar_sim.primitives.echo.array import (
+    aperture_directivity,
     array_beam_pattern,
     array_main_lobe,
     array_pattern,
     array_weights,
     element_positions,
+    taper_efficiency,
 )
 from sar_sim.primitives.geometry.acquisition import (
     _check_look_angle,
@@ -587,6 +589,36 @@ def antenna_planes(
             beam_pattern, wavelength, antenna_height, None if array is None else array["elevation"]
         ),
     )
+
+
+def antenna_directivity(azimuth: PlaneBeam, elevation: PlaneBeam) -> float:
+    """Directivity in dBi of the antenna from its planes (aperture formula); a helper.
+
+    The taper efficiency of an array plane is that of its weights; it is 1 for sinc2. This is
+    the gain G of the radar equation (the same antenna transmits and receives).
+
+    Parameters
+    ----------
+    azimuth : PlaneBeam
+        The azimuth plane.
+    elevation : PlaneBeam
+        The elevation plane (same wavelength as ``azimuth``).
+
+    Returns
+    -------
+    float
+        D in dBi.
+
+    Raises
+    ------
+    ValueError
+        As ``aperture_directivity``.
+    """
+    efficiency = 1.0
+    for beam in (azimuth, elevation):
+        if beam.pattern == "array":
+            efficiency *= taper_efficiency(np.array(beam.weights))
+    return aperture_directivity(azimuth.length, elevation.length, azimuth.wavelength, efficiency)
 
 
 def evaluate_plane(beam: PlaneBeam, angle: np.ndarray | float) -> np.ndarray:
