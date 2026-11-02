@@ -7,6 +7,7 @@ import { PlotCard } from "@/components/plots/PlotCard";
 import { RasterPlot } from "@/components/plots/RasterPlot";
 import type { PointTargetAnalysisOut } from "@/lib/api/client";
 import { chipAxis } from "./axes";
+import { ImageSnrCard } from "./ImageSnrCard";
 
 const dash = "—";
 const metres = (value: number | null | undefined) => (value == null ? dash : value.toFixed(3));
@@ -33,10 +34,12 @@ export function AnalysisView({
   analysis,
   primitives,
   noiseOn,
+  idealSnr,
 }: {
   analysis: PointTargetAnalysisOut;
   primitives: string[];
   noiseOn: boolean;
+  idealSnr: (number | null)[];
 }) {
   const [picked, setPicked] = useState(0);
   const { targets, range_resolution: rhoR, azimuth_resolution: rhoA } = analysis;
@@ -98,6 +101,7 @@ export function AnalysisView({
           </table>
         </div>
       </PlotCard>
+      {noiseOn && <ImageSnrCard analysis={analysis} idealSnr={idealSnr} />}
       {target?.chip_png && azimuth && range && target.cut_azimuth_db && target.cut_range_db && (
         <div className="grid gap-6 xl:grid-cols-3">
           <PlotCard

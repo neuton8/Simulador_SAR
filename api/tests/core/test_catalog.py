@@ -140,17 +140,21 @@ EXPECTED_PRIMITIVES = {
     "squint_corrected_position",
     "squint_corrected_range_migration",
     "squint_corrected_azimuth_matched_filter",
+    "doppler_beam_angle",
+    "matched_filter_snr_loss",
+    "noise_floor",
+    "measured_image_snr",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 39
+    assert len(MODULES) == 41
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 131
+    assert len(EXPECTED_PRIMITIVES) == 135
 
 
 def test_stage_names():

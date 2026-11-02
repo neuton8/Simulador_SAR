@@ -252,6 +252,7 @@ class TargetQualityOut(BaseModel):
     islr_azimuth: float | None = None
     islr_range: float | None = None
     islr_2d: float | None = None
+    measured_snr: float | None = None
     chip_png: str | None = None
     chip_azimuth_axis: ChipAxisOut | None = None
     chip_range_axis: ChipAxisOut | None = None
@@ -265,6 +266,8 @@ class PointTargetAnalysisOut(BaseModel):
     range_resolution: float
     azimuth_resolution: float
     dynamic_range_db: float
+    range_snr_loss: float | None = None  # dB
+    azimuth_snr_loss: float | None = None
     targets: list[TargetQualityOut]
 
 

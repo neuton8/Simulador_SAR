@@ -651,3 +651,19 @@ class TestNoiseErrors:
     def test_seed_out_of_range(self, seed):
         with pytest.raises(ValueError, match="noise_seed"):
             raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="gaussian", noise_seed=seed)
+
+
+class TestNoiseFlag:
+    def test_clean_output_is_not_flagged(self):
+        out = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2296, 2298))
+        assert out.thermal_noise is False
+
+    def test_noisy_output_is_flagged(self):
+        out = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2296, 2298), **NOISY)
+        assert out.thermal_noise is True
+
+    def test_presummed_noisy_output_is_flagged(self):
+        out = raw_data_source(
+            **AIRCRAFT, targets=CENTRE, presum=2, output_rows=(1148, 1150), **NOISY
+        )
+        assert out.thermal_noise is True

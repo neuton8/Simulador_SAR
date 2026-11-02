@@ -3,6 +3,8 @@
 import math
 from dataclasses import replace
 
+import numpy as np
+
 from sar_sim.core.blocks import Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.primitives.processing.matched_filter import (
@@ -11,6 +13,7 @@ from sar_sim.primitives.processing.matched_filter import (
     range_matched_filtering,
     replica_matched_filter,
 )
+from sar_sim.primitives.processing.snr_loss import matched_filter_snr_loss
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
 from sar_sim.primitives.signal.chirp import chirp
 from sar_sim.primitives.signal.parameters import bandwidth
@@ -59,6 +62,7 @@ from sar_sim.primitives.signal.window import (
         replica_matched_filter,
         analytic_matched_filter,
         range_matched_filtering,
+        matched_filter_snr_loss,
     ],
     steps=(
         Step(
@@ -87,6 +91,19 @@ from sar_sim.primitives.signal.window import (
             ),
             equation=r"S_{rc}(f_\tau, \eta) = S(f_\tau, \eta)\,H(f_\tau)",
             primitives=(range_matched_filtering,),
+        ),
+        Step(
+            title="SNR loss of the window",
+            text=(
+                r"A window lowers the peak more than the noise, so the image SNR falls below the "
+                r"ideal $BT$ gain by $L_r$ (Kaiser 2.5: $-0.36$ dB; rectangular: 0 dB). The loss "
+                r"is recorded on the data for the Point-target analysis."
+            ),
+            equation=(
+                r"L_r = 10\log_{10}\frac{\left(\sum_{k=1}^{M} w_k\right)^{2}}"
+                r"{M\sum_{k=1}^{M} w_k^{2}}"
+            ),
+            primitives=(matched_filter_snr_loss,),
         ),
     ),
 )
@@ -127,7 +144,8 @@ def range_compression(
     Returns
     -------
     ProcessingData
-        Range-compressed spectrum, same shape and axes as ``data``.
+        Range-compressed spectrum, same shape and axes as ``data``, with ``range_snr_loss``
+        increased by the window's SNR loss (dB).
 
     Raises
     ------
@@ -160,15 +178,19 @@ def range_compression(
     t = time_axis(n, sampling_rate)
     f = frequency_axis(n, sampling_rate)
     if filter_design == "replica":
+        weights = evaluate_window(window, t, pulse_duration, **window_args)
+        support = (t >= -pulse_duration / 2) & (t < pulse_duration / 2)
         matched = replica_matched_filter(
-            chirp(t, pulse_duration, chirp_rate),
-            evaluate_window(window, t, pulse_duration, **window_args),
-            sampling_rate,
+            chirp(t, pulse_duration, chirp_rate), weights, sampling_rate
         )
     else:
-        matched = analytic_matched_filter(
-            f,
-            chirp_rate,
-            evaluate_window(window, f, bandwidth(pulse_duration, chirp_rate), **window_args),
-        )
-    return replace(data, data=range_matched_filtering(data.data, matched))
+        b = bandwidth(pulse_duration, chirp_rate)
+        weights = evaluate_window(window, f, b, **window_args)
+        support = (f >= -b / 2) & (f < b / 2)
+        matched = analytic_matched_filter(f, chirp_rate, weights)
+    loss = matched_filter_snr_loss(np.ones(int(support.sum())), weights[support])
+    return replace(
+        data,
+        data=range_matched_filtering(data.data, matched),
+        range_snr_loss=(data.range_snr_loss or 0.0) + loss,
+    )

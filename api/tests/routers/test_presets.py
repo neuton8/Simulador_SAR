@@ -220,10 +220,11 @@ def test_focuses(name):
         assert t["error"] is None
         assert abs(t["azimuth_error"]) < 0.2
         assert abs(t["range_error"]) < 0.2
+        assert t["measured_snr"] is None
 
 
-def _targets_of_run(name, raw):
-    """Point-target analysis of a preset's chain run from the given Raw data node."""
+def _run(name, raw):
+    """Point-target analysis and simulated targets of a preset's chain run from a Raw data node."""
     nodes = [raw]
     previous = "raw"
     for block in PRESETS[name][2]:
@@ -234,10 +235,15 @@ def _targets_of_run(name, raw):
     assert response.status_code == 200
     by_id = {n["id"]: n for n in response.json()["nodes"]}
     assert {n["status"] for n in by_id.values()} == {"done"}, by_id
-    targets = by_id["pta"]["analysis"]["targets"]
-    assert len(targets) == len(PRESETS[name][1])
-    assert all(t["error"] is None for t in targets)
-    return targets
+    analysis = by_id["pta"]["analysis"]
+    assert len(analysis["targets"]) == len(PRESETS[name][1])
+    assert all(t["error"] is None for t in analysis["targets"])
+    return analysis, response.json()["targets"]
+
+
+def _targets_of_run(name, raw):
+    """Point-target analysis targets of a preset's chain run from the given Raw data node."""
+    return _run(name, raw)[0]["targets"]
 
 
 @pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])
@@ -245,9 +251,16 @@ def test_focuses_with_noise(name):
     # The X-band presets keep a noise-free azimuth bias of about +0.13 m, so the noise is judged
     # by how far it moves each peak from the noise-free run (seed 1).
     clean = _targets_of_run(name, {"id": "raw", "block": "raw_data"})
-    noisy = _targets_of_run(
+    analysis, simulated = _run(
         name, {"id": "raw", "block": "raw_data", "noise": "gaussian", "noise_seed": 1}
     )
+    noisy = analysis["targets"]
     for c, n in zip(clean, noisy, strict=True):
         assert abs(n["azimuth_error"] - c["azimuth_error"]) < 0.1 * n["irw_azimuth"]
         assert abs(n["range_error"] - c["range_error"]) < 0.1 * n["irw_range"]
+    # The drone's own RDA skirt (about -71 dB below its 80 dB peak) sits above the noise in the
+    # floor box, so it reads about 11 dB low; the other presets stay within 0.6 dB.
+    if name != "drone":
+        for t, s in zip(noisy, simulated, strict=True):
+            expected = s["image_snr"] + analysis["range_snr_loss"] + analysis["azimuth_snr_loss"]
+            assert abs(t["measured_snr"] - expected) < 1.0

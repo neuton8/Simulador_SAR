@@ -100,6 +100,63 @@ def doppler_bandwidth(velocity: float, squint: float, antenna_length: float) -> 
 
 
 @primitive(
+    name="doppler_beam_angle",
+    group="geometry",
+    equation=(
+        r"\theta = \arcsin\!\left(\sin\theta_{r,c} + \frac{\lambda\,\Delta f_\eta}{2V_r}\right)"
+        r" - \theta_{r,c}"
+    ),
+    symbols={
+        "\\theta": "azimuth angle from the beam centre (rad)",
+        "\\Delta f_\\eta": "Doppler frequency minus the centroid (Hz)",
+        "\\theta_{r,c}": "squint angle at the beam centre (rad)",
+        "\\lambda": "carrier wavelength (m)",
+        "V_r": "platform velocity (m/s)",
+    },
+    params=[_WAVELENGTH, _VELOCITY, _SQUINT],
+)
+def doppler_beam_angle(
+    doppler_offset: np.ndarray, wavelength: float, velocity: float, squint: float
+) -> np.ndarray:
+    """Azimuth angle from the beam centre that a Doppler frequency comes from.
+
+    Parameters
+    ----------
+    doppler_offset : array_like
+        Doppler frequency minus the Doppler centroid, Delta f_eta, in Hz (on squint-corrected
+        data the centroid is 0 Hz and this is the frequency itself).
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+    velocity : float
+        Platform velocity V_r in m/s, > 0.
+    squint : float
+        Squint angle theta_{r,c} in radians, abs(squint) < pi/2.
+
+    Returns
+    -------
+    numpy.ndarray
+        Angle in radians, same shape as ``doppler_offset``, float64.
+
+    Raises
+    ------
+    ValueError
+        If ``wavelength`` or ``velocity`` is not > 0, ``abs(squint) >= pi/2`` or
+        ``abs(sin(theta_rc) + lambda Delta f / (2 V_r)) >= 1``.
+    """
+    doppler_offset = np.asarray(doppler_offset, dtype=float)
+    _check_positive("wavelength", wavelength)
+    _check_positive("velocity", velocity)
+    _check_squint(squint)
+    sine = math.sin(squint) + wavelength * doppler_offset / (2 * velocity)
+    if np.any(np.abs(sine) >= 1):
+        raise ValueError(
+            f"|sin(theta_rc) + lambda df / (2 V_r)| must be < 1, got "
+            f"{float(np.max(np.abs(sine))):.6g}."
+        )
+    return np.arcsin(sine) - squint
+
+
+@primitive(
     name="azimuth_oversampling",
     group="geometry",
     equation=r"\alpha_{os,a} = \frac{\mathrm{PRF}}{\Delta f_{dop}}",

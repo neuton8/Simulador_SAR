@@ -1,4 +1,6 @@
+import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +98,31 @@ class TestWriter:
         assert loaded.azimuth == matrix.azimuth
         assert loaded.range == matrix.range
         assert not [p for p in (store.root / "nodes").iterdir() if p.name.startswith(".tmp-")]
+
+    def test_round_trip_keeps_the_noise_flag_and_losses(self, disk_tmp):
+        store = NodeStore(disk_tmp, 2**30)
+        matrix = replace(
+            _matrix(), thermal_noise=True, range_snr_loss=-0.36, azimuth_snr_loss=-1.67
+        )
+        writer = store.begin("k")
+        writer.open_matrix(matrix.data.shape, fortran_order=False)[...] = matrix.data
+        writer.write_axes(matrix)
+        writer.commit()
+        for loaded in (store.open_matrix("k"), store.load_matrix("k")):
+            assert loaded.thermal_noise is True
+            assert loaded.range_snr_loss == -0.36
+            assert loaded.azimuth_snr_loss == -1.67
+
+    def test_axes_written_before_b2_load_with_defaults(self, disk_tmp):
+        store = NodeStore(disk_tmp, 2**30)
+        store.save("k", {}, _matrix())
+        axes_file = disk_tmp / "nodes" / "k" / "axes.json"
+        old = {key: json.loads(axes_file.read_text())[key] for key in ("azimuth", "range")}
+        axes_file.write_text(json.dumps({**old, "squint_corrected": False}))
+        for loaded in (store.open_matrix("k"), store.load_matrix("k")):
+            assert loaded.thermal_noise is False
+            assert loaded.range_snr_loss is None
+            assert loaded.azimuth_snr_loss is None
 
     def test_matrix_is_zero_filled(self, disk_tmp):
         writer = NodeStore(disk_tmp, 2**30).begin("k")

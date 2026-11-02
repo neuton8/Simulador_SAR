@@ -280,7 +280,12 @@ export function NodeDetails(props: NodeDetailsProps) {
         </GlassPanel>
         <div className="min-w-0 space-y-6">
           {good?.analysis ? (
-            <AnalysisView analysis={good.analysis} primitives={stage?.primitives ?? []} noiseOn={seed !== null} />
+            <AnalysisView
+              analysis={good.analysis}
+              primitives={stage?.primitives ?? []}
+              noiseOn={seed !== null}
+              idealSnr={out?.targets.map((target) => target.image_snr) ?? []}
+            />
           ) : view ? (
             <NodeViews
               key={viewKey(flowId, view)}

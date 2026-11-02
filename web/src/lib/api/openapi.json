@@ -2053,6 +2053,17 @@
             "title": "Azimuth Resolution",
             "type": "number"
           },
+          "azimuth_snr_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Azimuth Snr Loss"
+          },
           "dynamic_range_db": {
             "title": "Dynamic Range Db",
             "type": "number"
@@ -2060,6 +2071,17 @@
           "range_resolution": {
             "title": "Range Resolution",
             "type": "number"
+          },
+          "range_snr_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Snr Loss"
           },
           "targets": {
             "items": {
@@ -3990,6 +4012,17 @@
               }
             ],
             "title": "Islr Range"
+          },
+          "measured_snr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Snr"
           },
           "peak_along_track": {
             "anyOf": [

@@ -9,6 +9,7 @@ from sar_sim.primitives.geometry.azimuth import (
     azimuth_resolution,
     azimuth_samples,
     doppler_bandwidth,
+    doppler_beam_angle,
     doppler_centroid,
     exposure_time,
     synthetic_aperture_endpoints,
@@ -52,6 +53,44 @@ class TestDopplerCentroid:
 
     def test_metadata(self):
         _check_metadata(doppler_centroid)
+
+
+class TestDopplerBeamAngle:
+    def test_zero_offset_is_the_beam_centre(self):
+        assert doppler_beam_angle(np.array([0.0]), LAMBDA, V, SQUINT)[0] == pytest.approx(
+            0.0, abs=1e-15
+        )
+
+    def test_broadside(self):
+        # squint 0: sin(theta) = lambda df / (2 V), so df = 2 V sin(0.01) / lambda gives 0.01 rad
+        offset = np.array([2 * V * math.sin(0.01) / LAMBDA])
+        assert doppler_beam_angle(offset, LAMBDA, V, 0.0)[0] == pytest.approx(0.01, rel=1e-12)
+
+    def test_squinted(self):
+        # the offset between the centroids of squint theta and theta + 0.02 is 0.02 rad off centre
+        offset = np.array(
+            [doppler_centroid(V, SQUINT + 0.02, LAMBDA) - doppler_centroid(V, SQUINT, LAMBDA)]
+        )
+        assert doppler_beam_angle(offset, LAMBDA, V, SQUINT)[0] == pytest.approx(0.02, rel=1e-12)
+
+    def test_shape_and_dtype(self):
+        angle = doppler_beam_angle(np.zeros((3, 2)), LAMBDA, V, SQUINT)
+        assert angle.shape == (3, 2)
+        assert angle.dtype == np.float64
+
+    def test_metadata(self):
+        _check_metadata(doppler_beam_angle)
+
+    def test_validation(self):
+        offset = np.array([0.0])
+        with pytest.raises(ValueError, match="wavelength"):
+            doppler_beam_angle(offset, 0.0, V, SQUINT)
+        with pytest.raises(ValueError, match="velocity"):
+            doppler_beam_angle(offset, LAMBDA, 0.0, SQUINT)
+        with pytest.raises(ValueError, match="squint"):
+            doppler_beam_angle(offset, LAMBDA, V, math.pi / 2)
+        with pytest.raises(ValueError, match="must be < 1"):
+            doppler_beam_angle(np.array([2 * V / LAMBDA]), LAMBDA, V, SQUINT)
 
 
 class TestDopplerBandwidth:

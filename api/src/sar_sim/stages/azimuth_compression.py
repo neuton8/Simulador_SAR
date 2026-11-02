@@ -8,8 +8,13 @@ import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block, row_span
 from sar_sim.core.registry import Param, Step, stage
-from sar_sim.primitives.echo.antenna import plane_beam
-from sar_sim.primitives.echo.array import array_main_lobe
+from sar_sim.primitives.echo.antenna import (
+    evaluate_plane,
+    plane_beam,
+    sinc_beam_pattern,
+    two_way_pattern,
+)
+from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
     closest_approach_range,
@@ -19,6 +24,7 @@ from sar_sim.primitives.geometry.acquisition import (
 from sar_sim.primitives.geometry.azimuth import (
     azimuth_fm_rate,
     doppler_bandwidth,
+    doppler_beam_angle,
     doppler_centroid,
 )
 from sar_sim.primitives.geometry.beam import equivalent_length
@@ -26,6 +32,7 @@ from sar_sim.primitives.processing.matched_filter import (
     azimuth_matched_filter,
     azimuth_matched_filtering,
 )
+from sar_sim.primitives.processing.snr_loss import matched_filter_snr_loss
 from sar_sim.primitives.processing.squint import (
     squint_corrected_azimuth_matched_filter,
     squint_corrected_closest_range,
@@ -102,6 +109,11 @@ from sar_sim.stages.rcmc import bin_closest_ranges
         azimuth_matched_filtering,
         squint_corrected_closest_range,
         squint_corrected_azimuth_matched_filter,
+        doppler_beam_angle,
+        sinc_beam_pattern,
+        array_beam_pattern,
+        two_way_pattern,
+        matched_filter_snr_loss,
     ],
     steps=(
         Step(
@@ -152,6 +164,28 @@ from sar_sim.stages.rcmc import bin_closest_ranges
                 r"\exp\left\{-j\pi\frac{f_\eta^{2}}{K_a(R_0)}\right\}"
             ),
             primitives=(azimuth_matched_filter, azimuth_matched_filtering),
+        ),
+        Step(
+            title="SNR loss of the window and the beam",
+            text=(
+                r"Inside the processed band the echo is weighted by the two-way azimuth pattern "
+                r"$a_k = p_{az}^{2}$ (0.5 at the 3 dB edges) and the window weights it again, so "
+                r"the azimuth gain falls below the ideal $N_a$ by $L_a$ ($-1.67$ dB with Kaiser "
+                r"2.5 for the ideal aperture, $-1.78$ dB rectangular). The loss is recorded on "
+                r"the data for the Point-target analysis."
+            ),
+            equation=(
+                r"\sin\theta_k = \sin\theta_{r,c} + \frac{\lambda (f_k - f_{\eta c})}{2V_r}, "
+                r"\quad a_k = p_{az}^{2}(\theta_k - \theta_{r,c}), \quad "
+                r"L_a = 10\log_{10}\frac{\left(\sum_k a_k w_k\right)^{2}}{M\sum_k w_k^{2}}"
+            ),
+            primitives=(
+                doppler_beam_angle,
+                sinc_beam_pattern,
+                array_beam_pattern,
+                two_way_pattern,
+                matched_filter_snr_loss,
+            ),
         ),
         Step(
             title="After the Squint correction",
@@ -225,7 +259,8 @@ def azimuth_compression(
     Returns
     -------
     ProcessingData
-        Matrix with the same shape and axes as ``data``, focused in azimuth.
+        Matrix with the same shape and axes as ``data``, focused in azimuth, with
+        ``azimuth_snr_loss`` increased by the window and beam-taper SNR loss (dB).
 
     Raises
     ------
@@ -243,9 +278,8 @@ def azimuth_compression(
             f"azimuth_compression needs azimuth frequency data, got azimuth {data.azimuth.domain}."
         )
     lam = wavelength(carrier_frequency)
-    f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)[
-        row_span(data)
-    ]
+    f_all = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)
+    f = f_all[row_span(data)]
     # Squint-corrected data already have their Doppler band at 0 Hz.
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     az = plane_beam(beam_pattern, lam, antenna_length, None if array is None else array["azimuth"])
@@ -258,10 +292,29 @@ def azimuth_compression(
         taylor_nbar=taylor_nbar,
         taylor_sidelobe_level=taylor_sidelobe_level,
     )
+    # The SNR loss covers the whole processed band, whatever rows this chunk holds.
+    offset = f_all - centroid
+    inside = (offset >= -band / 2) & (offset < band / 2)
+    angle = doppler_beam_angle(offset[inside], lam, velocity, squint)
+    loss = matched_filter_snr_loss(
+        two_way_pattern(evaluate_plane(az, angle), 1.0),
+        evaluate_window(
+            window,
+            offset[inside],
+            band,
+            kaiser_beta=kaiser_beta,
+            taylor_nbar=taylor_nbar,
+            taylor_sidelobe_level=taylor_sidelobe_level,
+        ),
+    )
     r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
     if data.squint_corrected:
         matched = squint_corrected_azimuth_matched_filter(f, r0, lam, velocity, squint, weights)
     else:
         fm_rate = np.array([azimuth_fm_rate(velocity, squint, lam, r) for r in r0])
         matched = azimuth_matched_filter(f, fm_rate, weights)
-    return replace(data, data=azimuth_matched_filtering(data.data, matched))
+    return replace(
+        data,
+        data=azimuth_matched_filtering(data.data, matched),
+        azimuth_snr_loss=(data.azimuth_snr_loss or 0.0) + loss,
+    )

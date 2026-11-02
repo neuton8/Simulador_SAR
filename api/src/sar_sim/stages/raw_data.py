@@ -1361,6 +1361,7 @@ def raw_data_source(
             azimuth=AxisState("time", prf, first_pulse, num_pulses, num_pulses),
             range=sample_axis,
             row_offset=a,
+            thermal_noise=noise != "none",
         )
     centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
     taps = presum_filter(presum, centroid, prf, PRESUM_HALF_LENGTH, PRESUM_KAISER_BETA)
@@ -1401,4 +1402,5 @@ def raw_data_source(
         azimuth=AxisState("time", prf / presum, first_out, count, count),
         range=sample_axis,
         row_offset=a,
+        thermal_noise=noise != "none",
     )

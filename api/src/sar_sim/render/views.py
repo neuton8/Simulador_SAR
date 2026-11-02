@@ -45,6 +45,7 @@ _QUALITY_FIELDS: tuple[str, ...] = (
     "islr_azimuth",
     "islr_range",
     "islr_2d",
+    "measured_snr",
 )
 CUT_FLOOR_DB = -80.0
 
@@ -149,5 +150,7 @@ def render_analysis(report: PointTargetReport) -> PointTargetAnalysisOut:
         range_resolution=report.range_resolution,
         azimuth_resolution=report.azimuth_resolution,
         dynamic_range_db=DYNAMIC_RANGE_DB,
+        range_snr_loss=report.range_snr_loss,
+        azimuth_snr_loss=report.azimuth_snr_loss,
         targets=targets,
     )

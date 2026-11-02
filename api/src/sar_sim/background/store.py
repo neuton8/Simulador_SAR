@@ -6,6 +6,7 @@ import os
 import shutil
 from collections.abc import Collection, Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -46,11 +47,14 @@ class NodeWriter:
         return matrix
 
     def write_axes(self, data: ProcessingData) -> None:
-        """Write ``axes.json``: both axes and the squint flag of ``data``."""
+        """Write ``axes.json``: both axes, the squint and noise flags and the SNR losses."""
         axes = {
             "azimuth": dataclasses.asdict(data.azimuth),
             "range": dataclasses.asdict(data.range),
             "squint_corrected": data.squint_corrected,
+            "thermal_noise": data.thermal_noise,
+            "range_snr_loss": data.range_snr_loss,
+            "azimuth_snr_loss": data.azimuth_snr_loss,
         }
         self.write_text(AXES_FILE, json.dumps(axes))
 
@@ -157,12 +161,7 @@ class NodeStore:
             os.utime(folder)
         except FileNotFoundError:
             raise FileNotFoundError(f"Node {key!r} is not stored.") from None
-        return ProcessingData(
-            data=data,
-            azimuth=AxisState(**axes["azimuth"]),
-            range=AxisState(**axes["range"]),
-            squint_corrected=bool(axes["squint_corrected"]),
-        )
+        return _processing_data(data, axes)
 
     def open_matrix(self, key: str) -> ProcessingData:
         """The node's matrix as a read-only memmap (C or Fortran order as stored); touches it."""
@@ -173,12 +172,7 @@ class NodeStore:
             os.utime(folder)
         except FileNotFoundError:
             raise FileNotFoundError(f"Node {key!r} is not stored.") from None
-        return ProcessingData(
-            data=data,
-            azimuth=AxisState(**axes["azimuth"]),
-            range=AxisState(**axes["range"]),
-            squint_corrected=bool(axes["squint_corrected"]),
-        )
+        return _processing_data(data, axes)
 
     def read_text(self, key: str, name: str) -> str | None:
         """Text of one file of a node, or None when the node or the file is missing."""
@@ -232,6 +226,22 @@ class NodeStore:
     def clear(self) -> None:
         """Delete every node (and leftover temporary folders)."""
         shutil.rmtree(self._nodes, ignore_errors=True)
+
+
+def _processing_data(data: np.ndarray, axes: Mapping[str, Any]) -> ProcessingData:
+    """Matrix and the contents of its ``axes.json``.
+
+    Keys missing from an ``axes.json`` written before the image SNR (B2) get their defaults.
+    """
+    return ProcessingData(
+        data=data,
+        azimuth=AxisState(**axes["azimuth"]),
+        range=AxisState(**axes["range"]),
+        squint_corrected=bool(axes["squint_corrected"]),
+        thermal_noise=bool(axes.get("thermal_noise", False)),
+        range_snr_loss=axes.get("range_snr_loss"),
+        azimuth_snr_loss=axes.get("azimuth_snr_loss"),
+    )
 
 
 def _folder_bytes(folder: Path) -> int:

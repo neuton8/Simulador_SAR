@@ -117,6 +117,20 @@ class TestValidation:
             azimuth_compression(_small(), **GEOMETRY, reference_range="centre")
 
 
+class TestSnrLoss:
+    def test_rectangular_window_loses_the_beam_taper_only(self, rcmc_rect):
+        out = azimuth_compression(rcmc_rect, **GEOMETRY, window="rectangular")
+        assert out.azimuth_snr_loss == pytest.approx(-1.776639, abs=1e-3)
+
+    def test_kaiser_window(self, rcmc_rect):
+        out = azimuth_compression(rcmc_rect, **GEOMETRY)
+        assert out.azimuth_snr_loss == pytest.approx(-1.666257, abs=1e-3)
+
+    def test_the_range_loss_is_kept(self, rcmc_rect):
+        out = azimuth_compression(rcmc_rect, **GEOMETRY, window="rectangular")
+        assert out.range_snr_loss == pytest.approx(0.0, abs=1e-12)
+
+
 class TestBlock:
     def test_metadata(self):
         meta = get_block("azimuth_compression")

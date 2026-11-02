@@ -56,6 +56,9 @@ class ProcessingData:
     # the position of ``data`` in it (0 for a whole matrix).
     row_offset: int = 0
     col_offset: int = 0
+    thermal_noise: bool = False  # the Raw data block added receiver noise
+    range_snr_loss: float | None = None  # dB against the ideal BT gain (Range compression)
+    azimuth_snr_loss: float | None = None  # dB against the ideal N_a gain (Azimuth compression)
 
     @property
     def domains(self) -> Domains:

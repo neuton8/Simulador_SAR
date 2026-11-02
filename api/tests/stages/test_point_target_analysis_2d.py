@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
 from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.primitives.echo.sampling import sample_times
-from sar_sim.primitives.geometry.acquisition import ground_range, wavelength
+from sar_sim.primitives.geometry.acquisition import ground_range, two_way_delay, wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_bandwidth, doppler_centroid
 from sar_sim.primitives.geometry.targets import target_closest_range
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
@@ -46,6 +47,84 @@ def _sinc_image(first_az=-64, first_rg=23919, rows=128, cols=128):
         AxisState("time", 600.0, first_az, rows, rows),
         AxisState("time", FS, first_rg, cols, cols),
     )
+
+
+def _noisy_image(offsets, noise_power, cross=0.0, seed=3):
+    """256 x 256 image of unit sinc targets at ``(dx, dy)`` offsets in circular Gaussian noise.
+
+    With ``cross`` > 0 a constant is added to the rows and columns within 16 samples of every
+    target's rounded expected cell, as a stand-in for the processor sidelobes.
+    """
+    rows = cols = 256
+    first_az, first_rg = -128, 23854
+    eta = sample_times(np.arange(rows), first_az, 600.0)
+    tau = sample_times(np.arange(cols), first_rg, FS)
+    ground = ground_range(10e3, math.radians(70.5))
+    img = np.zeros((rows, cols), dtype=complex)
+    for dx, dy in offsets:
+        eta_t = dx / 250.0
+        tau_t = two_way_delay(target_closest_range(10e3, ground + dy))
+        img += (
+            np.sinc(BD * (eta - eta_t))[:, None]
+            * np.sinc(100e6 * (tau - tau_t))[None, :]
+            * np.exp(2j * np.pi * FC * eta)[:, None]
+        )
+        if cross > 0:
+            row, col = round(eta_t * 600.0 - first_az), round(tau_t * FS - first_rg)
+            img[max(row - 16, 0) : row + 17, :] += cross
+            img[:, max(col - 16, 0) : col + 17] += cross
+    rng = np.random.default_rng(seed)
+    img += (rng.standard_normal(img.shape) + 1j * rng.standard_normal(img.shape)) * math.sqrt(
+        noise_power / 2
+    )
+    return ProcessingData(
+        img.astype(np.complex64),
+        AxisState("time", 600.0, first_az, rows, rows),
+        AxisState("time", FS, first_rg, cols, cols),
+        thermal_noise=True,
+    )
+
+
+def _expected_snr(t, noise_power=1e-4):
+    return 10 * math.log10(t.peak_magnitude**2 / noise_power - 1)
+
+
+class TestImageSnr:
+    def test_without_noise_it_is_not_measured(self):
+        report = point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE)
+        assert report.targets[0].measured_snr is None
+        assert report.range_snr_loss is None
+        assert report.azimuth_snr_loss is None
+
+    def test_one_target(self):
+        t = point_target_analysis_2d(
+            _noisy_image([(0, 0)], 1e-4), **ANALYSIS, targets=CENTRE
+        ).targets[0]
+        assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.2)
+        assert t.measured_snr == pytest.approx(40.0, abs=0.5)
+
+    def test_bands_through_the_peak_are_left_out(self):
+        # the bands are 20 dB above the noise and would bias the floor high if they were kept
+        t = point_target_analysis_2d(
+            _noisy_image([(0, 0)], 1e-4, cross=0.1), **ANALYSIS, targets=CENTRE
+        ).targets[0]
+        assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.2)
+
+    def test_bands_through_the_other_targets_are_left_out(self):
+        # about 38 range samples apart: inside each other's floor box (64) but outside each
+        # other's peak search (32), which at 30 samples could pick the neighbour's equal peak
+        targets = [(0.0, 0.0, 1.0), (0.0, 50.0, 1.0)]
+        report = point_target_analysis_2d(
+            _noisy_image([(0, 0), (0, 50)], 1e-4, cross=0.1), **ANALYSIS, targets=targets
+        )
+        for t in report.targets:
+            assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.3)
+
+    def test_the_report_carries_the_losses(self):
+        image = replace(_sinc_image(), range_snr_loss=-0.36, azimuth_snr_loss=-1.67)
+        report = point_target_analysis_2d(image, **ANALYSIS, targets=CENTRE)
+        assert report.range_snr_loss == -0.36
+        assert report.azimuth_snr_loss == -1.67
 
 
 class TestSyntheticTarget:

@@ -48,9 +48,12 @@ from sar_sim.primitives.quality.peak import (
     peak_position_2d,
     peak_profile,
 )
+from sar_sim.primitives.quality.snr import measured_image_snr, noise_floor
 from sar_sim.primitives.signal.parameters import resolution_3db
 
 SEARCH_RADIUS = 32  # samples searched on each side of the expected position, per axis
+NOISE_BOX = 64  # half side (samples per axis) of the box around a peak that holds the noise floor
+NOISE_CROSS = 16  # half width of the bands left out through every target's row and column
 
 
 @dataclass(frozen=True, eq=False)
@@ -76,6 +79,7 @@ class TargetQuality:
     islr_azimuth: float | None = None  # dB
     islr_range: float | None = None  # dB
     islr_2d: float | None = None  # dB
+    measured_snr: float | None = None  # dB, with receiver noise only
     chip_along_track: np.ndarray | None = field(default=None, repr=False)  # (M U,) m
     chip_range: np.ndarray | None = field(default=None, repr=False)  # (M U,) m
     chip: np.ndarray | None = field(default=None, repr=False)  # (M U, M U) complex
@@ -102,6 +106,8 @@ class PointTargetReport:
     range_resolution: float  # rho_r (m)
     azimuth_resolution: float  # rho_a (m)
     targets: tuple[TargetQuality, ...]
+    range_snr_loss: float | None = None  # dB, from the data
+    azimuth_snr_loss: float | None = None  # dB, from the data
 
     @property
     def nbytes(self) -> int:
@@ -117,8 +123,7 @@ def _metric(fn: Callable[..., float], *args: Any) -> float | None:
         return None
 
 
-def _analyse_target(
-    index: int,
+def _cell(
     target: tuple[float, float, float],
     data: ProcessingData,
     scene_ground_range: float,
@@ -126,12 +131,8 @@ def _analyse_target(
     velocity: float,
     squint: float,
     scene_closest_range: float,
-    centroid: float,
-    chip_size: int,
-    upsample_factor: int,
-    main_lobe_factor: float,
-) -> TargetQuality:
-    """Locate one target in the image and measure it."""
+) -> tuple[float, float, int, int]:
+    """Expected focus (x, R) of a target and its nearest image cell (row, column)."""
     dx, dy, _ = target
     x, y = (float(v) for v in target_position(dx, dy, scene_ground_range)[:2])
     r0 = target_closest_range(altitude, y)
@@ -141,6 +142,39 @@ def _analyse_target(
     eta = zero_doppler_time(x, velocity)
     row = round(float(sample_index(eta, data.azimuth.first_index, data.azimuth.rate)))
     col = round(float(sample_index(two_way_delay(r0), data.range.first_index, data.range.rate)))
+    return x, r0, row, col
+
+
+def _local_noise_floor(
+    image: np.ndarray, peak: tuple[int, int], others: Sequence[tuple[int, int]]
+) -> float | None:
+    """Noise floor around a peak, without the bands through it and through the other targets."""
+    rows, cols = image.shape
+    r, c = peak
+    r0, r1 = max(r - NOISE_BOX, 0), min(r + NOISE_BOX + 1, rows)
+    c0, c1 = max(c - NOISE_BOX, 0), min(c + NOISE_BOX + 1, cols)
+    keep = np.ones((r1 - r0, c1 - c0), dtype=bool)
+    for rr, cc in (peak, *others):
+        keep[max(rr - NOISE_CROSS - r0, 0) : max(rr + NOISE_CROSS + 1 - r0, 0), :] = False
+        keep[:, max(cc - NOISE_CROSS - c0, 0) : max(cc + NOISE_CROSS + 1 - c0, 0)] = False
+    if not keep.any():
+        return None
+    return noise_floor(image[r0:r1, c0:c1][keep])
+
+
+def _analyse_target(
+    index: int,
+    cell: tuple[float, float, int, int],
+    others: Sequence[tuple[int, int]],
+    data: ProcessingData,
+    velocity: float,
+    centroid: float,
+    chip_size: int,
+    upsample_factor: int,
+    main_lobe_factor: float,
+) -> TargetQuality:
+    """Locate one target in the image and measure it."""
+    x, r0, row, col = cell
     rows, cols = data.data.shape
     r_lo, r_hi = max(row - SEARCH_RADIUS, 0), min(row + SEARCH_RADIUS + 1, rows)
     c_lo, c_hi = max(col - SEARCH_RADIUS, 0), min(col + SEARCH_RADIUS + 1, cols)
@@ -176,6 +210,12 @@ def _analyse_target(
     cut_rg = peak_profile(chip, 1)
     irw_az = _metric(impulse_response_width, axis_az, cut_az)
     irw_rg = _metric(impulse_response_width, axis_rg, cut_rg)
+    magnitude = peak_magnitude(chip)
+    measured = None
+    if data.thermal_noise:
+        floor = _local_noise_floor(data.data, (int(peak_row), int(peak_col)), others)
+        if floor is not None:
+            measured = _metric(measured_image_snr, magnitude**2, floor)
     return TargetQuality(
         index,
         x,
@@ -185,7 +225,7 @@ def _analyse_target(
         peak_range=r_peak,
         azimuth_error=x_peak - x,
         range_error=r_peak - r0,
-        peak_magnitude=peak_magnitude(chip),
+        peak_magnitude=magnitude,
         peak_phase=peak_phase(chip),
         irw_azimuth=irw_az,
         irw_range=irw_rg,
@@ -214,6 +254,7 @@ def _analyse_target(
                 main_lobe_factor,
             )
         ),
+        measured_snr=measured,
         chip_along_track=axis_az,
         chip_range=axis_rg,
         chip=chip,
@@ -296,6 +337,8 @@ def _analyse_target(
         resolution_3db,
         slant_range_resolution,
         azimuth_resolution,
+        noise_floor,
+        measured_image_snr,
     ],
     steps=(
         Step(
@@ -377,6 +420,25 @@ def _analyse_target(
                 azimuth_resolution,
             ),
         ),
+        Step(
+            title="Image SNR",
+            text=(
+                r"With receiver noise, the noise floor $\hat{N}$ is the median of $|s|^2$ over "
+                r"$\pm 64$ samples per axis around the peak, without the 33-sample bands through "
+                r"every target, divided by $\ln 2$ ($|s|^2$ of circular Gaussian noise is "
+                r"exponential). The measured SNR compares the chip's peak power with it. The "
+                r"expected SNR is the ideal image SNR of the link budget plus the losses "
+                r"recorded by Range compression and Azimuth compression (about $-0.36$ and "
+                r"$-1.67$ dB with Kaiser 2.5). A cut aperture and the RCMC interpolation are not "
+                r"included."
+            ),
+            equation=(
+                r"\hat{N} = \frac{\operatorname{median}|s|^{2}}{\ln 2}, \quad "
+                r"\mathrm{SNR}_{meas} = 10\log_{10}\frac{|h_p|^{2} - \hat{N}}{\hat{N}}, \quad "
+                r"\mathrm{SNR}_{exp} = \mathrm{SNR}_{img} + L_r + L_a"
+            ),
+            primitives=(noise_floor, measured_image_snr),
+        ),
     ),
 )
 def point_target_analysis_2d(
@@ -399,7 +461,9 @@ def point_target_analysis_2d(
     """Find every scenario target in a focused image and measure its quality.
 
     For each target: the interpolated chip, the cuts through the peak, IRW, PSLR and ISLR per
-    axis, the 2D ISLR and the position error.
+    axis, the 2D ISLR, the position error and, with receiver noise, the measured image SNR
+    (peak power over the local noise floor). The report also carries the SNR losses that Range
+    compression and Azimuth compression recorded on the data.
 
     Parameters
     ----------
@@ -440,7 +504,9 @@ def point_target_analysis_2d(
     Returns
     -------
     PointTargetReport
-        The unweighted resolutions and one :class:`TargetQuality` per target.
+        The unweighted resolutions, one :class:`TargetQuality` per target (``measured_snr`` is
+        None without ``data.thermal_noise``) and the data's ``range_snr_loss`` and
+        ``azimuth_snr_loss`` in dB.
 
     Raises
     ------
@@ -470,25 +536,28 @@ def point_target_analysis_2d(
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     scene_ground_range = ground_range(altitude, look_angle)
     scene_closest_range = closest_approach_range(altitude, look_angle)
+    cells = [
+        _cell(target, data, scene_ground_range, altitude, velocity, squint, scene_closest_range)
+        for target in targets
+    ]
     quality = tuple(
         _analyse_target(
             i,
-            target,
+            cell,
+            [c[2:] for j, c in enumerate(cells) if j != i],
             data,
-            scene_ground_range,
-            altitude,
             velocity,
-            squint,
-            scene_closest_range,
             centroid,
             chip_size,
             upsample_factor,
             main_lobe_factor,
         )
-        for i, target in enumerate(targets)
+        for i, cell in enumerate(cells)
     )
     return PointTargetReport(
         slant_range_resolution(resolution_3db(pulse_duration, chirp_rate)),
         azimuth_resolution(az.equivalent_length),
         quality,
+        range_snr_loss=data.range_snr_loss,
+        azimuth_snr_loss=data.azimuth_snr_loss,
     )

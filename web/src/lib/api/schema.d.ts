@@ -1175,10 +1175,14 @@ export interface components {
         PointTargetAnalysisOut: {
             /** Azimuth Resolution */
             azimuth_resolution: number;
+            /** Azimuth Snr Loss */
+            azimuth_snr_loss?: number | null;
             /** Dynamic Range Db */
             dynamic_range_db: number;
             /** Range Resolution */
             range_resolution: number;
+            /** Range Snr Loss */
+            range_snr_loss?: number | null;
             /** Targets */
             targets: components["schemas"]["TargetQualityOut"][];
         };
@@ -1944,6 +1948,8 @@ export interface components {
             islr_azimuth?: number | null;
             /** Islr Range */
             islr_range?: number | null;
+            /** Measured Snr */
+            measured_snr?: number | null;
             /** Peak Along Track */
             peak_along_track?: number | null;
             /** Peak Magnitude */

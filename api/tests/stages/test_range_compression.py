@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -109,6 +110,32 @@ class TestValidation:
         )
         with pytest.raises(ValueError, match="fewer than the pulse"):
             range_compression(short, T, K, FS)
+
+
+class TestSnrLoss:
+    def test_rectangular_window_has_no_loss(self, beam_centre_row):
+        data, _ = beam_centre_row
+        out = range_compression(range_fft(data), T, K, FS, window="rectangular")
+        assert out.range_snr_loss == pytest.approx(0.0, abs=1e-12)
+
+    def test_kaiser_loss(self, beam_centre_row):
+        data, _ = beam_centre_row
+        spectrum = range_fft(data)
+        replica = range_compression(spectrum, T, K, FS)
+        analytic = range_compression(spectrum, T, K, FS, filter_design="analytic")
+        assert replica.range_snr_loss == pytest.approx(-0.364613, abs=1e-4)
+        assert analytic.range_snr_loss == pytest.approx(-0.3645, abs=1e-3)
+
+    def test_a_second_compression_adds(self, beam_centre_row):
+        data, _ = beam_centre_row
+        spectrum = replace(range_fft(data), range_snr_loss=-1.0)
+        assert range_compression(spectrum, T, K, FS).range_snr_loss == pytest.approx(
+            -1.364613, abs=1e-4
+        )
+
+    def test_the_raw_input_has_no_loss(self, beam_centre_row):
+        data, _ = beam_centre_row
+        assert data.range_snr_loss is None
 
 
 class TestRawDataSource:
