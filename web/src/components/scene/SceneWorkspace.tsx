@@ -85,12 +85,14 @@ export function SceneWorkspace() {
     ["Pulse samples Np", signal ? String(signal.num_samples) : pending],
   ];
 
+  // NumberField copies its value into state once: these keys remount the forms after hydration and after a preset.
+  const formKey = `${hydrated ? "stored" : "default"}-${revision}`;
+
   return (
     <div className="grid gap-6 px-6 pt-32 pb-10 lg:grid-cols-[320px_1fr]">
       <div className="self-start lg:sticky lg:top-24">
-        {/* NumberField copies its value into state once; remount after hydration and after a preset so the values show. */}
         <SceneParameterPanel
-          key={`${hydrated ? "stored" : "default"}-${revision}`}
+          key={formKey}
           value={scene}
           onChange={setSceneParams}
           antenna={antenna}
@@ -113,7 +115,7 @@ export function SceneWorkspace() {
           <>
             <SceneView3D geometry={geometry} scene={applied} targets={targets} />
             <TargetPlacementCard
-              key={`${hydrated ? "stored" : "default"}-${revision}`}
+              key={`targets-${formKey}`}
               targets={targets}
               geometry={geometry}
               onChange={setTargets}
@@ -125,7 +127,7 @@ export function SceneWorkspace() {
               radiometry={link.radiometry}
             />
             <LinkBudgetCard
-              key={`${hydrated ? "stored" : "default"}-${revision}`}
+              key={`link-${formKey}`}
               link={link}
               onChange={setLinkBudget}
               budget={budget}
