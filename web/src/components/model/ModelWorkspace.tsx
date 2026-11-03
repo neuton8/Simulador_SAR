@@ -6,7 +6,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { pillLinkClass } from "@/components/glass/NavPill";
 import { useCatalog, useModelCatalog, useStageCatalog } from "@/lib/api/CatalogProvider";
 import type { ModelOut } from "@/lib/api/client";
-import { scenarioBranches, type ActiveBranches } from "@/lib/model/branches";
+import { sameOptions, scenarioBranches, type ActiveBranches } from "@/lib/model/branches";
 import { indexModel, NO_FILTERS, type ExploreFilters } from "@/lib/model/index";
 import { layoutModel } from "@/lib/model/layout";
 import { lightModel } from "@/lib/model/lighting";
@@ -21,7 +21,7 @@ import { StoryPanel } from "./StoryPanel";
 
 const FRAME =
   "fixed inset-x-4 top-24 bottom-4 overflow-hidden rounded-2xl border border-white/10 bg-[var(--color-canvas)]";
-const NO_OVERRIDES: Readonly<Record<string, string>> = {};
+const NO_OVERRIDES: ActiveBranches = {};
 const NO_LANES: ReadonlySet<string> = new Set();
 
 function Message({ children }: { children: ReactNode }) {
@@ -57,7 +57,7 @@ function ModelView({ model }: { model: ModelOut }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<ExploreFilters>(NO_FILTERS);
   const [allEdges, setAllEdges] = useState(false);
-  const [overrides, setOverrides] = useState<{ key: string; values: Record<string, string> }>({
+  const [overrides, setOverrides] = useState<{ key: string; values: ActiveBranches }>({
     key: "",
     values: NO_OVERRIDES,
   });
@@ -113,9 +113,9 @@ function ModelView({ model }: { model: ModelOut }) {
     if (collapsing && url.node !== null && index.nodes.get(url.node)?.lane === laneId) navigate({ node: null });
   };
   const setOption = (branch: string, option: string) => {
-    const values = { ...effectiveOverrides };
-    if (option === base[branch]) delete values[branch];
-    else values[branch] = option;
+    const values: Record<string, readonly string[]> = { ...effectiveOverrides };
+    if (sameOptions(base[branch], [option])) delete values[branch];
+    else values[branch] = [option];
     setOverrides({ key: baseKey, values });
   };
 

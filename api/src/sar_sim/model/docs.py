@@ -118,7 +118,7 @@ def _lane_diagram(graph: ModelGraph, ordered: list[Node], lane_id: str) -> str:
     for node in external:
         lines.append(f'  {mermaid_id(node.id)}["{node.title} ({lane_titles[node.lane]})"]')
     for edge in kept:
-        dotted = edge.branch or by_id[edge.source].branch or by_id[edge.target].branch
+        dotted = edge.branches or by_id[edge.source].branch or by_id[edge.target].branch
         arrow = "-.->" if dotted else "-->"
         lines.append(f"  {mermaid_id(edge.source)} {arrow} {mermaid_id(edge.target)}")
     if external:
@@ -147,8 +147,8 @@ def _edge_links(graph: ModelGraph, node: Node, incoming: bool) -> str:
             continue
         other = by_id[edge.source if incoming else edge.target]
         item = f"{_link(other)} (${edge.quantity}$)"
-        if edge.branch is not None:
-            item += f" [{_branch_label(graph, edge.branch)}]"
+        if edge.branches:
+            item += f" [{'; '.join(_branch_label(graph, tag) for tag in edge.branches)}]"
         items.append(item)
     return ", ".join(items)
 
@@ -179,6 +179,7 @@ def _node_section(graph: ModelGraph, node: Node) -> str:
         parts.append(
             f"Primitive `{meta.name}` · group {meta.group} · code `{meta.module}.{meta.name}` · "
             f"reference: {meta.reference or 'none'}"
+            + (f" · use in stage `{node.stage}`" if node.stage else "")
         )
         parts.append(node.role)
         parts.append(f"Function: {meta.summary}")

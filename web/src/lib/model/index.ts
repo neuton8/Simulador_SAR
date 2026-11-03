@@ -21,7 +21,7 @@ export interface ModelIndex {
   chapterOf: Map<string, number>;
   /** Note id -> the note. */
   notes: Map<string, ModelNoteOut>;
-  /** Primitive name -> node id (primitive nodes only). */
+  /** Primitive name -> its first node id (primitive nodes only; the FFT/IFFT have one node per block). */
   primitiveNode: Map<string, string>;
 }
 
@@ -47,7 +47,7 @@ export function indexModel(model: ModelOut): ModelIndex {
   });
   const primitiveNode = new Map<string, string>();
   for (const node of model.nodes) {
-    if (node.kind === "primitive" && node.primitive) primitiveNode.set(node.primitive, node.id);
+    if (node.kind === "primitive" && node.primitive && !primitiveNode.has(node.primitive)) primitiveNode.set(node.primitive, node.id);
   }
   return {
     nodes,

@@ -93,7 +93,10 @@ class ModelBranchOptionOut(BaseModel):
 
 
 class ModelBranchOut(BaseModel):
-    """A scenario choice (a stage param) that switches part of the chain."""
+    """A scenario choice that switches part of the chain.
+
+    A stage param, or (empty param) whether a block is in the processing graph.
+    """
 
     id: str
     title: str
@@ -146,12 +149,15 @@ class ModelNodeOut(BaseModel):
 
 
 class ModelEdgeOut(BaseModel):
-    """The target's equation uses the quantity (a LaTeX symbol) the source produces."""
+    """The target's equation uses the quantity (a LaTeX symbol) the source produces.
+
+    Active when all of ``branches`` are.
+    """
 
     source: str
     target: str
     quantity: str
-    branch: ModelBranchTagOut | None
+    branches: list[ModelBranchTagOut]
 
 
 class ModelChapterOut(BaseModel):

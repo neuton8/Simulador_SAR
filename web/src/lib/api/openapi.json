@@ -1541,7 +1541,7 @@
         "type": "object"
       },
       "ModelBranchOut": {
-        "description": "A scenario choice (a stage param) that switches part of the chain.",
+        "description": "A scenario choice that switches part of the chain.\n\nA stage param, or (empty param) whether a block is in the processing graph.",
         "properties": {
           "id": {
             "title": "Id",
@@ -1637,17 +1637,14 @@
         "type": "object"
       },
       "ModelEdgeOut": {
-        "description": "The target's equation uses the quantity (a LaTeX symbol) the source produces.",
+        "description": "The target's equation uses the quantity (a LaTeX symbol) the source produces.\n\nActive when all of ``branches`` are.",
         "properties": {
-          "branch": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelBranchTagOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/ModelBranchTagOut"
+            },
+            "title": "Branches",
+            "type": "array"
           },
           "quantity": {
             "title": "Quantity",
@@ -1666,7 +1663,7 @@
           "source",
           "target",
           "quantity",
-          "branch"
+          "branches"
         ],
         "title": "ModelEdgeOut",
         "type": "object"

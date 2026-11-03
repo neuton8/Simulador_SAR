@@ -177,6 +177,123 @@ NOTES: tuple[Note, ...] = (
             r"analysis measures the real one."
         ),
     ),
+    Note(
+        "no_src",
+        "assumption",
+        "No secondary range compression",
+        (
+            r"Neither RDA applies a secondary range compression (SRC): the range-azimuth "
+            r"coupling of the exact range history in the raw data is left uncorrected, so the "
+            r"range focus degrades as the squint, the bandwidth or the aperture grow (Cumming & "
+            r"Wong ch. 6)."
+        ),
+    ),
+    Note(
+        "parabolic_rcm",
+        "assumption",
+        "Parabolic range migration",
+        (
+            r"The RDA corrects $\Delta R(f_\eta) = \lambda^2 R_0 f_\eta^2/(8V_r^2)$, the "
+            r"parabolic approximation of the hyperbolic range history (Cumming & Wong eq. "
+            r"6.25). The Squinted RDA removes the exact migration left after its correction "
+            r"instead."
+        ),
+    ),
+    Note(
+        "azimuth_filter_fm_rate",
+        "assumption",
+        "Azimuth filter from the FM rate",
+        (
+            r"The RDA's azimuth filter $\exp\{-j\pi f_\eta^2/K_a\}$ is the stationary-phase "
+            r"spectrum of a linear azimuth chirp of rate $K_a$, fitted at $f_{\eta c}$; the rest "
+            r"of the hyperbolic phase is not matched and leaves a small azimuth shift (0.13 m in "
+            r"the default scene). The Squinted RDA uses the exact phase."
+        ),
+    ),
+    Note(
+        "known_doppler",
+        "assumption",
+        "Doppler parameters from the geometry",
+        (
+            r"The Doppler centroid $f_{\eta c}$ and the FM rate $K_a$ are computed from the "
+            r"scenario geometry, not estimated from the data: no centroid estimation and no "
+            r"autofocus, so they are exact for the simulated straight track."
+        ),
+    ),
+    Note(
+        "sinc_interpolator",
+        "assumption",
+        "Sinc interpolator",
+        (
+            r"RCMC reads each range line at $\tau + 2\Delta R/c$ with an 8-tap sinc kernel "
+            r"tapered by a Kaiser window ($\beta = 2.5$) and normalised to unit gain; samples "
+            r"outside the range gate count as zero. Its small loss is not in the expected SNR."
+        ),
+    ),
+    Note(
+        "processed_doppler_band",
+        "assumption",
+        "Processed Doppler band",
+        (
+            r"The azimuth window spans $f_{\eta c} \pm \Delta f_{dop}/2$, the 3 dB Doppler band, "
+            r"and zeroes the rest of the PRF band, so the processed bandwidth, not the PRF, sets "
+            r"the azimuth resolution."
+        ),
+    ),
+    Note(
+        "squint_corrected_geometry",
+        "assumption",
+        "Squint-corrected geometry",
+        (
+            r"After the Squint correction each range column's $R_0$ is mapped back assuming its "
+            r"targets sit at the scene centre's along-track position, and a target focuses at "
+            r"its beam-centre crossing $(x_w, R_w)$: the image is skewed, a target at $x$ "
+            r"appearing $x\sin\theta_{r,c}$ farther in range."
+        ),
+    ),
+    Note(
+        "same_as_signal",
+        "assumption",
+        "Same as Signal",
+        (
+            r"Range compression follows Signal's window and matched filter, and Azimuth "
+            r"compression Signal's window, while their Same as Signal switch is on; switched "
+            r"off, the block uses its own choice and the model lights both options. The window "
+            r"parameters ($\beta$, $\bar{n}$, SLL) are always drawn as Signal's inputs."
+        ),
+    ),
+    Note(
+        "noise_floor_estimate",
+        "assumption",
+        "Noise floor estimate",
+        (
+            r"The noise floor is $\mathrm{median}|s|^2/\ln 2$ over $\pm 64$ samples per axis "
+            r"around the peak, without the 33-sample bands through every target ($|s|^2$ of "
+            r"circular Gaussian noise is exponential, with median $\ln 2$ times its mean)."
+        ),
+    ),
+    Note(
+        "zero_padding",
+        "assumption",
+        "Zero padding",
+        (
+            r"The Range and Azimuth FFT blocks pad every line to $N \ge 2n$ by default, so the "
+            r"matched-filter correlation does not wrap around; switched off, $N = n$ and the "
+            r"circular wrap shows. The equations draw the padded case."
+        ),
+    ),
+    Note(
+        "expected_image_snr",
+        "assumption",
+        "Expected image SNR",
+        (
+            r"The 2D analysis compares the measured SNR with "
+            r"$\mathrm{SNR}_{exp} = \mathrm{SNR}_{img} + L_r + L_a$, the ideal image SNR of the "
+            r"link budget plus the SNR losses that Range compression and Azimuth compression "
+            r"record. The app adds them; a cut aperture and the RCMC interpolation are not "
+            r"included."
+        ),
+    ),
     # Constraints
     Note(
         "sampling_vs_bandwidth",
@@ -250,6 +367,16 @@ NOTES: tuple[Note, ...] = (
         (
             r"Receiver noise is only allowed in the radar-equation radiometry, where amplitudes "
             r"are in $\sqrt{\mathrm{W}}$ and $N = kT_{sys}B$ has the same unit."
+        ),
+    ),
+    Note(
+        "peak_search",
+        "constraint",
+        "Peak search radius",
+        (
+            r"The 2D analysis looks for each target's peak within 32 samples of its expected "
+            r"position on each axis, and the $M \times M$ chip around the peak must fit inside "
+            r"the image; otherwise the target is reported as not analysed."
         ),
     ),
 )

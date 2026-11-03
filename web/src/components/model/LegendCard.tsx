@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ModelOut, PrimitiveOut } from "@/lib/api/client";
-import type { ActiveBranches } from "@/lib/model/branches";
+import { sameOptions, type ActiveBranches } from "@/lib/model/branches";
 import { BranchBadge, NoteBadge, REVIEW_LABEL, ReviewDot } from "./Badges";
 
 const OPEN_KEY = "sar-sim:model-legend-open";
@@ -59,7 +59,7 @@ export function LegendCard({
 }) {
   const [open, setOpen] = useState(readOpen);
   const [listed, setListed] = useState<ReadonlySet<"unplaced" | "unused">>(new Set());
-  const changed = model.branches.some((branch) => active[branch.id] !== base[branch.id]);
+  const changed = model.branches.some((branch) => !sameOptions(active[branch.id], base[branch.id]));
   const reviewed = model.nodes.filter((n) => n.review.status !== "unreviewed").length;
   const issues = model.nodes.filter((n) => n.review.status === "issue").length;
 
@@ -109,24 +109,25 @@ export function LegendCard({
               <div key={branch.id} className="space-y-1">
                 <p>
                   {branch.title}
-                  {active[branch.id] !== base[branch.id] && <span className="ml-1.5 text-sky-300">view only</span>}
+                  {!sameOptions(active[branch.id], base[branch.id]) && <span className="ml-1.5 text-sky-300">view only</span>}
                 </p>
                 <div className="flex flex-wrap gap-1">
-                  {branch.options.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={active[branch.id] === option.id}
-                      onClick={() => onOption(branch.id, option.id)}
-                      className={`rounded-full border border-white/15 px-2 py-0.5 text-[11px] transition-colors ${
-                        active[branch.id] === option.id
-                          ? "bg-white/15 text-white"
-                          : "text-[var(--color-muted)] hover:text-white"
-                      }`}
-                    >
-                      {option.title}
-                    </button>
-                  ))}
+                  {branch.options.map((option) => {
+                    const on = active[branch.id]?.includes(option.id) ?? true;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => onOption(branch.id, option.id)}
+                        className={`rounded-full border border-white/15 px-2 py-0.5 text-[11px] transition-colors ${
+                          on ? "bg-white/15 text-white" : "text-[var(--color-muted)] hover:text-white"
+                        }`}
+                      >
+                        {option.title}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}

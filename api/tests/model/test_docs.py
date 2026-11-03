@@ -35,14 +35,19 @@ def test_structure():
         "### 10. Presum",
         "#### Chirp",
         "#### Stop-and-go",
-        "Used by a stage but not yet in the graph (29)",
-        "4 ok, 0 issue, 134 unreviewed, of 138 nodes.",
+        "### 11. Range FFT",
+        "### 19. Point-target analysis",
+        "#### Range FFT",
+        "use in stage `range_fft`",
+        "Every primitive used by a stage is in the graph.",
+        "4 ok, 0 issue, 170 unreviewed, of 174 nodes.",
+        "[Azimuth presum: k = 1; Receiver noise: Off]",
         "`separable_islr_2d`",
     ):
         assert fragment in text
-    # The overview plus Signal, Antenna, Geometry, Radiometry, Sampling, Echo, Range processing
-    # and Quality.
-    assert text.count("```mermaid") == 9
+    # The overview plus Signal, Antenna, Geometry, Radiometry, Sampling, Echo, Range processing,
+    # Azimuth processing and Quality.
+    assert text.count("```mermaid") == 10
     assert text.endswith("\n")
     assert not text.endswith("\n\n")
 

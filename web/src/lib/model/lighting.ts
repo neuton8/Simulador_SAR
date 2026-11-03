@@ -1,5 +1,5 @@
 import type { ModelEdgeOut, ModelOut } from "@/lib/api/client";
-import { isActive, type ActiveBranches } from "./branches";
+import { allActive, isActive, type ActiveBranches } from "./branches";
 import {
   downstream,
   filtersActive,
@@ -152,7 +152,7 @@ export function lightModel(model: ModelOut, index: ModelIndex, input: LightInput
   }
   const edges = model.edges.map((edge, i): EdgeLook => {
     const draft = drafts.edges[i];
-    const inactive = !isActive(edge.branch, input.active);
+    const inactive = !allActive(edge.branches, input.active);
     return {
       level: inactive ? dim(draft.level) : draft.level,
       tone: draft.tone,

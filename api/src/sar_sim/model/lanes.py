@@ -16,7 +16,26 @@ LANES: tuple[Lane, ...] = (
 )
 
 # Where the app sets an input parameter.
-INPUT_GROUPS: tuple[str, ...] = ("Signal", "Antenna", "Scene", "Link budget", "Raw data block")
+INPUT_GROUPS: tuple[str, ...] = (
+    "Signal",
+    "Antenna",
+    "Scene",
+    "Link budget",
+    "Raw data block",
+    "Processing blocks",
+)
+
+WINDOW_OPTIONS: tuple[BranchOption, ...] = (
+    BranchOption("rectangular", "Rectangular"),
+    BranchOption("kaiser", "Kaiser"),
+    BranchOption("hamming", "Hamming"),
+    BranchOption("hann", "Hann"),
+    BranchOption("taylor", "Taylor"),
+)
+REFERENCE_OPTIONS: tuple[BranchOption, ...] = (
+    BranchOption("per_bin", "Per range bin"),
+    BranchOption("scene_centre", "Scene centre"),
+)
 
 BRANCHES: tuple[Branch, ...] = (
     Branch(
@@ -57,25 +76,29 @@ BRANCHES: tuple[Branch, ...] = (
         "flight_start",
         (BranchOption("auto", "Auto"), BranchOption("manual", "Manual")),
     ),
-    Branch(
-        "window",
-        "Window",
-        "point_target_analysis",
-        "window",
-        (
-            BranchOption("rectangular", "Rectangular"),
-            BranchOption("kaiser", "Kaiser"),
-            BranchOption("hamming", "Hamming"),
-            BranchOption("hann", "Hann"),
-            BranchOption("taylor", "Taylor"),
-        ),
-    ),
+    Branch("window", "Window", "point_target_analysis", "window", WINDOW_OPTIONS),
     Branch(
         "filter_design",
         "Matched filter",
         "point_target_analysis",
         "filter_design",
         (BranchOption("replica", "Replica"), BranchOption("analytic", "Analytic")),
+    ),
+    Branch("azimuth_window", "Azimuth window", "azimuth_compression", "window", WINDOW_OPTIONS),
+    Branch(
+        "squint",
+        "Squint correction",
+        "squint_correction",
+        "",
+        (BranchOption("off", "Off (RDA)"), BranchOption("on", "On (Squinted RDA)")),
+    ),
+    Branch("rcmc_reference", "RCMC reference range", "rcmc", "reference_range", REFERENCE_OPTIONS),
+    Branch(
+        "azimuth_reference",
+        "Azimuth reference range",
+        "azimuth_compression",
+        "reference_range",
+        REFERENCE_OPTIONS,
     ),
 )
 
@@ -85,6 +108,7 @@ NORMALIZED = BranchTag("radiometry", "normalized")
 RADAR = BranchTag("radiometry", "radar_equation")
 NOISE_OFF = BranchTag("noise", "off")
 NOISE_ON = BranchTag("noise", "on")
+PRESUM_OFF = BranchTag("presum", "off")
 PRESUM_ON = BranchTag("presum", "on")
 MANUAL_FLIGHT = BranchTag("flight", "manual")
 RECTANGULAR_WINDOW = BranchTag("window", "rectangular")
@@ -94,3 +118,14 @@ HANN_WINDOW = BranchTag("window", "hann")
 TAYLOR_WINDOW = BranchTag("window", "taylor")
 REPLICA = BranchTag("filter_design", "replica")
 ANALYTIC = BranchTag("filter_design", "analytic")
+AZ_RECTANGULAR_WINDOW = BranchTag("azimuth_window", "rectangular")
+AZ_KAISER_WINDOW = BranchTag("azimuth_window", "kaiser")
+AZ_HAMMING_WINDOW = BranchTag("azimuth_window", "hamming")
+AZ_HANN_WINDOW = BranchTag("azimuth_window", "hann")
+AZ_TAYLOR_WINDOW = BranchTag("azimuth_window", "taylor")
+SQUINT_OFF = BranchTag("squint", "off")
+SQUINT_ON = BranchTag("squint", "on")
+RCMC_PER_BIN = BranchTag("rcmc_reference", "per_bin")
+RCMC_SCENE_CENTRE = BranchTag("rcmc_reference", "scene_centre")
+AZ_PER_BIN = BranchTag("azimuth_reference", "per_bin")
+AZ_SCENE_CENTRE = BranchTag("azimuth_reference", "scene_centre")

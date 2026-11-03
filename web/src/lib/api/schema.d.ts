@@ -958,7 +958,9 @@ export interface components {
         };
         /**
          * ModelBranchOut
-         * @description A scenario choice (a stage param) that switches part of the chain.
+         * @description A scenario choice that switches part of the chain.
+         *
+         *     A stage param, or (empty param) whether a block is in the processing graph.
          */
         ModelBranchOut: {
             /** Id */
@@ -1001,9 +1003,12 @@ export interface components {
         /**
          * ModelEdgeOut
          * @description The target's equation uses the quantity (a LaTeX symbol) the source produces.
+         *
+         *     Active when all of ``branches`` are.
          */
         ModelEdgeOut: {
-            branch: components["schemas"]["ModelBranchTagOut"] | null;
+            /** Branches */
+            branches: components["schemas"]["ModelBranchTagOut"][];
             /** Quantity */
             quantity: string;
             /** Source */

@@ -2,7 +2,8 @@ import dataclasses
 
 import pytest
 
-from sar_sim.core.registry import get_stage
+from sar_sim.core.registry import list_stages
+from sar_sim.model.chapters import BLOCK_STORIES
 from sar_sim.model.graph import (
     build_model,
     placed_primitives,
@@ -10,19 +11,6 @@ from sar_sim.model.graph import (
     validate_model,
 )
 from sar_sim.model.types import BranchTag, Edge, Node, Note, Review
-
-PLACED_STAGES = (
-    "raw_data_source",
-    "raw_data",
-    "raw_data_grid",
-    "signal_design",
-    "point_target_analysis",
-    "phase_error_analysis",
-    "antenna_design",
-    "antenna_pattern",
-    "scene_geometry",
-    "link_budget",
-)
 
 
 def _replace_node(graph, node_id, **changes):
@@ -33,24 +21,24 @@ class TestBuildModel:
     def test_counts(self):
         g = build_model()
         assert len(g.lanes) == 10
-        assert len(g.branches) == 7
-        assert len(g.notes) == 25
-        assert len(g.nodes) == 138
-        assert len(g.edges) == 338
-        assert len(g.chapters) == 10
+        assert len(g.branches) == 11
+        assert len(g.notes) == 37
+        assert len(g.nodes) == 174
+        assert len(g.edges) == 487
+        assert len(g.chapters) == 19
         assert len(g.reviews) == 4
 
     def test_kinds(self):
         kinds = [n.kind for n in build_model().nodes]
-        assert kinds.count("input") == 31
-        assert kinds.count("primitive") == 104
-        assert kinds.count("step") == 3
+        assert kinds.count("input") == 34
+        assert kinds.count("primitive") == 135
+        assert kinds.count("step") == 5
 
     def test_cached(self):
         assert build_model() is build_model()
 
     def test_primitives_placed(self):
-        expected = set().union(*(set(get_stage(stage).primitives) for stage in PLACED_STAGES))
+        expected = {name for stage in list_stages() for name in stage.primitives}
         assert placed_primitives(build_model()) == expected
 
     def test_review_default(self):
@@ -64,7 +52,7 @@ class TestBuildModel:
             window = f"{option}_window"
             assert nodes[window].branch is None
             for target in ("replica_matched_filter", "analytic_matched_filter"):
-                assert edges[(window, target)].branch == BranchTag("window", option)
+                assert edges[(window, target)].branches == (BranchTag("window", option),)
 
     def test_filter_design_tags_the_filters(self):
         nodes = {n.id: n for n in build_model().nodes}
@@ -99,6 +87,15 @@ class TestBuildModel:
             "link_budget",
             "raw_data",
             "presum",
+            "range_fft",
+            "range_compression",
+            "squint_correction",
+            "range_ifft",
+            "azimuth_fft",
+            "rcmc",
+            "azimuth_compression",
+            "azimuth_ifft",
+            "point_target_analysis_2d",
         ]
 
     def test_signal_inputs(self):
@@ -123,6 +120,91 @@ class TestBuildModel:
         assert nodes["input.kaiser_beta"].branch == BranchTag("window", "kaiser")
         assert nodes["input.taylor_nbar"].branch == BranchTag("window", "taylor")
         assert nodes["input.taylor_sidelobe_level"].branch == BranchTag("window", "taylor")
+
+    def test_transform_nodes_per_block(self):
+        nodes = build_model().nodes
+        forward = {n.id: n.stage for n in nodes if n.primitive == "fourier_transform_axis"}
+        assert forward == {
+            "fourier_transform_axis.range": "range_fft",
+            "fourier_transform_axis.azimuth": "azimuth_fft",
+        }
+        inverse = {n.id: n.stage for n in nodes if n.primitive == "inverse_fourier_transform_axis"}
+        assert inverse == {
+            "inverse_fourier_transform_axis.range": "range_ifft",
+            "inverse_fourier_transform_axis.azimuth": "azimuth_ifft",
+        }
+
+    def test_window_edges_of_the_compression_blocks(self):
+        edges = {(e.source, e.target): e for e in build_model().edges}
+        for option in ("rectangular", "kaiser", "hamming", "hann", "taylor"):
+            window = f"{option}_window"
+            range_edge = edges[(window, "matched_filter_snr_loss")]
+            assert range_edge.branches == (BranchTag("window", option),)
+            azimuth_edge = edges[(window, "step.doppler_band")]
+            assert azimuth_edge.branches == (BranchTag("azimuth_window", option),)
+
+    def test_squint_branch_tags_the_models(self):
+        nodes = {n.id: n for n in build_model().nodes}
+        on = (
+            "range_walk_correction",
+            "squint_corrected_closest_range",
+            "squint_corrected_range_migration",
+            "squint_corrected_azimuth_matched_filter",
+            "squint_corrected_position",
+        )
+        for node_id in on:
+            assert nodes[node_id].branch == BranchTag("squint", "on")
+        for node_id in ("range_cell_migration", "azimuth_matched_filter"):
+            assert nodes[node_id].branch == BranchTag("squint", "off")
+
+    def test_edges_with_several_tags(self):
+        edges = {(e.source, e.target): e for e in build_model().edges}
+        sum_edge = edges[("step.sum_targets", "fourier_transform_axis.range")]
+        assert sum_edge.branches == (BranchTag("presum", "off"), BranchTag("noise", "off"))
+        fm_edge = edges[("slant_range_of_delay", "azimuth_fm_rate")]
+        assert fm_edge.branches == (
+            BranchTag("azimuth_reference", "per_bin"),
+            BranchTag("squint", "off"),
+        )
+
+    def test_reference_range_edges(self):
+        edges = {(e.source, e.target): e for e in build_model().edges}
+        per_bin = edges[("slant_range_of_delay", "range_cell_migration")]
+        assert per_bin.branches == (BranchTag("rcmc_reference", "per_bin"),)
+        centre = edges[("closest_approach_range", "range_cell_migration")]
+        assert centre.branches == (BranchTag("rcmc_reference", "scene_centre"),)
+
+    def test_block_branch(self):
+        branch = next(b for b in build_model().branches if b.id == "squint")
+        assert (branch.stage, branch.param) == ("squint_correction", "")
+        assert [o.id for o in branch.options] == ["off", "on"]
+
+    def test_processing_chapters(self):
+        chapters = {c.id: c for c in build_model().chapters}
+        assert chapters["range_fft"].nodes == ("padded_length", "fourier_transform_axis.range")
+        assert chapters["azimuth_ifft"].nodes == ("inverse_fourier_transform_axis.azimuth",)
+        analysis = chapters["point_target_analysis_2d"].nodes
+        assert analysis[:3] == (
+            "input.chip_size_2d",
+            "input.upsample_factor_2d",
+            "input.main_lobe_factor_2d",
+        )
+        assert "step.geometric_error" in analysis
+        assert "step.doppler_band" in chapters["azimuth_compression"].nodes
+        assert "fourier_transform_axis.range" not in chapters["azimuth_fft"].nodes
+        for block, story in BLOCK_STORIES.items():
+            assert chapters[block].decide == story.decide
+            assert chapters[block].notes == story.notes
+
+    def test_processing_inputs(self):
+        nodes = {n.id: n for n in build_model().nodes}
+        for param in ("chip_size", "upsample_factor", "main_lobe_factor"):
+            node = nodes[f"input.{param}_2d"]
+            assert (node.group, node.stage, node.param) == (
+                "Processing blocks",
+                "point_target_analysis_2d",
+                param,
+            )
 
 
 class TestValidation:
@@ -264,3 +346,55 @@ class TestValidation:
         )
         with pytest.raises(ValueError, match="Unknown branch tag"):
             validate_model(bad)
+
+    def test_repeated_primitive_without_stage(self):
+        bad = self._bad(
+            nodes=_replace_node(build_model(), "fourier_transform_axis.range", stage="")
+        )
+        with pytest.raises(ValueError, match="needs a distinct stage"):
+            validate_model(bad)
+
+    def test_repeated_primitive_same_stage(self):
+        bad = self._bad(
+            nodes=_replace_node(build_model(), "fourier_transform_axis.range", stage="azimuth_fft")
+        )
+        with pytest.raises(ValueError, match="needs a distinct stage"):
+            validate_model(bad)
+
+    def test_node_stage_without_the_primitive(self):
+        bad = self._bad(
+            nodes=_replace_node(build_model(), "fourier_transform_axis.range", stage="rcmc")
+        )
+        with pytest.raises(ValueError, match="does not use"):
+            validate_model(bad)
+
+    def test_edge_with_two_tags_of_one_branch(self):
+        g = build_model()
+        tags = (BranchTag("noise", "on"), BranchTag("noise", "off"))
+        bad = self._bad(edges=(*g.edges, Edge("chirp", "posp_spectrum", "x", branches=tags)))
+        with pytest.raises(ValueError, match="two tags of branch 'noise'"):
+            validate_model(bad)
+
+    def test_bad_edge_tag(self):
+        g = build_model()
+        tags = (BranchTag("squint", "maybe"),)
+        bad = self._bad(edges=(*g.edges, Edge("chirp", "posp_spectrum", "x", branches=tags)))
+        with pytest.raises(ValueError, match="Unknown branch tag squint:maybe on edge"):
+            validate_model(bad)
+
+    def test_block_branch_unknown_block(self):
+        g = build_model()
+        branches = tuple(
+            dataclasses.replace(b, stage="nope") if b.id == "squint" else b for b in g.branches
+        )
+        with pytest.raises(ValueError, match="unknown block 'nope'"):
+            validate_model(self._bad(branches=branches))
+
+    def test_block_branch_options(self):
+        g = build_model()
+        branches = tuple(
+            dataclasses.replace(b, options=b.options[::-1]) if b.id == "squint" else b
+            for b in g.branches
+        )
+        with pytest.raises(ValueError, match="options off and on"):
+            validate_model(self._bad(branches=branches))

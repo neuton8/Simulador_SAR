@@ -4,9 +4,10 @@ import functools
 import re
 from collections import Counter
 
+from sar_sim.core.blocks import get_block
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.registry import get_stage, list_primitives, list_stages
-from sar_sim.model.chapters import CHAPTERS
+from sar_sim.model.chapters import CHAPTERS, processing_chapters
 from sar_sim.model.lanes import BRANCHES, INPUT_GROUPS, LANES
 from sar_sim.model.nodes import EDGES, NODES
 from sar_sim.model.notes import NOTES
@@ -17,6 +18,7 @@ from sar_sim.model.types import (
     REVIEW_STATUSES,
     BranchTag,
     ModelGraph,
+    Node,
     Review,
 )
 
@@ -66,9 +68,10 @@ def validate_model(graph: ModelGraph) -> None:
     ------
     ValueError
         If lanes, branches, notes, nodes, edges, chapters or reviews break a rule: ids and
-        titles are unique, references resolve, every non-input node has an incoming edge,
-        every input an outgoing one, the graph has no cycle, every node is in a chapter and
-        every note is cited.
+        titles are unique, references resolve, a primitive has one node (or one per
+        block stage that uses it), every non-input node has an incoming edge, every input an
+        outgoing one, the graph has no cycle, every node is in a chapter and every note is
+        cited.
     """
     load_catalog()
     node_ids = {n.id for n in graph.nodes}
@@ -89,11 +92,21 @@ def validate_model(graph: ModelGraph) -> None:
         if branch.id in branch_ids:
             raise ValueError(f"Duplicate branch id {branch.id!r}.")
         branch_ids.add(branch.id)
-        params = _stage_params(branch.stage)
-        if params is None or branch.param not in params:
-            raise ValueError(
-                f"Branch {branch.id!r} refers to unknown param {branch.stage}.{branch.param}."
-            )
+        if branch.param:
+            params = _stage_params(branch.stage)
+            if params is None or branch.param not in params:
+                raise ValueError(
+                    f"Branch {branch.id!r} refers to unknown param {branch.stage}.{branch.param}."
+                )
+        else:
+            try:
+                get_block(branch.stage)
+            except KeyError:
+                raise ValueError(
+                    f"Branch {branch.id!r} refers to unknown block {branch.stage!r}."
+                ) from None
+            if [o.id for o in branch.options] != ["off", "on"]:
+                raise ValueError(f"Block branch {branch.id!r} must have the options off and on.")
         if len({o.id for o in branch.options}) < 2:
             raise ValueError(f"Branch {branch.id!r} needs at least two distinct options.")
     options = {b.id: {o.id for o in b.options} for b in graph.branches}
@@ -191,17 +204,29 @@ def validate_model(graph: ModelGraph) -> None:
             raise ValueError(f"Title {title!r} is used twice.")
         titles.add(title.lower())
 
-    # 6. Each primitive is in at most one node.
-    placed: dict[str, str] = {}
+    # 6. A primitive is in one node, or in one node per block stage that uses it.
+    placed: dict[str, list[Node]] = {}
     for node in graph.nodes:
         if node.kind != "primitive":
             continue
-        if node.primitive in placed:
+        if node.stage:
+            try:
+                used = get_stage(node.stage).primitives
+            except KeyError:
+                used = ()
+            if node.primitive not in used:
+                raise ValueError(
+                    f"Node {node.id!r} names stage {node.stage!r}, which does not use "
+                    f"{node.primitive!r}."
+                )
+        placed.setdefault(node.primitive, []).append(node)
+    for name, uses in placed.items():
+        stages = [n.stage for n in uses]
+        if len(uses) > 1 and ("" in stages or len(set(stages)) < len(stages)):
             raise ValueError(
-                f"Primitive {node.primitive!r} is placed in nodes "
-                f"{placed[node.primitive]!r} and {node.id!r}."
+                f"Primitive {name!r} is placed in nodes {uses[0].id!r} and {uses[1].id!r}; "
+                "a primitive with several nodes needs a distinct stage on each."
             )
-        placed[node.primitive] = node.id
 
     # 7. Edges.
     kinds = {n.id: n.kind for n in graph.nodes}
@@ -220,10 +245,13 @@ def validate_model(graph: ModelGraph) -> None:
             raise ValueError(f"Edge {label} needs a quantity.")
         if kinds[edge.target] == "input":
             raise ValueError(f"Edge {label} enters input node {edge.target!r}.")
-        if edge.branch is not None and not known_tag(edge.branch):
-            raise ValueError(
-                f"Unknown branch tag {edge.branch.branch}:{edge.branch.option} on edge {label}."
-            )
+        tagged: set[str] = set()
+        for tag in edge.branches:
+            if not known_tag(tag):
+                raise ValueError(f"Unknown branch tag {tag.branch}:{tag.option} on edge {label}.")
+            if tag.branch in tagged:
+                raise ValueError(f"Edge {label} has two tags of branch {tag.branch!r}.")
+            tagged.add(tag.branch)
 
     # 8. Connectivity.
     targets = {e.target for e in graph.edges}
@@ -313,7 +341,8 @@ def build_model() -> ModelGraph:
         If the declarations break a rule of ``validate_model``.
     """
     load_catalog()
-    graph = ModelGraph(LANES, BRANCHES, NOTES, NODES, EDGES, CHAPTERS, dict(REVIEWS))
+    chapters = CHAPTERS + processing_chapters(NODES)
+    graph = ModelGraph(LANES, BRANCHES, NOTES, NODES, EDGES, chapters, dict(REVIEWS))
     validate_model(graph)
     return graph
 

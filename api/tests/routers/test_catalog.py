@@ -154,11 +154,11 @@ def test_steps_have_reference():
 def test_model_in_catalog():
     model = client.get("/catalog").json()["model"]
     assert len(model["lanes"]) == 10
-    assert len(model["branches"]) == 7
-    assert len(model["notes"]) == 25
-    assert len(model["nodes"]) == 138
-    assert len(model["edges"]) == 338
-    assert len(model["chapters"]) == 10
+    assert len(model["branches"]) == 11
+    assert len(model["notes"]) == 37
+    assert len(model["nodes"]) == 174
+    assert len(model["edges"]) == 487
+    assert len(model["chapters"]) == 19
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]
     assert chirp["kind"] == "primitive"
@@ -174,5 +174,19 @@ def test_model_in_catalog():
     assert amplitude["step"] == "Amplitude: unitless or radar equation"
     assert amplitude["branch"] == {"branch": "radiometry", "option": "radar_equation"}
     assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
-    assert len(model["unplaced"]) == 29
+    assert model["unplaced"] == []
     assert model["chapters"][0]["id"] == "waveform"
+    assert model["chapters"][-1]["id"] == "point_target_analysis_2d"
+    transform = nodes["fourier_transform_axis.range"]
+    assert transform["primitive"] == "fourier_transform_axis"
+    assert transform["stage"] == "range_fft"
+    squint = next(b for b in model["branches"] if b["id"] == "squint")
+    assert squint["stage"] == "squint_correction"
+    assert squint["param"] == ""
+    edges = {(e["source"], e["target"]): e for e in model["edges"]}
+    sum_edge = edges[("step.sum_targets", "fourier_transform_axis.range")]
+    assert sum_edge["branches"] == [
+        {"branch": "presum", "option": "off"},
+        {"branch": "noise", "option": "off"},
+    ]
+    assert edges[("chirp", "point_target_echo")]["branches"] == []

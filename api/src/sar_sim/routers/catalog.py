@@ -85,7 +85,10 @@ def _model(graph: ModelGraph) -> ModelOut:
         nodes=[_node(graph, n) for n in graph.nodes],
         edges=[
             ModelEdgeOut(
-                source=e.source, target=e.target, quantity=e.quantity, branch=_tag(e.branch)
+                source=e.source,
+                target=e.target,
+                quantity=e.quantity,
+                branches=[ModelBranchTagOut(branch=t.branch, option=t.option) for t in e.branches],
             )
             for e in graph.edges
         ],

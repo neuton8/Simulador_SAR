@@ -6,7 +6,7 @@ import { PrimitiveEquation } from "@/components/equation/PrimitiveEquation";
 import { Tex } from "@/components/equation/Tex";
 import { TexText } from "@/components/equation/TexText";
 import type { ModelEdgeOut, ModelNodeKind, ModelNodeOut, ModelOut, PrimitiveOut, StageOut } from "@/lib/api/client";
-import { isActive, type ActiveBranches } from "@/lib/model/branches";
+import { allActive, isActive, type ActiveBranches } from "@/lib/model/branches";
 import type { ModelIndex } from "@/lib/model/index";
 import { REVIEW_LABEL, ReviewDot } from "./Badges";
 
@@ -18,6 +18,7 @@ const WORKSPACE: Record<string, string> = {
   Scene: "/scene",
   "Link budget": "/scene",
   "Raw data block": "/processing",
+  "Processing blocks": "/processing",
 };
 const HEADING = "text-[11px] tracking-wide text-[var(--color-muted)] uppercase";
 
@@ -55,7 +56,7 @@ function Neighbours({
           return (
             <li
               key={`${edge.source}->${edge.target}:${edge.quantity}`}
-              className={`flex items-center gap-2 text-xs ${isActive(edge.branch, active) ? "" : "text-[var(--color-muted)]"}`}
+              className={`flex items-center gap-2 text-xs ${allActive(edge.branches, active) ? "" : "text-[var(--color-muted)]"}`}
             >
               <Tex tex={edge.quantity} />
               <span aria-hidden>{end === "source" ? "←" : "→"}</span>
@@ -134,6 +135,7 @@ export function DetailsPanel({
       {node.kind === "primitive" && (
         <section>
           <p className="font-mono text-xs text-teal-300">{node.primitive}</p>
+          {stage && <p className="text-[var(--color-muted)]">Use in {stage.title}</p>}
           {primitive ? (
             <PrimitiveEquation entry={primitive} />
           ) : (

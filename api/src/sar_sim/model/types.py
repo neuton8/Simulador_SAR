@@ -31,7 +31,12 @@ class BranchOption:
 
 @dataclass(frozen=True)
 class Branch:
-    """A scenario choice (a stage param) that switches part of the chain."""
+    """A scenario choice that switches part of the chain.
+
+    Usually a param of ``stage``. An empty ``param`` makes it a block switch: ``stage`` names a
+    processing block and the options are ``off`` and ``on``, whether the scenario's processing
+    graph holds that block.
+    """
 
     id: str
     title: str
@@ -79,12 +84,15 @@ class Node:
 
 @dataclass(frozen=True)
 class Edge:
-    """The target's equation uses the quantity (a LaTeX symbol) the source produces."""
+    """The target's equation uses the quantity (a LaTeX symbol) the source produces.
+
+    ``branches`` lists the options this dataflow exists for; all of them must be active.
+    """
 
     source: str
     target: str
     quantity: str
-    branch: BranchTag | None = None
+    branches: tuple[BranchTag, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -95,6 +103,14 @@ class Chapter:
     title: str
     decide: str
     nodes: tuple[str, ...]
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BlockStory:
+    """The hand-written part of a processing chapter: what is decided and what to watch."""
+
+    decide: str
     notes: tuple[str, ...] = ()
 
 
@@ -130,13 +146,14 @@ def input_node(
     stage: str = "raw_data_source",
     branch: BranchTag | None = None,
     notes: tuple[str, ...] = (),
+    node_id: str = "",
 ) -> Node:
     """Declare an input node: a user-settable param of a stage, in the inputs lane.
 
     Parameters
     ----------
     param : str
-        Param name of ``stage``; the node id is ``input.{param}``.
+        Param name of ``stage``; the node id is ``input.{param}`` unless ``node_id`` is set.
     title : str
         Plain-text title (letters, digits, spaces, hyphens).
     group : str
@@ -151,6 +168,8 @@ def input_node(
         Branch option that makes the input active.
     notes : tuple of str, default ()
         Ids of the notes that affect the input.
+    node_id : str, default ""
+        Node id when two stages have a param of the same name (e.g. ``input.chip_size_2d``).
 
     Returns
     -------
@@ -158,7 +177,7 @@ def input_node(
         The node, not yet validated; ``validate_model`` checks it.
     """
     return Node(
-        id=f"input.{param}",
+        id=node_id or f"input.{param}",
         kind="input",
         title=title,
         lane="inputs",
@@ -181,13 +200,15 @@ def primitive_node(
     *,
     branch: BranchTag | None = None,
     notes: tuple[str, ...] = (),
+    node_id: str = "",
+    stage: str = "",
 ) -> Node:
     """Declare a primitive node: one registered primitive, one equation.
 
     Parameters
     ----------
     name : str
-        Primitive name; it is also the node id.
+        Primitive name; it is also the node id unless ``node_id`` is set.
     title : str
         Plain-text title (letters, digits, spaces, hyphens).
     lane : str
@@ -200,6 +221,11 @@ def primitive_node(
         Branch option that makes the node active.
     notes : tuple of str, default ()
         Ids of the notes that affect the node.
+    node_id : str, default ""
+        Node id of one use of a primitive that has a node per block, e.g.
+        ``fourier_transform_axis.range``.
+    stage : str, default ""
+        The block stage this use serves; set together with ``node_id``.
 
     Returns
     -------
@@ -207,13 +233,14 @@ def primitive_node(
         The node, not yet validated; ``validate_model`` checks it.
     """
     return Node(
-        id=name,
+        id=node_id or name,
         kind="primitive",
         title=title,
         lane=lane,
         order=order,
         role=role,
         primitive=name,
+        stage=stage,
         branch=branch,
         notes=notes,
     )

@@ -1,6 +1,16 @@
-"""The design story: the order in which a radar designer works, one chapter per decision."""
+"""The design story: the order in which a radar designer works, one chapter per decision.
 
-from sar_sim.model.types import Chapter
+The hand-written chapters run from the waveform to the raw data. The processing chapters are
+generated, one per block in the order of the registered pipelines, from ``BLOCK_STORIES``.
+"""
+
+from collections.abc import Sequence
+
+from sar_sim.core.blocks import get_block, list_blocks
+from sar_sim.core.pipelines import list_pipelines
+from sar_sim.core.registry import get_stage
+from sar_sim.model.lanes import LANES
+from sar_sim.model.types import BlockStory, Chapter, Node
 
 CHAPTERS: tuple[Chapter, ...] = (
     Chapter(
@@ -286,3 +296,157 @@ CHAPTERS: tuple[Chapter, ...] = (
         ("prf_vs_doppler", "matrix_cap"),
     ),
 )
+
+# What is decided in each processing block and what to watch; the chapter's order and nodes are
+# generated (see ``processing_chapters``).
+BLOCK_STORIES: dict[str, BlockStory] = {
+    "range_fft": BlockStory(
+        (
+            r"Nothing is chosen but the zero padding: every range line of the raw matrix is "
+            r"padded to $N \ge 2n$ samples and moved to range frequency $f_\tau$, where range "
+            r"compression is a product."
+        ),
+        ("zero_padding",),
+    ),
+    "range_compression": BlockStory(
+        (
+            r"Choose the window and the matched filter of the processor, by default Signal's. "
+            r"Every range line is multiplied by the same filter $H(f_\tau)$, so after the Range "
+            r"IFFT each echo is a peak about $1/B$ wide at $2R(\eta)/c$. The window costs an SNR "
+            r"loss $L_r$."
+        ),
+        ("same_as_signal", "window_on_reception", "no_src"),
+    ),
+    "squint_correction": BlockStory(
+        (
+            r"Only in the Squinted RDA: a linear phase in range frequency removes the range walk "
+            r"$V_r\sin\theta_{r,c}(\eta - \eta_{ref})$ and moves the Doppler centroid to 0 Hz. "
+            r"RCMC, azimuth compression and the analysis then use the exact models of the "
+            r"corrected geometry, and each target focuses at its beam-centre crossing."
+        ),
+        ("squint_corrected_geometry", "flat_earth"),
+    ),
+    "range_ifft": BlockStory(
+        r"Nothing is chosen: the inverse FFT returns every line to fast time and drops the "
+        r"padded tail. Each target is now a thin line that follows its range migration."
+    ),
+    "azimuth_fft": BlockStory(
+        (
+            r"Nothing is chosen but the zero padding: the azimuth axis is centred on the Doppler "
+            r"centroid $f_{\eta c}$ (0 Hz after the Squint correction) so the band, sampled at "
+            r"the PRF, stays in one piece, and every column moves to azimuth frequency $f_\eta$, "
+            r"the range-Doppler domain."
+        ),
+        ("prf_vs_doppler", "known_doppler", "zero_padding"),
+    ),
+    "rcmc": BlockStory(
+        (
+            r"Choose the reference range: per range bin ($R_0 = c\tau/2$) or the scene centre "
+            r"only. In the range-Doppler domain every target at one $R_0$ follows the same "
+            r"migration $\Delta R(f_\eta)$; a sinc interpolator removes it, so each target's "
+            r"energy returns to its range column."
+        ),
+        ("parabolic_rcm", "sinc_interpolator", "no_src"),
+    ),
+    "azimuth_compression": BlockStory(
+        (
+            r"Choose the azimuth window (by default Signal's) and the reference range of $K_a$. "
+            r"The window spans the Doppler band $\Delta f_{dop}$ around $f_{\eta c}$ and the "
+            r"matched filter $e^{-j\pi f_\eta^2/K_a}$ (the exact filter after the Squint "
+            r"correction) focuses each target; the beam and the window cost an SNR loss $L_a$."
+        ),
+        ("processed_doppler_band", "azimuth_filter_fm_rate", "same_as_signal", "known_doppler"),
+    ),
+    "azimuth_ifft": BlockStory(
+        r"Nothing is chosen: the inverse FFT returns every column to slow time, and each target "
+        r"is a focused point at its zero-Doppler time (at its beam-centre crossing after the "
+        r"Squint correction)."
+    ),
+    "point_target_analysis_2d": BlockStory(
+        (
+            r"Choose the chip size, the interpolation factor and the main-lobe width of the 2D "
+            r"measurement. Each target is found near its expected position, moved to baseband, "
+            r"interpolated and measured: IRW, PSLR and ISLR per axis, the 2D ISLR, the "
+            r"geometric error and, with receiver noise, the measured image SNR against the "
+            r"expected one."
+        ),
+        ("peak_search", "main_lobe_region", "noise_floor_estimate", "expected_image_snr"),
+    ),
+}
+
+
+def processing_block_order() -> list[str]:
+    """Return the blocks of every registered pipeline as one sequence, then the analysis blocks.
+
+    Pipelines are merged in ``list_pipelines`` order: a block not yet in the sequence goes right
+    after the block that precedes it in its pipeline. The analysis (sink) blocks follow in
+    ``list_blocks`` order. Call ``load_catalog`` first.
+
+    Returns
+    -------
+    list of str
+        Block names, each once.
+    """
+    merged: list[str] = []
+    for pipeline in list_pipelines():
+        position = -1
+        for name in pipeline.blocks:
+            if name in merged:
+                position = merged.index(name)
+            else:
+                position += 1
+                merged.insert(position, name)
+    merged.extend(b.name for b in list_blocks() if b.sink and b.name not in merged)
+    return merged
+
+
+def processing_chapters(nodes: Sequence[Node]) -> tuple[Chapter, ...]:
+    """Build one chapter per processing block, in ``processing_block_order``.
+
+    A chapter has the block's id and title, the decide text and notes of its ``BLOCK_STORIES``
+    entry, and the nodes its stage owns, in lane then order: the nodes of the stage's
+    primitives (for a primitive with a node per block, the node of this stage only), and the
+    step and input nodes declared with this stage.
+
+    Parameters
+    ----------
+    nodes : sequence of Node
+        Every node of the model.
+
+    Returns
+    -------
+    tuple of Chapter
+        The processing chapters.
+
+    Raises
+    ------
+    ValueError
+        If a block has no ``BLOCK_STORIES`` entry, or an entry names a block that is in no
+        pipeline and is no analysis block.
+    """
+    order = processing_block_order()
+    stale = sorted(set(BLOCK_STORIES) - set(order))
+    if stale:
+        raise ValueError(f"BLOCK_STORIES names blocks in no pipeline: {stale}.")
+    lane_rank = {lane.id: i for i, lane in enumerate(LANES)}
+    chapters = []
+    for name in order:
+        story = BLOCK_STORIES.get(name)
+        if story is None:
+            raise ValueError(
+                f"Block {name!r} has no chapter: add it to BLOCK_STORIES in "
+                "api/src/sar_sim/model/chapters.py."
+            )
+        meta = get_block(name)
+        used = set(get_stage(meta.stage).primitives)
+        members = [
+            n
+            for n in nodes
+            if (n.kind == "primitive" and n.primitive in used and n.stage in ("", meta.stage))
+            or (n.kind != "primitive" and n.stage == meta.stage)
+        ]
+        members.sort(key=lambda n: (lane_rank[n.lane], n.order))
+        chapters.append(
+            Chapter(name, meta.title, story.decide, tuple(n.id for n in members), story.notes)
+        )
+    return tuple(chapters)
