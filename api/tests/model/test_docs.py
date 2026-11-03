@@ -31,16 +31,18 @@ def test_structure():
     for fragment in (
         "## Design story",
         "### 1. Waveform",
-        "### 7. Presum",
+        "### 2. Pulse compression",
+        "### 10. Presum",
         "#### Chirp",
         "#### Stop-and-go",
-        "Used by a stage but not yet in the graph (91)",
-        "4 ok, 0 issue, 64 unreviewed, of 68 nodes.",
+        "Used by a stage but not yet in the graph (29)",
+        "4 ok, 0 issue, 134 unreviewed, of 138 nodes.",
         "`separable_islr_2d`",
     ):
         assert fragment in text
-    # The overview plus Signal, Antenna, Geometry, Radiometry, Sampling and Echo.
-    assert text.count("```mermaid") == 7
+    # The overview plus Signal, Antenna, Geometry, Radiometry, Sampling, Echo, Range processing
+    # and Quality.
+    assert text.count("```mermaid") == 9
     assert text.endswith("\n")
     assert not text.endswith("\n\n")
 

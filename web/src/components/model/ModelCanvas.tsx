@@ -38,6 +38,8 @@ export interface ModelCanvasProps {
   /** Pane or lane background. */
   onPaneClick: () => void;
   onToggleLane: (laneId: string) => void;
+  /** A click on an input chip of a card. */
+  onChipClick: (id: string) => void;
 }
 
 const NODE_TYPES = { equation: EquationNode, input: InputNode, lane: LaneNode, groupLabel: GroupLabelNode };
@@ -56,6 +58,7 @@ function Canvas({
   onNodeHover,
   onPaneClick,
   onToggleLane,
+  onChipClick,
 }: ModelCanvasProps) {
   const { fitView, setCenter, getZoom, getInternalNode } = useReactFlow();
   const initialized = useNodesInitialized();
@@ -110,7 +113,10 @@ function Canvas({
     return () => window.cancelAnimationFrame(frame);
   }, [initialized, pan, getInternalNode, getZoom, setCenter]);
 
-  const actions = useMemo(() => ({ toggleLane: onToggleLane }), [onToggleLane]);
+  const actions = useMemo(
+    () => ({ toggleLane: onToggleLane, selectNode: onChipClick }),
+    [onToggleLane, onChipClick],
+  );
 
   return (
     <ModelActions.Provider value={actions}>

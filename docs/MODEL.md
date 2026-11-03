@@ -18,9 +18,9 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 ### 1. Waveform
 
-**Decide.** Start from the range resolution: it fixes the bandwidth $B = |K|T$ ($\rho_r \approx 0.886\,c/2B$). The pulse length $T$ sets the energy per pulse, and the sampling rate $f_s$ must exceed $B$.
+**Decide.** Start from the range resolution: it fixes the bandwidth $B = |K|T$ ($\rho_r \approx 0.886\,c/2B$). The pulse length $T$ sets the energy per pulse, and the sampling rate $f_s$ must exceed $B$. The phase, the instantaneous frequency and the spectrum, the DFT against its stationary-phase form, show the chirp this gives.
 
-**Uses.** [Pulse duration](#pulse-duration), [Chirp rate](#chirp-rate), [Sampling rate](#sampling-rate), [Chirp](#chirp), [Bandwidth](#bandwidth)
+**Uses.** [Pulse duration](#pulse-duration), [Chirp rate](#chirp-rate), [Sampling rate](#sampling-rate), [Chirp](#chirp), [Bandwidth](#bandwidth), [Pulse samples](#pulse-samples), [Time axis](#time-axis), [Frequency axis](#frequency-axis), [Chirp phase](#chirp-phase), [Instantaneous frequency](#instantaneous-frequency), [Time-bandwidth product](#time-bandwidth-product), [Oversampling ratio](#oversampling-ratio), [3 dB resolution](#3-db-resolution), [Fourier transform](#fourier-transform), [POSP spectrum](#posp-spectrum)
 
 **Be aware.**
 
@@ -28,23 +28,48 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Large time-bandwidth product](#large-time-bandwidth-product) (constraint)
 - [Centred pulse](#centred-pulse) (assumption)
 
-### 2. Carrier and antenna
+### 2. Pulse compression
 
-**Decide.** The carrier $f_0$ fixes $\lambda$. The antenna size, or the array design, sets the beamwidth of each plane ($\theta \approx 0.886\,\lambda/D$), the two-way pattern that weights every echo and the gain $G$.
+**Decide.** Choose how the echo is compressed: a smoothing window (rectangular, Kaiser, Hamming, Hann or Taylor) and a matched filter built from the replica or analytically. One test echo is compressed and measured on an interpolated chip: the IRW and its broadening $\gamma_w$ against the sidelobes (PSLR, ISLR). A stronger window lowers the sidelobes and widens the main lobe.
 
-**Uses.** [Carrier frequency](#carrier-frequency), [Antenna length](#antenna-length), [Antenna height](#antenna-height), [Array design](#array-design), [Wavelength](#wavelength), [Beamwidth](#beamwidth), [Sinc first null](#sinc-first-null), [Element positions](#element-positions), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Taper efficiency](#taper-efficiency), [Directivity](#directivity), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Two-way pattern](#two-way-pattern)
+**Uses.** [Kaiser beta](#kaiser-beta), [Taylor n-bar](#taylor-n-bar), [Taylor sidelobe level](#taylor-sidelobe-level), [Target delay](#target-delay), [Chip size](#chip-size), [Upsampling factor](#upsampling-factor), [Main-lobe factor](#main-lobe-factor), [FFT length](#fft-length), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Replica matched filter](#replica-matched-filter), [Analytic matched filter](#analytic-matched-filter), [Pulse compression](#pulse-compression), [Peak index](#peak-index), [Interpolated chip](#interpolated-chip), [Peak magnitude](#peak-magnitude), [Peak position](#peak-position), [Peak phase](#peak-phase), [IRW](#irw), [IRW broadening](#irw-broadening), [Samples per resolution](#samples-per-resolution), [PSLR](#pslr), [ISLR](#islr)
+
+**Be aware.**
+
+- [Window on reception](#window-on-reception) (assumption)
+- [Main-lobe region](#main-lobe-region) (assumption)
+- [Large time-bandwidth product](#large-time-bandwidth-product) (constraint)
+
+### 3. Phase error
+
+**Decide.** Decide how far the matched filter's chirp rate may be off: an error $\Delta K$ leaves a quadratic phase error $\mathrm{QPE} = \pi\Delta K(T/2)^2$ at the band edge, which widens the IRW and raises the sidelobes (Cumming & Wong Fig. 3.14).
+
+**Uses.** [Chirp-rate error](#chirp-rate-error), [Quadratic phase error](#quadratic-phase-error), [Filter with phase error](#filter-with-phase-error), [Relative IRW broadening](#relative-irw-broadening)
+
+**Be aware.**
+
+- [Quadratic phase error model](#quadratic-phase-error-model) (assumption)
+- [Large time-bandwidth product](#large-time-bandwidth-product) (constraint)
+
+### 4. Carrier and antenna
+
+**Decide.** The carrier $f_0$ fixes $\lambda$. The antenna size, or the array design, sets the beamwidth of each plane ($\theta \approx 0.886\,\lambda/D$), the two-way pattern that weights every echo and the gain $G$. The full cuts with their sidelobes, the sidelobe ratios and any grating lobes show the antenna this gives.
+
+**Uses.** [Carrier frequency](#carrier-frequency), [Antenna length](#antenna-length), [Antenna height](#antenna-height), [Array design](#array-design), [Wavelength](#wavelength), [Beamwidth](#beamwidth), [Sinc first null](#sinc-first-null), [Element positions](#element-positions), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Taper efficiency](#taper-efficiency), [Directivity](#directivity), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Two-way pattern](#two-way-pattern), [Sinc pattern](#sinc-pattern), [Chebyshev weights](#chebyshev-weights), [Array factor](#array-factor), [Element factor](#element-factor), [Array pattern](#array-pattern), [Grating lobes](#grating-lobes), [Pattern sidelobe ratios](#pattern-sidelobe-ratios)
 
 **Be aware.**
 
 - [Main lobe only](#main-lobe-only) (assumption)
 - [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive) (assumption)
 - [Element spacing below a wavelength](#element-spacing-below-a-wavelength) (constraint)
+- [Real array weights](#real-array-weights) (assumption)
+- [Aperture-formula directivity](#aperture-formula-directivity) (assumption)
 
-### 3. Geometry and platform
+### 5. Geometry and platform
 
-**Decide.** Altitude and look angle place the beam on the ground ($G = H\tan\theta_l$, near and far edges); the squint tilts it forward or back; the velocity sets how fast the platform crosses each target. Each target then has its closest range $R_0$, its zero-Doppler time $\eta_{ca}$ and its range history $R(\eta)$.
+**Decide.** Altitude and look angle place the beam on the ground ($G = H\tan\theta_l$, near and far edges); the squint tilts it forward or back; the velocity sets how fast the platform crosses each target. Each target then has its closest range $R_0$, its zero-Doppler time $\eta_{ca}$ and its range history $R(\eta)$. The scene centre's $R_0$ and $R(\eta_c)$, the swath width and the footprint follow.
 
-**Uses.** [Altitude](#altitude), [Velocity](#velocity), [Look angle](#look-angle), [Squint](#squint), [Targets](#targets), [Ground range](#ground-range), [Beam edge angles](#beam-edge-angles), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Platform position](#platform-position), [Beam angles](#beam-angles), [Relative slow time](#relative-slow-time), [Range equation](#range-equation)
+**Uses.** [Altitude](#altitude), [Velocity](#velocity), [Look angle](#look-angle), [Squint](#squint), [Targets](#targets), [Ground range](#ground-range), [Beam edge angles](#beam-edge-angles), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Platform position](#platform-position), [Beam angles](#beam-angles), [Relative slow time](#relative-slow-time), [Range equation](#range-equation), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Swath width](#swath-width), [Nadir point](#nadir-point), [Footprint](#footprint), [Ground grid](#ground-grid)
 
 **Be aware.**
 
@@ -53,11 +78,22 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Targets inside the footprint](#targets-inside-the-footprint) (constraint)
 - [Point targets](#point-targets) (assumption)
 
-### 4. PRF and timing
+### 6. Resolution and synthetic aperture
 
-**Decide.** Choose the PRF: high enough to sample the Doppler bandwidth, low enough to leave a receive window $1/\mathrm{PRF} - T$ for all echoes. The pulses fired while a target is in the main lobe (or inside a manual flight) are recorded, and the range gate runs from the earliest to the latest echo.
+**Decide.** The resolutions follow from earlier choices: in range $\rho_r = c\rho_\tau/2$ from the bandwidth and the window's $\gamma_w$ (on the ground $\rho_r/\sin\theta_i$), in azimuth $\rho_a = L_a/2$ from the antenna length. A target stays in the beam for $T_a$ along a synthetic aperture $L_s$, and its Doppler sweeps at the rate $K_a$.
 
-**Uses.** [PRF](#prf), [Flight start](#flight-start), [Flight stop](#flight-stop), [Receive window](#receive-window), [Samples in window](#samples-in-window), [Main-lobe interval](#main-lobe-interval), [Pulse window](#pulse-window), [Flight pulse window](#flight-pulse-window), [Sample times](#sample-times), [Range gate](#range-gate), [Pulse support](#pulse-support)
+**Uses.** [3 dB resolution](#3-db-resolution), [Slant-range resolution](#slant-range-resolution), [Ground-range resolution](#ground-range-resolution), [Azimuth resolution](#azimuth-resolution), [Real-aperture resolution](#real-aperture-resolution), [Azimuth FM rate](#azimuth-fm-rate), [Exposure time](#exposure-time), [Synthetic aperture](#synthetic-aperture), [Aperture endpoints](#aperture-endpoints)
+
+**Be aware.**
+
+- [Handout aperture forms](#handout-aperture-forms) (assumption)
+- [Flat earth and straight track](#flat-earth-and-straight-track) (assumption)
+
+### 7. PRF and timing
+
+**Decide.** Choose the PRF: above the Doppler bandwidth $\Delta f_{dop}$ ($\alpha_{os,a} > 1$), low enough to leave a receive window $1/\mathrm{PRF} - T$ for the echo of the whole swath ($T_{echo}$, $N_{swath}$ samples). The pulses fired while a target is in the main lobe (or inside a manual flight) are recorded, and the range gate runs from the earliest to the latest echo.
+
+**Uses.** [PRF](#prf), [Flight start](#flight-start), [Flight stop](#flight-stop), [Receive window](#receive-window), [Samples in window](#samples-in-window), [Main-lobe interval](#main-lobe-interval), [Pulse window](#pulse-window), [Flight pulse window](#flight-pulse-window), [Sample times](#sample-times), [Range gate](#range-gate), [Pulse support](#pulse-support), [Doppler centroid](#doppler-centroid), [Doppler bandwidth](#doppler-bandwidth), [Azimuth oversampling](#azimuth-oversampling), [Window slant extent](#window-slant-extent), [Echo duration](#echo-duration), [Swath samples](#swath-samples), [Pulses in flight](#pulses-in-flight)
 
 **Be aware.**
 
@@ -65,19 +101,20 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Echoes fit the receive window](#echoes-fit-the-receive-window) (constraint)
 - [Pulses in flight not modelled](#pulses-in-flight-not-modelled) (assumption)
 
-### 5. Link budget
+### 8. Link budget
 
-**Decide.** Transmit power, losses and the target RCS give the received power $P_r$ at each pulse; the noise figure and the antenna temperature give the noise power $N = kT_{sys}B$. Their ratio is the SNR of one pulse (radar-equation radiometry only).
+**Decide.** Transmit power, losses and the target RCS give the received power $P_r$ at each pulse; the noise figure and the antenna temperature give the noise power $N = kT_{sys}B$. Their ratio is the SNR of one pulse (radar-equation radiometry only). With the range gain $|K|T^2$ and the azimuth gain $N_a$ it gives the ideal image SNR.
 
-**Uses.** [Transmit power](#transmit-power), [System loss](#system-loss), [Atmospheric attenuation](#atmospheric-attenuation), [Target RCS](#target-rcs), [Noise figure](#noise-figure), [Antenna temperature](#antenna-temperature), [Atmospheric loss](#atmospheric-loss), [Received power](#received-power), [Echo amplitude](#echo-amplitude), [System noise temperature](#system-noise-temperature), [Thermal noise power](#thermal-noise-power)
+**Uses.** [Transmit power](#transmit-power), [System loss](#system-loss), [Atmospheric attenuation](#atmospheric-attenuation), [Target RCS](#target-rcs), [Noise figure](#noise-figure), [Antenna temperature](#antenna-temperature), [Atmospheric loss](#atmospheric-loss), [Received power](#received-power), [Echo amplitude](#echo-amplitude), [System noise temperature](#system-noise-temperature), [Thermal noise power](#thermal-noise-power), [Pulse SNR](#pulse-snr), [Azimuth samples](#azimuth-samples), [Image SNR](#image-snr)
 
 **Be aware.**
 
 - [Homogeneous atmosphere](#homogeneous-atmosphere) (assumption)
 - [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive) (assumption)
 - [Demodulation gain in the amplitude](#demodulation-gain-in-the-amplitude) (assumption)
+- [Ideal image SNR](#ideal-image-snr) (assumption)
 
-### 6. Raw data
+### 9. Raw data
 
 **Decide.** Nothing new is chosen here: every earlier choice meets in the echo. Each target's echo is the chirp delayed by $2R(\eta)/c$, turned by the carrier phase $e^{-j4\pi f_0 R/c}$ and weighted by $A\,w$; the echoes add up and the receiver noise, when on, is added.
 
@@ -90,7 +127,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Noise needs the radar equation](#noise-needs-the-radar-equation) (constraint)
 - [Raw matrix size cap](#raw-matrix-size-cap) (constraint)
 
-### 7. Presum
+### 10. Presum
 
 **Decide.** Optionally choose a presum factor $k$: the pulses are low-pass filtered around the Doppler centroid and every $k$-th one is kept, cutting the matrix size by $k$. $\mathrm{PRF}/k$ must stay above the Doppler bandwidth.
 
@@ -107,32 +144,45 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 ```mermaid
 flowchart LR
-  inputs["Inputs (23)"]
-  signal["Signal (2)"]
-  antenna["Antenna (11)"]
-  geometry["Geometry (11)"]
-  radiometry["Radiometry (5)"]
-  sampling["Sampling (9)"]
+  inputs["Inputs (31)"]
+  signal["Signal (18)"]
+  antenna["Antenna (18)"]
+  geometry["Geometry (22)"]
+  radiometry["Radiometry (7)"]
+  sampling["Sampling (15)"]
   echo["Echo (7)"]
+  range_processing["Range processing (5)"]
+  quality["Quality (15)"]
   inputs --> signal
   inputs --> sampling
   inputs --> echo
   inputs --> antenna
   inputs --> geometry
   inputs --> radiometry
+  inputs --> range_processing
+  inputs --> quality
   signal --> radiometry
   signal --> echo
+  signal --> antenna
+  signal --> range_processing
+  signal --> quality
   antenna --> radiometry
   antenna --> geometry
   antenna --> sampling
   antenna --> echo
+  antenna --> signal
+  antenna --> quality
   geometry --> sampling
   geometry --> antenna
   geometry --> echo
   geometry --> radiometry
+  geometry --> quality
   sampling --> geometry
   sampling --> echo
+  sampling --> radiometry
   radiometry --> echo
+  range_processing --> quality
+  quality --> signal
 ```
 
 ### Signal lane
@@ -140,17 +190,106 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph signal [Signal]
+    chirp_num_samples["Pulse samples"]
+    fft_length["FFT length"]
+    time_axis["Time axis"]
+    frequency_axis["Frequency axis"]
     chirp["Chirp"]
+    chirp_phase["Chirp phase"]
+    instantaneous_frequency["Instantaneous frequency"]
     bandwidth["Bandwidth"]
+    time_bandwidth_product["Time-bandwidth product"]
+    oversampling_ratio["Oversampling ratio"]
+    resolution_3db["3 dB resolution"]
+    fourier_transform["Fourier transform"]
+    posp_spectrum["POSP spectrum"]
+    rectangular_window["Rectangular window"]
+    kaiser_window["Kaiser window"]
+    hamming_window["Hamming window"]
+    hann_window["Hann window"]
+    taylor_window["Taylor window"]
   end
+  element_positions["Element positions (Antenna)"]
+  array_factor["Array factor (Antenna)"]
+  taper_efficiency["Taper efficiency (Antenna)"]
   thermal_noise_power["Thermal noise power (Radiometry)"]
+  image_snr["Image SNR (Radiometry)"]
   point_target_echo["Point-target echo (Echo)"]
   ideal_receiver_filter["Receiver filter (Echo)"]
+  replica_matched_filter["Replica matched filter (Range processing)"]
+  analytic_matched_filter["Analytic matched filter (Range processing)"]
+  quadratic_phase_error_filter["Filter with phase error (Range processing)"]
+  pulse_compression["Pulse compression (Range processing)"]
+  interpolated_chip["Interpolated chip (Quality)"]
+  irw_broadening["IRW broadening (Quality)"]
+  slant_range_resolution["Slant-range resolution (Quality)"]
   bandwidth -.-> thermal_noise_power
   bandwidth -.-> ideal_receiver_filter
   chirp --> point_target_echo
+  chirp_num_samples --> fft_length
+  chirp_num_samples --> time_axis
+  fft_length --> time_axis
+  chirp_num_samples --> frequency_axis
+  fft_length --> frequency_axis
+  time_axis --> chirp
+  time_axis --> chirp_phase
+  chirp_phase --> instantaneous_frequency
+  time_axis --> instantaneous_frequency
+  chirp --> fourier_transform
+  time_axis --> fourier_transform
+  frequency_axis --> fourier_transform
+  frequency_axis --> posp_spectrum
+  time_axis --> rectangular_window
+  frequency_axis --> rectangular_window
+  bandwidth --> rectangular_window
+  time_axis --> kaiser_window
+  frequency_axis --> kaiser_window
+  bandwidth --> kaiser_window
+  time_axis --> hamming_window
+  frequency_axis --> hamming_window
+  bandwidth --> hamming_window
+  time_axis --> hann_window
+  frequency_axis --> hann_window
+  bandwidth --> hann_window
+  time_axis --> taylor_window
+  frequency_axis --> taylor_window
+  bandwidth --> taylor_window
+  rectangular_window -.-> array_factor
+  kaiser_window -.-> array_factor
+  hamming_window -.-> array_factor
+  hann_window -.-> array_factor
+  taylor_window -.-> array_factor
+  rectangular_window -.-> taper_efficiency
+  kaiser_window -.-> taper_efficiency
+  hamming_window -.-> taper_efficiency
+  hann_window -.-> taper_efficiency
+  taylor_window -.-> taper_efficiency
+  time_bandwidth_product -.-> image_snr
+  chirp -.-> replica_matched_filter
+  rectangular_window -.-> replica_matched_filter
+  kaiser_window -.-> replica_matched_filter
+  hamming_window -.-> replica_matched_filter
+  hann_window -.-> replica_matched_filter
+  taylor_window -.-> replica_matched_filter
+  frequency_axis -.-> analytic_matched_filter
+  rectangular_window -.-> analytic_matched_filter
+  kaiser_window -.-> analytic_matched_filter
+  hamming_window -.-> analytic_matched_filter
+  hann_window -.-> analytic_matched_filter
+  taylor_window -.-> analytic_matched_filter
+  frequency_axis --> quadratic_phase_error_filter
+  bandwidth --> quadratic_phase_error_filter
+  fourier_transform --> pulse_compression
+  time_axis --> interpolated_chip
+  resolution_3db --> slant_range_resolution
+  element_positions -.-> rectangular_window
+  element_positions -.-> kaiser_window
+  element_positions -.-> hamming_window
+  element_positions -.-> hann_window
+  element_positions -.-> taylor_window
+  irw_broadening --> resolution_3db
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class thermal_noise_power,point_target_echo,ideal_receiver_filter external
+  class element_positions,array_factor,taper_efficiency,thermal_noise_power,image_snr,point_target_echo,ideal_receiver_filter,replica_matched_filter,analytic_matched_filter,quadratic_phase_error_filter,pulse_compression,interpolated_chip,irw_broadening,slant_range_resolution external
 ```
 
 ### Antenna lane
@@ -161,28 +300,56 @@ flowchart TB
     wavelength["Wavelength"]
     beamwidth["Beamwidth"]
     sinc_support_angle["Sinc first null"]
+    sinc_pattern["Sinc pattern"]
     element_positions["Element positions"]
+    chebyshev_weights["Chebyshev weights"]
+    array_factor["Array factor"]
+    element_factor["Element factor"]
+    array_pattern["Array pattern"]
     array_main_lobe["Array main lobe"]
     equivalent_length["Equivalent length"]
+    grating_lobe_angles["Grating lobes"]
+    pattern_sidelobe_ratios["Pattern sidelobe ratios"]
     taper_efficiency["Taper efficiency"]
     aperture_directivity["Directivity"]
     sinc_beam_pattern["Sinc beam pattern"]
     array_beam_pattern["Array beam pattern"]
     two_way_pattern["Two-way pattern"]
   end
+  rectangular_window["Rectangular window (Signal)"]
+  kaiser_window["Kaiser window (Signal)"]
+  hamming_window["Hamming window (Signal)"]
+  hann_window["Hann window (Signal)"]
+  taylor_window["Taylor window (Signal)"]
   beam_edge_angles["Beam edge angles (Geometry)"]
+  footprint_boundary["Footprint (Geometry)"]
+  ground_grid["Ground grid (Geometry)"]
   beam_angles["Beam angles (Geometry)"]
   doppler_centroid["Doppler centroid (Geometry)"]
+  doppler_bandwidth["Doppler bandwidth (Geometry)"]
+  azimuth_fm_rate["Azimuth FM rate (Geometry)"]
+  exposure_time["Exposure time (Geometry)"]
+  synthetic_aperture_length["Synthetic aperture (Geometry)"]
   received_power["Received power (Radiometry)"]
   main_lobe_interval["Main-lobe interval (Sampling)"]
   range_gate["Range gate (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
+  azimuth_resolution["Azimuth resolution (Quality)"]
+  real_aperture_resolution["Real-aperture resolution (Quality)"]
+  rectangular_window -.-> array_factor
+  kaiser_window -.-> array_factor
+  hamming_window -.-> array_factor
+  hann_window -.-> array_factor
+  taylor_window -.-> array_factor
+  rectangular_window -.-> taper_efficiency
+  kaiser_window -.-> taper_efficiency
+  hamming_window -.-> taper_efficiency
+  hann_window -.-> taper_efficiency
+  taylor_window -.-> taper_efficiency
   wavelength -.-> beamwidth
-  wavelength -.-> aperture_directivity
+  wavelength --> aperture_directivity
   wavelength -.-> received_power
-  wavelength -.-> doppler_centroid
-  wavelength -.-> array_main_lobe
-  wavelength -.-> array_beam_pattern
+  wavelength --> doppler_centroid
   wavelength -.-> equivalent_length
   beamwidth -.-> sinc_support_angle
   beamwidth -.-> sinc_beam_pattern
@@ -191,8 +358,6 @@ flowchart TB
   array_main_lobe -.-> array_beam_pattern
   array_main_lobe -.-> main_lobe_interval
   array_main_lobe -.-> equivalent_length
-  element_positions -.-> array_main_lobe
-  element_positions -.-> array_beam_pattern
   sinc_support_angle -.-> main_lobe_interval
   taper_efficiency -.-> aperture_directivity
   aperture_directivity -.-> received_power
@@ -200,10 +365,43 @@ flowchart TB
   array_beam_pattern -.-> two_way_pattern
   two_way_pattern --> point_target_echo
   two_way_pattern --> range_gate
+  element_positions -.-> rectangular_window
+  element_positions -.-> kaiser_window
+  element_positions -.-> hamming_window
+  element_positions -.-> hann_window
+  element_positions -.-> taylor_window
+  beamwidth -.-> sinc_pattern
+  element_positions -.-> array_factor
+  wavelength -.-> array_factor
+  chebyshev_weights -.-> array_factor
+  wavelength -.-> element_factor
+  array_factor -.-> array_pattern
+  element_factor -.-> array_pattern
+  array_pattern -.-> array_main_lobe
+  array_pattern -.-> array_beam_pattern
+  wavelength -.-> grating_lobe_angles
+  sinc_pattern -.-> pattern_sidelobe_ratios
+  array_pattern -.-> pattern_sidelobe_ratios
+  sinc_support_angle -.-> pattern_sidelobe_ratios
+  array_main_lobe -.-> pattern_sidelobe_ratios
+  chebyshev_weights -.-> taper_efficiency
+  beamwidth -.-> footprint_boundary
+  array_main_lobe -.-> footprint_boundary
+  sinc_support_angle -.-> ground_grid
+  array_main_lobe -.-> ground_grid
+  equivalent_length -.-> doppler_bandwidth
+  wavelength --> azimuth_fm_rate
+  wavelength --> exposure_time
+  equivalent_length -.-> exposure_time
+  beamwidth -.-> synthetic_aperture_length
+  array_main_lobe -.-> synthetic_aperture_length
+  equivalent_length -.-> azimuth_resolution
+  beamwidth -.-> real_aperture_resolution
+  array_main_lobe -.-> real_aperture_resolution
   beam_angles -.-> sinc_beam_pattern
   beam_angles -.-> array_beam_pattern
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class beam_edge_angles,beam_angles,doppler_centroid,received_power,main_lobe_interval,range_gate,point_target_echo external
+  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,received_power,main_lobe_interval,range_gate,point_target_echo,azimuth_resolution,real_aperture_resolution external
 ```
 
 ### Geometry lane
@@ -213,32 +411,61 @@ flowchart TB
   subgraph geometry [Geometry]
     ground_range["Ground range"]
     beam_edge_angles["Beam edge angles"]
+    closest_approach_range["Closest-approach range"]
+    beam_center_range["Beam-centre range"]
+    swath_width["Swath width"]
     target_position["Target position"]
     target_closest_range["Closest range"]
     zero_doppler_time["Zero-Doppler time"]
     beam_center_crossing_time["Beam-centre crossing"]
     platform_position["Platform position"]
+    nadir_point["Nadir point"]
+    footprint_boundary["Footprint"]
+    ground_grid["Ground grid"]
     beam_angles["Beam angles"]
     relative_slow_time["Relative slow time"]
     range_equation["Range equation"]
     doppler_centroid["Doppler centroid"]
+    doppler_bandwidth["Doppler bandwidth"]
+    azimuth_fm_rate["Azimuth FM rate"]
+    exposure_time["Exposure time"]
+    synthetic_aperture_length["Synthetic aperture"]
+    synthetic_aperture_endpoints["Aperture endpoints"]
   end
   wavelength["Wavelength (Antenna)"]
   beamwidth["Beamwidth (Antenna)"]
+  sinc_support_angle["Sinc first null (Antenna)"]
   array_main_lobe["Array main lobe (Antenna)"]
+  equivalent_length["Equivalent length (Antenna)"]
   sinc_beam_pattern["Sinc beam pattern (Antenna)"]
   array_beam_pattern["Array beam pattern (Antenna)"]
   two_way_atmospheric_loss["Atmospheric loss (Radiometry)"]
   received_power["Received power (Radiometry)"]
+  echo_duration["Echo duration (Sampling)"]
+  pulses_in_flight["Pulses in flight (Sampling)"]
   main_lobe_interval["Main-lobe interval (Sampling)"]
   sample_times["Sample times (Sampling)"]
+  azimuth_samples["Azimuth samples (Sampling)"]
+  azimuth_oversampling["Azimuth oversampling (Sampling)"]
   range_gate["Range gate (Sampling)"]
   pulse_support["Pulse support (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
   presum_filter["Presum filter (Echo)"]
-  wavelength -.-> doppler_centroid
+  ground_range_resolution["Ground-range resolution (Quality)"]
+  real_aperture_resolution["Real-aperture resolution (Quality)"]
+  wavelength --> doppler_centroid
   beamwidth -.-> beam_edge_angles
   array_main_lobe -.-> beam_edge_angles
+  beamwidth -.-> footprint_boundary
+  array_main_lobe -.-> footprint_boundary
+  sinc_support_angle -.-> ground_grid
+  array_main_lobe -.-> ground_grid
+  equivalent_length -.-> doppler_bandwidth
+  wavelength --> azimuth_fm_rate
+  wavelength --> exposure_time
+  equivalent_length -.-> exposure_time
+  beamwidth -.-> synthetic_aperture_length
+  array_main_lobe -.-> synthetic_aperture_length
   beam_edge_angles --> ground_range
   ground_range --> target_position
   target_position --> target_closest_range
@@ -259,11 +486,35 @@ flowchart TB
   range_equation --> range_gate
   range_equation --> pulse_support
   doppler_centroid -.-> presum_filter
+  beam_edge_angles --> closest_approach_range
+  closest_approach_range --> beam_center_range
+  beam_center_range --> swath_width
+  ground_range --> swath_width
+  closest_approach_range --> beam_center_crossing_time
+  beam_center_crossing_time --> platform_position
+  platform_position --> nadir_point
+  platform_position --> footprint_boundary
+  platform_position --> ground_grid
+  ground_grid --> beam_angles
+  closest_approach_range --> azimuth_fm_rate
+  beam_center_range --> exposure_time
+  closest_approach_range --> synthetic_aperture_length
+  beam_center_crossing_time --> synthetic_aperture_endpoints
+  exposure_time --> synthetic_aperture_endpoints
+  platform_position --> synthetic_aperture_endpoints
+  beam_center_range --> echo_duration
+  beam_center_range --> pulses_in_flight
+  exposure_time --> azimuth_samples
+  doppler_bandwidth --> azimuth_oversampling
+  beam_center_range -.-> two_way_atmospheric_loss
+  beam_center_range -.-> received_power
+  beam_edge_angles --> ground_range_resolution
+  beam_center_range --> real_aperture_resolution
   main_lobe_interval --> platform_position
   sample_times --> relative_slow_time
   sample_times --> platform_position
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class wavelength,beamwidth,array_main_lobe,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,main_lobe_interval,sample_times,range_gate,pulse_support,point_target_echo,presum_filter external
+  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,point_target_echo,presum_filter,ground_range_resolution,real_aperture_resolution external
 ```
 
 ### Radiometry lane
@@ -276,25 +527,37 @@ flowchart TB
     step_amplitude["Echo amplitude"]
     system_noise_temperature["System noise temperature"]
     thermal_noise_power["Thermal noise power"]
+    pulse_snr["Pulse SNR"]
+    image_snr["Image SNR"]
   end
   bandwidth["Bandwidth (Signal)"]
+  time_bandwidth_product["Time-bandwidth product (Signal)"]
   wavelength["Wavelength (Antenna)"]
   aperture_directivity["Directivity (Antenna)"]
+  beam_center_range["Beam-centre range (Geometry)"]
   range_equation["Range equation (Geometry)"]
+  azimuth_samples["Azimuth samples (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
   step_receiver_noise["Add receiver noise (Echo)"]
   bandwidth -.-> thermal_noise_power
+  time_bandwidth_product -.-> image_snr
   wavelength -.-> received_power
   aperture_directivity -.-> received_power
   range_equation -.-> received_power
   range_equation -.-> two_way_atmospheric_loss
+  beam_center_range -.-> two_way_atmospheric_loss
+  beam_center_range -.-> received_power
+  azimuth_samples -.-> image_snr
   two_way_atmospheric_loss -.-> received_power
   received_power -.-> step_amplitude
   step_amplitude -.-> point_target_echo
   system_noise_temperature -.-> thermal_noise_power
   thermal_noise_power -.-> step_receiver_noise
+  received_power -.-> pulse_snr
+  thermal_noise_power -.-> pulse_snr
+  pulse_snr -.-> image_snr
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class bandwidth,wavelength,aperture_directivity,range_equation,point_target_echo,step_receiver_noise external
+  class bandwidth,time_bandwidth_product,wavelength,aperture_directivity,beam_center_range,range_equation,azimuth_samples,point_target_echo,step_receiver_noise external
 ```
 
 ### Sampling lane
@@ -303,11 +566,17 @@ flowchart TB
 flowchart TB
   subgraph sampling [Sampling]
     receive_window["Receive window"]
+    window_slant_extent["Window slant extent"]
     samples_in_window["Samples in window"]
+    echo_duration["Echo duration"]
+    swath_samples["Swath samples"]
+    pulses_in_flight["Pulses in flight"]
     main_lobe_interval["Main-lobe interval"]
     pulse_window["Pulse window"]
     flight_pulse_window["Flight pulse window"]
     sample_times["Sample times"]
+    azimuth_samples["Azimuth samples"]
+    azimuth_oversampling["Azimuth oversampling"]
     range_gate["Range gate"]
     pulse_support["Pulse support"]
     presum_window["Presum window"]
@@ -315,11 +584,15 @@ flowchart TB
   sinc_support_angle["Sinc first null (Antenna)"]
   array_main_lobe["Array main lobe (Antenna)"]
   two_way_pattern["Two-way pattern (Antenna)"]
+  beam_center_range["Beam-centre range (Geometry)"]
   target_closest_range["Closest range (Geometry)"]
   zero_doppler_time["Zero-Doppler time (Geometry)"]
   platform_position["Platform position (Geometry)"]
   relative_slow_time["Relative slow time (Geometry)"]
   range_equation["Range equation (Geometry)"]
+  doppler_bandwidth["Doppler bandwidth (Geometry)"]
+  exposure_time["Exposure time (Geometry)"]
+  image_snr["Image SNR (Radiometry)"]
   point_target_echo["Point-target echo (Echo)"]
   step_sum_targets["Sum over targets (Echo)"]
   step_receiver_noise["Add receiver noise (Echo)"]
@@ -331,6 +604,10 @@ flowchart TB
   zero_doppler_time --> main_lobe_interval
   range_equation --> range_gate
   range_equation --> pulse_support
+  beam_center_range --> echo_duration
+  beam_center_range --> pulses_in_flight
+  exposure_time --> azimuth_samples
+  doppler_bandwidth --> azimuth_oversampling
   receive_window --> samples_in_window
   samples_in_window --> range_gate
   main_lobe_interval --> pulse_window
@@ -347,8 +624,11 @@ flowchart TB
   presum_window -.-> presum_lines
   pulse_window -.-> presum_window
   flight_pulse_window -.-> presum_window
+  receive_window --> window_slant_extent
+  echo_duration --> swath_samples
+  azimuth_samples -.-> image_snr
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class sinc_support_angle,array_main_lobe,two_way_pattern,target_closest_range,zero_doppler_time,platform_position,relative_slow_time,range_equation,point_target_echo,step_sum_targets,step_receiver_noise,presum_lines external
+  class sinc_support_angle,array_main_lobe,two_way_pattern,beam_center_range,target_closest_range,zero_doppler_time,platform_position,relative_slow_time,range_equation,doppler_bandwidth,exposure_time,image_snr,point_target_echo,step_sum_targets,step_receiver_noise,presum_lines external
 ```
 
 ### Echo lane
@@ -397,6 +677,113 @@ flowchart TB
   class chirp,bandwidth,two_way_pattern,range_equation,doppler_centroid,step_amplitude,thermal_noise_power,range_gate,pulse_support,presum_window external
 ```
 
+### Range processing lane
+
+```mermaid
+flowchart TB
+  subgraph range_processing [Range processing]
+    replica_matched_filter["Replica matched filter"]
+    analytic_matched_filter["Analytic matched filter"]
+    quadratic_phase_error["Quadratic phase error"]
+    quadratic_phase_error_filter["Filter with phase error"]
+    pulse_compression["Pulse compression"]
+  end
+  frequency_axis["Frequency axis (Signal)"]
+  chirp["Chirp (Signal)"]
+  bandwidth["Bandwidth (Signal)"]
+  fourier_transform["Fourier transform (Signal)"]
+  rectangular_window["Rectangular window (Signal)"]
+  kaiser_window["Kaiser window (Signal)"]
+  hamming_window["Hamming window (Signal)"]
+  hann_window["Hann window (Signal)"]
+  taylor_window["Taylor window (Signal)"]
+  peak_index["Peak index (Quality)"]
+  interpolated_chip["Interpolated chip (Quality)"]
+  chirp -.-> replica_matched_filter
+  rectangular_window -.-> replica_matched_filter
+  kaiser_window -.-> replica_matched_filter
+  hamming_window -.-> replica_matched_filter
+  hann_window -.-> replica_matched_filter
+  taylor_window -.-> replica_matched_filter
+  frequency_axis -.-> analytic_matched_filter
+  rectangular_window -.-> analytic_matched_filter
+  kaiser_window -.-> analytic_matched_filter
+  hamming_window -.-> analytic_matched_filter
+  hann_window -.-> analytic_matched_filter
+  taylor_window -.-> analytic_matched_filter
+  frequency_axis --> quadratic_phase_error_filter
+  bandwidth --> quadratic_phase_error_filter
+  fourier_transform --> pulse_compression
+  replica_matched_filter -.-> quadratic_phase_error_filter
+  analytic_matched_filter -.-> quadratic_phase_error_filter
+  quadratic_phase_error --> quadratic_phase_error_filter
+  replica_matched_filter -.-> pulse_compression
+  analytic_matched_filter -.-> pulse_compression
+  quadratic_phase_error_filter --> pulse_compression
+  pulse_compression --> peak_index
+  pulse_compression --> interpolated_chip
+  classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
+  class frequency_axis,chirp,bandwidth,fourier_transform,rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,peak_index,interpolated_chip external
+```
+
+### Quality lane
+
+```mermaid
+flowchart TB
+  subgraph quality [Quality]
+    peak_index["Peak index"]
+    interpolated_chip["Interpolated chip"]
+    peak_magnitude["Peak magnitude"]
+    peak_position["Peak position"]
+    peak_phase["Peak phase"]
+    impulse_response_width["IRW"]
+    irw_broadening["IRW broadening"]
+    samples_per_resolution["Samples per resolution"]
+    relative_irw_broadening["Relative IRW broadening"]
+    peak_sidelobe_ratio["PSLR"]
+    integrated_sidelobe_ratio["ISLR"]
+    slant_range_resolution["Slant-range resolution"]
+    ground_range_resolution["Ground-range resolution"]
+    azimuth_resolution["Azimuth resolution"]
+    real_aperture_resolution["Real-aperture resolution"]
+  end
+  time_axis["Time axis (Signal)"]
+  resolution_3db["3 dB resolution (Signal)"]
+  beamwidth["Beamwidth (Antenna)"]
+  array_main_lobe["Array main lobe (Antenna)"]
+  equivalent_length["Equivalent length (Antenna)"]
+  beam_edge_angles["Beam edge angles (Geometry)"]
+  beam_center_range["Beam-centre range (Geometry)"]
+  pulse_compression["Pulse compression (Range processing)"]
+  time_axis --> interpolated_chip
+  resolution_3db --> slant_range_resolution
+  equivalent_length -.-> azimuth_resolution
+  beamwidth -.-> real_aperture_resolution
+  array_main_lobe -.-> real_aperture_resolution
+  beam_edge_angles --> ground_range_resolution
+  beam_center_range --> real_aperture_resolution
+  pulse_compression --> peak_index
+  pulse_compression --> interpolated_chip
+  irw_broadening --> resolution_3db
+  peak_index --> interpolated_chip
+  interpolated_chip --> peak_magnitude
+  interpolated_chip --> peak_position
+  interpolated_chip --> peak_phase
+  interpolated_chip --> impulse_response_width
+  peak_magnitude --> impulse_response_width
+  impulse_response_width --> irw_broadening
+  impulse_response_width --> samples_per_resolution
+  impulse_response_width --> relative_irw_broadening
+  interpolated_chip --> peak_sidelobe_ratio
+  peak_magnitude --> peak_sidelobe_ratio
+  interpolated_chip --> integrated_sidelobe_ratio
+  impulse_response_width --> integrated_sidelobe_ratio
+  peak_position --> integrated_sidelobe_ratio
+  slant_range_resolution --> ground_range_resolution
+  classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
+  class time_axis,resolution_3db,beamwidth,array_main_lobe,equivalent_length,beam_edge_angles,beam_center_range,pulse_compression external
+```
+
 ## Nodes
 
 ### Inputs nodes
@@ -407,7 +794,7 @@ Input `pulse_duration` of stage `raw_data_source` · set in Signal · symbol: $T
 
 Length $T$ of the transmitted pulse; with $K$ it sets the bandwidth and the energy per pulse.
 
-- **To:** [Chirp](#chirp) ($T$), [Bandwidth](#bandwidth) ($T$), [Receive window](#receive-window) ($T$), [Range gate](#range-gate) ($T$), [Pulse support](#pulse-support) ($T$)
+- **To:** [Chirp](#chirp) ($T$), [Bandwidth](#bandwidth) ($T$), [Receive window](#receive-window) ($T$), [Range gate](#range-gate) ($T$), [Pulse support](#pulse-support) ($T$), [Pulse samples](#pulse-samples) ($T$), [Time-bandwidth product](#time-bandwidth-product) ($T$), [Oversampling ratio](#oversampling-ratio) ($T$), [3 dB resolution](#3-db-resolution) ($T$), [POSP spectrum](#posp-spectrum) ($T$), [Rectangular window](#rectangular-window) ($L = T$), [Kaiser window](#kaiser-window) ($L = T$), [Hamming window](#hamming-window) ($L = T$), [Hann window](#hann-window) ($L = T$), [Taylor window](#taylor-window) ($L = T$), [Echo duration](#echo-duration) ($T$), [Quadratic phase error](#quadratic-phase-error) ($T$), [IRW broadening](#irw-broadening) ($T$)
 - **Review:** unreviewed
 
 #### Chirp rate
@@ -416,7 +803,7 @@ Input `chirp_rate` of stage `raw_data_source` · set in Signal · symbol: $K$ ·
 
 Rate $K$ at which the pulse sweeps frequency; its sign gives an up or down chirp.
 
-- **To:** [Chirp](#chirp) ($K$), [Bandwidth](#bandwidth) ($K$)
+- **To:** [Chirp](#chirp) ($K$), [Bandwidth](#bandwidth) ($K$), [Chirp phase](#chirp-phase) ($K$), [Instantaneous frequency](#instantaneous-frequency) ($K$), [Time-bandwidth product](#time-bandwidth-product) ($K$), [Oversampling ratio](#oversampling-ratio) ($K$), [3 dB resolution](#3-db-resolution) ($K$), [POSP spectrum](#posp-spectrum) ($K$), [Analytic matched filter](#analytic-matched-filter) ($K$), [IRW broadening](#irw-broadening) ($K$)
 - **Review:** unreviewed
 
 #### Sampling rate
@@ -425,8 +812,83 @@ Input `sampling_rate` of stage `raw_data_source` · set in Signal · symbol: $f_
 
 Complex sampling rate $f_s$ of the receiver in fast time.
 
-- **To:** [Samples in window](#samples-in-window) ($f_s$), [Range gate](#range-gate) ($f_s$), [Pulse support](#pulse-support) ($f_s$), [Receiver filter](#receiver-filter) ($f_s$)
+- **To:** [Samples in window](#samples-in-window) ($f_s$), [Range gate](#range-gate) ($f_s$), [Pulse support](#pulse-support) ($f_s$), [Receiver filter](#receiver-filter) ($f_s$), [Pulse samples](#pulse-samples) ($f_s$), [Time axis](#time-axis) ($f_s$), [Frequency axis](#frequency-axis) ($f_s$), [Oversampling ratio](#oversampling-ratio) ($f_s$), [Fourier transform](#fourier-transform) ($\Delta t = 1/f_s$), [Swath samples](#swath-samples) ($f_s$), [Replica matched filter](#replica-matched-filter) ($f_s$), [Pulse compression](#pulse-compression) ($f_s$), [Samples per resolution](#samples-per-resolution) ($f_s$)
 - **Notes:** [Sampling rate above bandwidth](#sampling-rate-above-bandwidth)
+- **Review:** unreviewed
+
+#### Kaiser beta
+
+Input `kaiser_beta` of stage `point_target_analysis` · set in Signal · symbol: $\beta$ · unit: none
+
+Roll-off $\beta$ of the Kaiser window; 0 is rectangular, 2.5 gives a PSLR near $-21$ dB.
+
+- **To:** [Kaiser window](#kaiser-window) ($\beta$)
+- **Branch:** Window: Kaiser
+- **Review:** unreviewed
+
+#### Taylor n-bar
+
+Input `taylor_nbar` of stage `point_target_analysis` · set in Signal · symbol: $\bar{n}$ · unit: none
+
+Number $\bar{n}$ of nearly equal sidelobes beside the main lobe of the Taylor window.
+
+- **To:** [Taylor window](#taylor-window) ($\bar{n}$)
+- **Branch:** Window: Taylor
+- **Review:** unreviewed
+
+#### Taylor sidelobe level
+
+Input `taylor_sidelobe_level` of stage `point_target_analysis` · set in Signal · symbol: $\mathrm{SLL}$ · unit: dB
+
+Sidelobe level $\mathrm{SLL}$ of the Taylor window, in dB below the peak.
+
+- **To:** [Taylor window](#taylor-window) ($\mathrm{SLL}$)
+- **Branch:** Window: Taylor
+- **Review:** unreviewed
+
+#### Target delay
+
+Input `target_delay` of stage `point_target_analysis` · set in Signal · symbol: $t_0$ · unit: s
+
+Delay $t_0$ of the single test echo that the Signal analysis compresses.
+
+- **To:** [Chirp](#chirp) ($t_0$)
+- **Review:** unreviewed
+
+#### Chip size
+
+Input `chip_size` of stage `point_target_analysis` · set in Signal · symbol: $M$ · unit: samples
+
+Samples $M$ cut around the compressed peak for the quality measurements.
+
+- **To:** [Interpolated chip](#interpolated-chip) ($M$)
+- **Review:** unreviewed
+
+#### Upsampling factor
+
+Input `upsample_factor` of stage `point_target_analysis` · set in Signal · symbol: $U$ · unit: none
+
+Factor $U$ by which the chip is interpolated before it is measured.
+
+- **To:** [Interpolated chip](#interpolated-chip) ($U$)
+- **Review:** unreviewed
+
+#### Main-lobe factor
+
+Input `main_lobe_factor` of stage `point_target_analysis` · set in Signal · symbol: $\alpha$ · unit: none
+
+Width $\alpha\,\mathrm{IRW}$ of the main-lobe region of the ISLR.
+
+- **To:** [ISLR](#islr) ($\alpha$)
+- **Review:** unreviewed
+
+#### Chirp-rate error
+
+Input `chirp_rate_error` of stage `phase_error_analysis` · set in Signal · symbol: $\Delta K$ · unit: Hz/s
+
+Error $\Delta K$ of the matched filter's chirp rate (a percentage of $K$ in the app).
+
+- **To:** [Quadratic phase error](#quadratic-phase-error) ($\Delta K$)
 - **Review:** unreviewed
 
 #### Carrier frequency
@@ -444,7 +906,7 @@ Input `antenna_length` of stage `raw_data_source` · set in Antenna · symbol: $
 
 Azimuth dimension $L_a$ of the antenna.
 
-- **To:** [Beamwidth](#beamwidth) ($L_a$), [Directivity](#directivity) ($L_a$)
+- **To:** [Beamwidth](#beamwidth) ($L_a$), [Directivity](#directivity) ($L_a$), [Doppler bandwidth](#doppler-bandwidth) ($L_a$) [Antenna model: Ideal aperture (sinc)], [Exposure time](#exposure-time) ($L_a$) [Antenna model: Ideal aperture (sinc)], [Azimuth resolution](#azimuth-resolution) ($L_a$) [Antenna model: Ideal aperture (sinc)]
 - **Review:** unreviewed
 
 #### Antenna height
@@ -464,7 +926,7 @@ Description: phased-array planes (azimuth, elevation) when beam_pattern is 'arra
 
 Element count $N$, spacing $d$ and weights $a_m$ of each array plane.
 
-- **To:** [Element positions](#element-positions) ($N,\ d$), [Array main lobe](#array-main-lobe) ($a_m$), [Array beam pattern](#array-beam-pattern) ($a_m$), [Taper efficiency](#taper-efficiency) ($a_m$)
+- **To:** [Element positions](#element-positions) ($N,\ d$), [Taper efficiency](#taper-efficiency) ($a_m\ \mathrm{(custom)}$), [Rectangular window](#rectangular-window) ($L = Nd$) [Antenna model: Phased array], [Kaiser window](#kaiser-window) ($L = Nd,\ \beta$) [Antenna model: Phased array], [Hamming window](#hamming-window) ($L = Nd$) [Antenna model: Phased array], [Hann window](#hann-window) ($L = Nd$) [Antenna model: Phased array], [Taylor window](#taylor-window) ($L = Nd,\ \bar{n},\ \mathrm{SLL}$) [Antenna model: Phased array], [Chebyshev weights](#chebyshev-weights) ($N,\ \mathrm{SLL}$), [Array factor](#array-factor) ($a_m\ \mathrm{(custom)}$), [Element factor](#element-factor) ($d$), [Grating lobes](#grating-lobes) ($d$)
 - **Branch:** Antenna model: Phased array
 - **Review:** unreviewed
 
@@ -474,7 +936,7 @@ Input `altitude` of stage `raw_data_source` · set in Scene · symbol: $H$ · un
 
 Platform altitude $H$ above the flat ground.
 
-- **To:** [Ground range](#ground-range) ($H$), [Closest range](#closest-range) ($H$), [Platform position](#platform-position) ($H$)
+- **To:** [Ground range](#ground-range) ($H$), [Closest range](#closest-range) ($H$), [Platform position](#platform-position) ($H$), [Closest-approach range](#closest-approach-range) ($H$), [Footprint](#footprint) ($H$), [Ground grid](#ground-grid) ($H$)
 - **Review:** unreviewed
 
 #### Velocity
@@ -483,7 +945,7 @@ Input `velocity` of stage `raw_data_source` · set in Scene · symbol: $V_r$ · 
 
 Platform speed $V_r$ along the straight track.
 
-- **To:** [Zero-Doppler time](#zero-doppler-time) ($V_r$), [Beam-centre crossing](#beam-centre-crossing) ($V_r$), [Platform position](#platform-position) ($V_r$), [Range equation](#range-equation) ($V_r$), [Main-lobe interval](#main-lobe-interval) ($V_r$), [Flight pulse window](#flight-pulse-window) ($V_r$), [Doppler centroid](#doppler-centroid) ($V_r$)
+- **To:** [Zero-Doppler time](#zero-doppler-time) ($V_r$), [Beam-centre crossing](#beam-centre-crossing) ($V_r$), [Platform position](#platform-position) ($V_r$), [Range equation](#range-equation) ($V_r$), [Main-lobe interval](#main-lobe-interval) ($V_r$), [Flight pulse window](#flight-pulse-window) ($V_r$), [Doppler centroid](#doppler-centroid) ($V_r$), [Doppler bandwidth](#doppler-bandwidth) ($V_r$), [Azimuth FM rate](#azimuth-fm-rate) ($V_r$), [Exposure time](#exposure-time) ($V_r$)
 - **Review:** unreviewed
 
 #### Look angle
@@ -492,7 +954,7 @@ Input `look_angle` of stage `raw_data_source` · set in Scene · symbol: $\theta
 
 Off-nadir angle $\theta_l$ of the beam centre in the zero-Doppler plane.
 
-- **To:** [Ground range](#ground-range) ($\theta_l$), [Beam edge angles](#beam-edge-angles) ($\theta_l$), [Beam angles](#beam-angles) ($\theta_l$)
+- **To:** [Ground range](#ground-range) ($\theta_l$), [Beam edge angles](#beam-edge-angles) ($\theta_l$), [Beam angles](#beam-angles) ($\theta_l$), [Closest-approach range](#closest-approach-range) ($\theta_l$), [Footprint](#footprint) ($\theta_l$), [Ground grid](#ground-grid) ($\theta_l$), [Ground-range resolution](#ground-range-resolution) ($\theta_i = \theta_l$)
 - **Review:** unreviewed
 
 #### Squint
@@ -501,7 +963,7 @@ Input `squint` of stage `raw_data_source` · set in Scene · symbol: $\theta_{r,
 
 Squint angle $\theta_{r,c}$ of the beam centre; positive looks forward.
 
-- **To:** [Beam-centre crossing](#beam-centre-crossing) ($\theta_{r,c}$), [Beam angles](#beam-angles) ($\theta_{r,c}$), [Main-lobe interval](#main-lobe-interval) ($\theta_{r,c}$), [Doppler centroid](#doppler-centroid) ($\theta_{r,c}$)
+- **To:** [Beam-centre crossing](#beam-centre-crossing) ($\theta_{r,c}$), [Beam angles](#beam-angles) ($\theta_{r,c}$), [Main-lobe interval](#main-lobe-interval) ($\theta_{r,c}$), [Doppler centroid](#doppler-centroid) ($\theta_{r,c}$), [Beam-centre range](#beam-centre-range) ($\theta_{r,c}$), [Footprint](#footprint) ($\theta_{r,c}$), [Ground grid](#ground-grid) ($\theta_{r,c}$), [Doppler bandwidth](#doppler-bandwidth) ($\theta_{r,c}$), [Azimuth FM rate](#azimuth-fm-rate) ($\theta_{r,c}$), [Exposure time](#exposure-time) ($\theta_{r,c}$), [Synthetic aperture](#synthetic-aperture) ($\theta_{r,c}$)
 - **Review:** unreviewed
 
 #### PRF
@@ -510,7 +972,7 @@ Input `prf` of stage `raw_data_source` · set in Scene · symbol: $\mathrm{PRF}$
 
 Pulse repetition frequency: pulses leave at $\eta'_n = n/\mathrm{PRF}$.
 
-- **To:** [Receive window](#receive-window) ($\mathrm{PRF}$), [Sample times](#sample-times) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($\mathrm{PRF}$), [Flight pulse window](#flight-pulse-window) ($\mathrm{PRF}$), [Presum filter](#presum-filter) ($\mathrm{PRF}$)
+- **To:** [Receive window](#receive-window) ($\mathrm{PRF}$), [Sample times](#sample-times) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($\mathrm{PRF}$), [Flight pulse window](#flight-pulse-window) ($\mathrm{PRF}$), [Presum filter](#presum-filter) ($\mathrm{PRF}$), [Pulses in flight](#pulses-in-flight) ($\mathrm{PRF}$), [Azimuth samples](#azimuth-samples) ($\mathrm{PRF}$), [Azimuth oversampling](#azimuth-oversampling) ($\mathrm{PRF}$)
 - **Notes:** [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth)
 - **Review:** unreviewed
 
@@ -647,6 +1109,95 @@ Azimuth presum factor $k$; 1 keeps every pulse.
 
 ### Signal nodes
 
+#### Pulse samples
+
+Primitive `chirp_num_samples` · group signal · code `sar_sim.primitives.signal.parameters.chirp_num_samples` · reference: none
+
+Samples $N_p$ spanned by the pulse at the rate $f_s$.
+
+Function: Number of samples spanned by the pulse.
+
+$$
+N_p = \operatorname{round}(T f_s)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $N_p$ | samples in the pulse |
+| $T$ | pulse duration (s) |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Sampling rate](#sampling-rate) ($f_s$)
+- **To:** [FFT length](#fft-length) ($N_p$), [Time axis](#time-axis) ($N = N_p$), [Frequency axis](#frequency-axis) ($N = N_p$)
+- **Review:** unreviewed
+
+#### FFT length
+
+Primitive `fft_length` · group signal · code `sar_sim.primitives.signal.parameters.fft_length` · reference: none
+
+Power-of-two FFT length, at least $2N_p$, of the Signal analysis.
+
+Function: Smallest power of two that is at least twice the pulse length.
+
+$$
+N_{\mathrm{FFT}} = 2^{\lceil \log_2(2 N_p) \rceil}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $N_{\mathrm{FFT}}$ | FFT length |
+| $N_p$ | samples in the pulse |
+
+- **From:** [Pulse samples](#pulse-samples) ($N_p$)
+- **To:** [Time axis](#time-axis) ($N = N_{\mathrm{FFT}}$), [Frequency axis](#frequency-axis) ($N = N_{\mathrm{FFT}}$)
+- **Review:** unreviewed
+
+#### Time axis
+
+Primitive `time_axis` · group signal · code `sar_sim.primitives.signal.axes.time_axis` · reference: none
+
+Centred fast-time samples $t_n$ of the pulse and of the Signal analysis.
+
+Function: Centered time axis, zero at index ``num_samples // 2``.
+
+$$
+t_n = \frac{n - \lfloor N/2 \rfloor}{f_s}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $t_n$ | sample time (s) |
+| $n$ | sample index |
+| $N$ | number of samples |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Pulse samples](#pulse-samples) ($N = N_p$), [FFT length](#fft-length) ($N = N_{\mathrm{FFT}}$)
+- **To:** [Chirp](#chirp) ($t_n$), [Chirp phase](#chirp-phase) ($t_n$), [Instantaneous frequency](#instantaneous-frequency) ($t_n$), [Fourier transform](#fourier-transform) ($t_n$), [Rectangular window](#rectangular-window) ($x = t_n$), [Kaiser window](#kaiser-window) ($x = t_n$), [Hamming window](#hamming-window) ($x = t_n$), [Hann window](#hann-window) ($x = t_n$), [Taylor window](#taylor-window) ($x = t_n$), [Interpolated chip](#interpolated-chip) ($t_n$)
+- **Review:** unreviewed
+
+#### Frequency axis
+
+Primitive `frequency_axis` · group signal · code `sar_sim.primitives.signal.axes.frequency_axis` · reference: none
+
+Centred frequency bins $f_k$ of the spectra and the matched filters.
+
+Function: Centered frequency axis (fftshift order), zero at index ``num_samples // 2``.
+
+$$
+f_k = \left(k - \lfloor N/2 \rfloor\right)\frac{f_s}{N}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $f_k$ | frequency bin (Hz) |
+| $k$ | bin index |
+| $N$ | number of samples |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Pulse samples](#pulse-samples) ($N = N_p$), [FFT length](#fft-length) ($N = N_{\mathrm{FFT}}$)
+- **To:** [Fourier transform](#fourier-transform) ($f_k$), [POSP spectrum](#posp-spectrum) ($f_k$), [Rectangular window](#rectangular-window) ($x = f_k$), [Kaiser window](#kaiser-window) ($x = f_k$), [Hamming window](#hamming-window) ($x = f_k$), [Hann window](#hann-window) ($x = f_k$), [Taylor window](#taylor-window) ($x = f_k$), [Analytic matched filter](#analytic-matched-filter) ($f_k$), [Filter with phase error](#filter-with-phase-error) ($f_k$)
+- **Review:** unreviewed
+
 #### Chirp
 
 Primitive `chirp` · group signal · code `sar_sim.primitives.signal.chirp.chirp` · reference: none
@@ -668,10 +1219,54 @@ $$
 | $K$ | chirp rate (Hz/s) |
 | $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
 
-- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$)
-- **To:** [Point-target echo](#point-target-echo) ($s(\tau - 2R(\eta)/c)$)
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$), [Target delay](#target-delay) ($t_0$), [Time axis](#time-axis) ($t_n$)
+- **To:** [Point-target echo](#point-target-echo) ($s(\tau - 2R(\eta)/c)$), [Fourier transform](#fourier-transform) ($g = s(t - t_0)$), [Replica matched filter](#replica-matched-filter) ($s(t)$)
 - **Notes:** [Centred pulse](#centred-pulse), [Sampling rate above bandwidth](#sampling-rate-above-bandwidth)
 - **Review:** ok, 2026-11-02. Checked numerically: the instantaneous frequency matches $Kt$ within 5e-6 Hz for both signs of $K$; the DFT spectrum matches the POSP form at TBP 1000 (magnitude 1.0003, phase rms 0.02 rad).
+
+#### Chirp phase
+
+Primitive `chirp_phase` · group signal · code `sar_sim.primitives.signal.chirp.chirp_phase` · reference: none
+
+Quadratic phase $\varphi(t) = \pi K t^2$ of the pulse.
+
+Function: Quadratic phase of a linear FM pulse (no support mask).
+
+$$
+\varphi(t) = \pi K t^{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\varphi$ | phase (rad) |
+| $t$ | fast time (s) |
+| $K$ | chirp rate (Hz/s) |
+
+- **From:** [Chirp rate](#chirp-rate) ($K$), [Time axis](#time-axis) ($t_n$)
+- **To:** [Instantaneous frequency](#instantaneous-frequency) ($\varphi$)
+- **Review:** unreviewed
+
+#### Instantaneous frequency
+
+Primitive `instantaneous_frequency` · group signal · code `sar_sim.primitives.signal.chirp.instantaneous_frequency` · reference: none
+
+Frequency $f_i = Kt$ swept across the pulse, the derivative of its phase.
+
+Function: Instantaneous frequency of a linear FM pulse.
+
+$$
+f_i(t) = \frac{1}{2\pi}\frac{d\varphi}{dt} = K t
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $f_i$ | instantaneous frequency (Hz) |
+| $\varphi$ | phase (rad) |
+| $t$ | fast time (s) |
+| $K$ | chirp rate (Hz/s) |
+
+- **From:** [Chirp rate](#chirp-rate) ($K$), [Chirp phase](#chirp-phase) ($\varphi$), [Time axis](#time-axis) ($t_n$)
+- **Review:** unreviewed
 
 #### Bandwidth
 
@@ -692,9 +1287,257 @@ $$
 | $T$ | pulse duration (s) |
 
 - **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$)
-- **To:** [Thermal noise power](#thermal-noise-power) ($B$), [Receiver filter](#receiver-filter) ($B$)
+- **To:** [Thermal noise power](#thermal-noise-power) ($B$), [Receiver filter](#receiver-filter) ($B$), [Rectangular window](#rectangular-window) ($L = B$), [Kaiser window](#kaiser-window) ($L = B$), [Hamming window](#hamming-window) ($L = B$), [Hann window](#hann-window) ($L = B$), [Taylor window](#taylor-window) ($L = B$), [Filter with phase error](#filter-with-phase-error) ($B$)
 - **Notes:** [Sampling rate above bandwidth](#sampling-rate-above-bandwidth), [Large time-bandwidth product](#large-time-bandwidth-product)
 - **Review:** ok, 2026-11-02. Checked numerically: the sampled chirp sweeps $\pm B/2$ (-49.96 to +49.87 MHz for $B$ = 100 MHz).
+
+#### Time-bandwidth product
+
+Primitive `time_bandwidth_product` · group signal · code `sar_sim.primitives.signal.parameters.time_bandwidth_product` · reference: none
+
+$\mathrm{TBP} = |K|T^2$, the range compression gain and the test for stationary-phase results.
+
+Function: Time-bandwidth product of a linear FM pulse.
+
+$$
+\mathrm{TBP} = |K|\,T^{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{TBP}$ | time-bandwidth product |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$)
+- **To:** [Image SNR](#image-snr) ($|K|T^2$)
+- **Notes:** [Large time-bandwidth product](#large-time-bandwidth-product)
+- **Review:** unreviewed
+
+#### Oversampling ratio
+
+Primitive `oversampling_ratio` · group signal · code `sar_sim.primitives.signal.parameters.oversampling_ratio` · reference: none
+
+Ratio $\alpha_{os} = f_s/B$; below 1 the chirp aliases.
+
+Function: Ratio of sampling rate to signal bandwidth.
+
+$$
+\alpha_{os} = \frac{f_s}{|K|\,T}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\alpha_{os}$ | oversampling ratio |
+| $f_s$ | sampling rate (Hz) |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$)
+- **Notes:** [Sampling rate above bandwidth](#sampling-rate-above-bandwidth)
+- **Review:** unreviewed
+
+#### 3 dB resolution
+
+Primitive `resolution_3db` · group signal · code `sar_sim.primitives.signal.parameters.resolution_3db` · reference: none
+
+Time resolution $\rho = 0.886\,\gamma_w/B$ of the compressed pulse.
+
+Function: 3 dB resolution after pulse compression.
+
+$$
+\rho = \frac{0.886\,\gamma_w}{|K|\,T}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho$ | 3 dB resolution (s) |
+| $\gamma_w$ | window IRW broadening factor |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$), [IRW broadening](#irw-broadening) ($\gamma_w$)
+- **To:** [Slant-range resolution](#slant-range-resolution) ($\rho_\tau$)
+- **Review:** unreviewed
+
+#### Fourier transform
+
+Primitive `fourier_transform` · group signal · code `sar_sim.primitives.signal.spectrum.fourier_transform` · reference: none
+
+Spectrum of the sampled chirp or test echo, scaled like the continuous transform.
+
+Function: Centered Fourier transform scaled as the continuous transform.
+
+$$
+G(f_k) = \Delta t \sum_{n} g(t_n)\, e^{-j 2\pi f_k t_n}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $G$ | spectrum |
+| $g$ | time signal |
+| $f_k$ | frequency bin (Hz) |
+| $t_n$ | sample time (s) |
+| $n$ | sample index |
+| $\Delta t$ | sampling period 1/f_s (s) |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($\Delta t = 1/f_s$), [Chirp](#chirp) ($g = s(t - t_0)$), [Time axis](#time-axis) ($t_n$), [Frequency axis](#frequency-axis) ($f_k$)
+- **To:** [Pulse compression](#pulse-compression) ($S_r$)
+- **Review:** unreviewed
+
+#### POSP spectrum
+
+Primitive `posp_spectrum` · group signal · code `sar_sim.primitives.signal.spectrum.posp_spectrum` · reference: none
+
+Stationary-phase approximation of the chirp spectrum, drawn against the DFT.
+
+Function: Chirp spectrum from the principle of stationary phase (POSP).
+
+$$
+G(f) \approx \frac{1}{\sqrt{|K|}}\,\mathrm{rect}\left(\frac{f}{|K|T}\right)\exp\left\{-j\pi\frac{f^{2}}{K} + j\frac{\pi}{4}\operatorname{sgn}(K)\right\}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $G$ | spectrum |
+| $f$ | frequency (Hz) |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$), [Frequency axis](#frequency-axis) ($f_k$)
+- **Notes:** [Large time-bandwidth product](#large-time-bandwidth-product)
+- **Review:** unreviewed
+
+#### Rectangular window
+
+Primitive `rectangular_window` · group signal · code `sar_sim.primitives.signal.window.rectangular_window` · reference: none
+
+Unweighted window, on $t$ (replica), $f$ (analytic) or $x_m$ (uniform array taper).
+
+Function: Rectangular window (no weighting).
+
+$$
+w(x) = \mathrm{rect}\left(\frac{x}{L}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $w$ | window weight |
+| $x$ | window coordinate (s or Hz) |
+| $L$ | window support length (unit of x) |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($L = T$), [Array design](#array-design) ($L = Nd$) [Antenna model: Phased array], [Time axis](#time-axis) ($x = t_n$), [Frequency axis](#frequency-axis) ($x = f_k$), [Bandwidth](#bandwidth) ($L = B$), [Element positions](#element-positions) ($x = x_m$) [Antenna model: Phased array]
+- **To:** [Array factor](#array-factor) ($a_m$) [Antenna model: Phased array], [Taper efficiency](#taper-efficiency) ($a_m$) [Antenna model: Phased array], [Replica matched filter](#replica-matched-filter) ($w(t, T)$) [Window: Rectangular], [Analytic matched filter](#analytic-matched-filter) ($W(f, B)$) [Window: Rectangular]
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Kaiser window
+
+Primitive `kaiser_window` · group signal · code `sar_sim.primitives.signal.window.kaiser_window` · reference: none
+
+Bessel-shaped weight with roll-off $\beta$, on $t$, $f$ or $x_m$.
+
+Function: Kaiser window; ``beta = 0`` is rectangular, ``beta = 2.5`` gives PSLR of about -21 dB.
+
+$$
+w(x) = \frac{I_0\left(\beta\sqrt{1 - (2x/L)^{2}}\right)}{I_0(\beta)}\,\mathrm{rect}\left(\frac{x}{L}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $w$ | window weight |
+| $x$ | window coordinate (s or Hz) |
+| $L$ | window support length (unit of x) |
+| $I_0$ | modified Bessel function, first kind, order 0 |
+| $\beta$ | Kaiser roll-off |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($L = T$), [Array design](#array-design) ($L = Nd,\ \beta$) [Antenna model: Phased array], [Kaiser beta](#kaiser-beta) ($\beta$), [Time axis](#time-axis) ($x = t_n$), [Frequency axis](#frequency-axis) ($x = f_k$), [Bandwidth](#bandwidth) ($L = B$), [Element positions](#element-positions) ($x = x_m$) [Antenna model: Phased array]
+- **To:** [Array factor](#array-factor) ($a_m$) [Antenna model: Phased array], [Taper efficiency](#taper-efficiency) ($a_m$) [Antenna model: Phased array], [Replica matched filter](#replica-matched-filter) ($w(t, T)$) [Window: Kaiser], [Analytic matched filter](#analytic-matched-filter) ($W(f, B)$) [Window: Kaiser]
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Hamming window
+
+Primitive `hamming_window` · group signal · code `sar_sim.primitives.signal.window.hamming_window` · reference: none
+
+Raised cosine on a 0.08 pedestal, on $t$, $f$ or $x_m$.
+
+Function: Hamming window.
+
+$$
+w(x) = \left[0.54 + 0.46\cos\left(\frac{2\pi x}{L}\right)\right]\mathrm{rect}\left(\frac{x}{L}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $w$ | window weight |
+| $x$ | window coordinate (s or Hz) |
+| $L$ | window support length (unit of x) |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($L = T$), [Array design](#array-design) ($L = Nd$) [Antenna model: Phased array], [Time axis](#time-axis) ($x = t_n$), [Frequency axis](#frequency-axis) ($x = f_k$), [Bandwidth](#bandwidth) ($L = B$), [Element positions](#element-positions) ($x = x_m$) [Antenna model: Phased array]
+- **To:** [Array factor](#array-factor) ($a_m$) [Antenna model: Phased array], [Taper efficiency](#taper-efficiency) ($a_m$) [Antenna model: Phased array], [Replica matched filter](#replica-matched-filter) ($w(t, T)$) [Window: Hamming], [Analytic matched filter](#analytic-matched-filter) ($W(f, B)$) [Window: Hamming]
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Hann window
+
+Primitive `hann_window` · group signal · code `sar_sim.primitives.signal.window.hann_window` · reference: none
+
+Raised cosine that falls to zero at the edges, on $t$, $f$ or $x_m$.
+
+Function: Hann window.
+
+$$
+w(x) = \left[0.5 + 0.5\cos\left(\frac{2\pi x}{L}\right)\right]\mathrm{rect}\left(\frac{x}{L}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $w$ | window weight |
+| $x$ | window coordinate (s or Hz) |
+| $L$ | window support length (unit of x) |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($L = T$), [Array design](#array-design) ($L = Nd$) [Antenna model: Phased array], [Time axis](#time-axis) ($x = t_n$), [Frequency axis](#frequency-axis) ($x = f_k$), [Bandwidth](#bandwidth) ($L = B$), [Element positions](#element-positions) ($x = x_m$) [Antenna model: Phased array]
+- **To:** [Array factor](#array-factor) ($a_m$) [Antenna model: Phased array], [Taper efficiency](#taper-efficiency) ($a_m$) [Antenna model: Phased array], [Replica matched filter](#replica-matched-filter) ($w(t, T)$) [Window: Hann], [Analytic matched filter](#analytic-matched-filter) ($W(f, B)$) [Window: Hann]
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Taylor window
+
+Primitive `taylor_window` · group signal · code `sar_sim.primitives.signal.window.taylor_window` · reference: none
+
+Weight with $\bar{n}$ nearly equal sidelobes at $\mathrm{SLL}$ dB, on $t$, $f$ or $x_m$.
+
+Function: Taylor window with near-constant sidelobes, normalised to 1 at ``x = 0``.
+
+$$
+\begin{aligned}w(x) &= \frac{1 + 2\sum_{m=1}^{\bar{n}-1} F_m \cos\left(\frac{2\pi m x}{L}\right)}{1 + 2\sum_{m=1}^{\bar{n}-1} F_m}\,\mathrm{rect}\left(\frac{x}{L}\right) \\F_m &= \frac{(-1)^{m+1}}{2}\,\frac{\prod_{n=1}^{\bar{n}-1}\left[1 - \frac{m^{2}}{\sigma^{2}\left(A^{2} + (n - 1/2)^{2}\right)}\right]}{\prod_{n=1,\,n \neq m}^{\bar{n}-1}\left[1 - \frac{m^{2}}{n^{2}}\right]} \\A &= \frac{1}{\pi}\cosh^{-1}\left(10^{\mathrm{SLL}/20}\right), \quad \sigma^{2} = \frac{\bar{n}^{2}}{A^{2} + (\bar{n} - 1/2)^{2}}\end{aligned}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $w$ | window weight |
+| $x$ | window coordinate (s or Hz) |
+| $L$ | window support length (unit of x) |
+| $\bar{n}$ | Taylor nbar |
+| $\mathrm{SLL}$ | Taylor sidelobe level (dB below peak) |
+| $m$ | summation and product index |
+| $n$ | product index |
+| $F_m$ | Taylor coefficient |
+| $A$ | Taylor coefficient |
+| $\sigma$ | Taylor coefficient |
+| $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
+
+- **From:** [Pulse duration](#pulse-duration) ($L = T$), [Array design](#array-design) ($L = Nd,\ \bar{n},\ \mathrm{SLL}$) [Antenna model: Phased array], [Taylor n-bar](#taylor-n-bar) ($\bar{n}$), [Taylor sidelobe level](#taylor-sidelobe-level) ($\mathrm{SLL}$), [Time axis](#time-axis) ($x = t_n$), [Frequency axis](#frequency-axis) ($x = f_k$), [Bandwidth](#bandwidth) ($L = B$), [Element positions](#element-positions) ($x = x_m$) [Antenna model: Phased array]
+- **To:** [Array factor](#array-factor) ($a_m$) [Antenna model: Phased array], [Taper efficiency](#taper-efficiency) ($a_m$) [Antenna model: Phased array], [Replica matched filter](#replica-matched-filter) ($w(t, T)$) [Window: Taylor], [Analytic matched filter](#analytic-matched-filter) ($W(f, B)$) [Window: Taylor]
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
 
 ### Antenna nodes
 
@@ -717,7 +1560,7 @@ $$
 | $f_0$ | carrier frequency (Hz) |
 
 - **From:** [Carrier frequency](#carrier-frequency) ($f_0$)
-- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Array main lobe](#array-main-lobe) ($\lambda$), [Array beam pattern](#array-beam-pattern) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$)
+- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$)
 - **Review:** unreviewed
 
 #### Beamwidth
@@ -739,7 +1582,7 @@ $$
 | $D$ | antenna dimension in the beam plane (m) |
 
 - **From:** [Antenna length](#antenna-length) ($L_a$), [Antenna height](#antenna-height) ($W_a$), [Wavelength](#wavelength) ($\lambda$)
-- **To:** [Sinc first null](#sinc-first-null) ($\theta_{bw}$), [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{bw}$), [Beam edge angles](#beam-edge-angles) ($\theta_{el}$)
+- **To:** [Sinc first null](#sinc-first-null) ($\theta_{bw}$), [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{bw}$), [Beam edge angles](#beam-edge-angles) ($\theta_{el}$), [Sinc pattern](#sinc-pattern) ($\theta_{bw}$), [Footprint](#footprint) ($\theta_{bw},\ \theta_{el}$), [Synthetic aperture](#synthetic-aperture) ($\theta_{bw}$), [Real-aperture resolution](#real-aperture-resolution) ($\theta_{bw}$)
 - **Branch:** Antenna model: Ideal aperture (sinc)
 - **Review:** unreviewed
 
@@ -761,8 +1604,33 @@ $$
 | $\theta_{bw}$ | half-power beamwidth (rad) |
 
 - **From:** [Beamwidth](#beamwidth) ($\theta_{bw}$)
-- **To:** [Main-lobe interval](#main-lobe-interval) ($\theta_s$)
+- **To:** [Main-lobe interval](#main-lobe-interval) ($\theta_s$), [Pattern sidelobe ratios](#pattern-sidelobe-ratios) ($\theta_s$), [Ground grid](#ground-grid) ($\theta_{s,az},\ \theta_{s,el}$)
 - **Branch:** Antenna model: Ideal aperture (sinc)
+- **Review:** unreviewed
+
+#### Sinc pattern
+
+Primitive `sinc_pattern` · group echo · code `sar_sim.primitives.echo.antenna.sinc_pattern` · reference: none
+
+Full one-way sinc cut of the ideal aperture, sidelobes included, for the Antenna plots.
+
+Function: One-way pattern of a uniformly illuminated aperture, with its sidelobes.
+
+$$
+p(\theta) = \left|\mathrm{sinc}\left(\frac{0.886\,\theta}{\theta_{bw}}\right)\right|
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $p$ | one-way beam pattern (amplitude), with its sidelobes |
+| $\theta$ | angle from the beam centre (rad) |
+| $\theta_{bw}$ | half-power beamwidth in that plane (rad) |
+| $\mathrm{sinc}$ | sin(pi u) / (pi u) |
+
+- **From:** [Beamwidth](#beamwidth) ($\theta_{bw}$)
+- **To:** [Pattern sidelobe ratios](#pattern-sidelobe-ratios) ($p(\theta)$)
+- **Branch:** Antenna model: Ideal aperture (sinc)
+- **Notes:** [Main lobe only](#main-lobe-only)
 - **Review:** unreviewed
 
 #### Element positions
@@ -785,9 +1653,115 @@ $$
 | $d$ | element spacing (m) |
 
 - **From:** [Array design](#array-design) ($N,\ d$)
-- **To:** [Array main lobe](#array-main-lobe) ($x_m$), [Array beam pattern](#array-beam-pattern) ($x_m$)
+- **To:** [Rectangular window](#rectangular-window) ($x = x_m$) [Antenna model: Phased array], [Kaiser window](#kaiser-window) ($x = x_m$) [Antenna model: Phased array], [Hamming window](#hamming-window) ($x = x_m$) [Antenna model: Phased array], [Hann window](#hann-window) ($x = x_m$) [Antenna model: Phased array], [Taylor window](#taylor-window) ($x = x_m$) [Antenna model: Phased array], [Array factor](#array-factor) ($x_m$)
 - **Branch:** Antenna model: Phased array
 - **Notes:** [Element spacing below a wavelength](#element-spacing-below-a-wavelength)
+- **Review:** unreviewed
+
+#### Chebyshev weights
+
+Primitive `chebyshev_weights` · group echo · code `sar_sim.primitives.echo.array.chebyshev_weights` · reference: none
+
+Dolph-Chebyshev taper with equal sidelobes at $\mathrm{SLL}$ dB.
+
+Function: Dolph-Chebyshev amplitude weights: equal sidelobes at ``sidelobe_level`` dB.
+
+$$
+W_k = T_{N-1}\left(x_0 \cos\frac{\pi k}{N}\right),\quad x_0 = \cosh\left(\frac{\cosh^{-1} 10^{\mathrm{SLL}/20}}{N-1}\right),\quad a_m = \frac{\mathrm{IDFT}\{W_k\}_m}{\max_m \mathrm{IDFT}\{W_k\}_m}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $W_k$ | Dolph-Chebyshev spectrum sample k |
+| $T_{N-1}$ | Chebyshev polynomial of the first kind and degree N-1 |
+| $x_0$ | polynomial scale that sets the sidelobe level |
+| $\mathrm{SLL}$ | sidelobe level below the peak (dB) |
+| $N$ | number of elements |
+| $a_m$ | amplitude weight of element m, maximum 1 |
+| $\mathrm{IDFT}$ | inverse discrete Fourier transform |
+
+- **From:** [Array design](#array-design) ($N,\ \mathrm{SLL}$)
+- **To:** [Array factor](#array-factor) ($a_m$), [Taper efficiency](#taper-efficiency) ($a_m$)
+- **Branch:** Antenna model: Phased array
+- **Review:** unreviewed
+
+#### Array factor
+
+Primitive `array_factor` · group echo · code `sar_sim.primitives.echo.array.array_factor` · reference: none
+
+Normalised sum of the element phasors weighted by $a_m$.
+
+Function: Complex array factor of a linear array of isotropic elements.
+
+$$
+AF(u) = \frac{\sum_{m} a_m\, e^{j 2\pi x_m u/\lambda}}{\sum_m a_m},\quad u = \sin\theta
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $AF$ | array factor (complex, 1 at u = 0) |
+| $u$ | direction sine, sin(theta) |
+| $\theta$ | angle from the array normal (rad) |
+| $a_m$ | amplitude weight of element m |
+| $x_m$ | position of element m (m) |
+| $\lambda$ | wavelength (m) |
+
+- **From:** [Array design](#array-design) ($a_m\ \mathrm{(custom)}$), [Rectangular window](#rectangular-window) ($a_m$) [Antenna model: Phased array], [Kaiser window](#kaiser-window) ($a_m$) [Antenna model: Phased array], [Hamming window](#hamming-window) ($a_m$) [Antenna model: Phased array], [Hann window](#hann-window) ($a_m$) [Antenna model: Phased array], [Taylor window](#taylor-window) ($a_m$) [Antenna model: Phased array], [Element positions](#element-positions) ($x_m$), [Wavelength](#wavelength) ($\lambda$), [Chebyshev weights](#chebyshev-weights) ($a_m$)
+- **To:** [Array pattern](#array-pattern) ($AF$)
+- **Branch:** Antenna model: Phased array
+- **Notes:** [Real array weights](#real-array-weights)
+- **Review:** unreviewed
+
+#### Element factor
+
+Primitive `element_factor` · group echo · code `sar_sim.primitives.echo.array.element_factor` · reference: none
+
+Pattern of one uniform element of width $d$.
+
+Function: Element factor of a uniform aperture of width ``spacing``.
+
+$$
+EF(u) = \mathrm{sinc}\left(\frac{d\,u}{\lambda}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $EF$ | element factor of a uniform element of width d |
+| $u$ | direction sine, sin(theta) |
+| $d$ | element width, equal to the spacing (m) |
+| $\lambda$ | wavelength (m) |
+| $\mathrm{sinc}$ | sin(pi x) / (pi x) |
+
+- **From:** [Array design](#array-design) ($d$), [Wavelength](#wavelength) ($\lambda$)
+- **To:** [Array pattern](#array-pattern) ($EF$)
+- **Branch:** Antenna model: Phased array
+- **Review:** unreviewed
+
+#### Array pattern
+
+Primitive `array_pattern` · group echo · code `sar_sim.primitives.echo.array.array_pattern` · reference: none
+
+One-way array pattern $|AF \cdot EF|$ with its sidelobes; the main lobe and the echo pattern come from it.
+
+Function: One-way amplitude pattern of the array, with its sidelobes.
+
+$$
+p(\theta) = \left|AF(\sin\theta)\, EF(\sin\theta)\right|
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $p$ | one-way pattern amplitude, 1 at the beam centre |
+| $\theta$ | angle from the array normal (rad) |
+| $AF$ | array factor |
+| $EF$ | element factor |
+| $d$ | element width, equal to the spacing (m) |
+| $\lambda$ | wavelength (m) |
+
+- **From:** [Array factor](#array-factor) ($AF$), [Element factor](#element-factor) ($EF$)
+- **To:** [Array main lobe](#array-main-lobe) ($p(\theta)$), [Array beam pattern](#array-beam-pattern) ($p(\theta)$), [Pattern sidelobe ratios](#pattern-sidelobe-ratios) ($p(\theta)$)
+- **Branch:** Antenna model: Phased array
+- **Notes:** [Main lobe only](#main-lobe-only), [Real array weights](#real-array-weights)
 - **Review:** unreviewed
 
 #### Array main lobe
@@ -812,8 +1786,8 @@ $$
 | $d$ | element width, equal to the spacing (m) |
 | $\lambda$ | wavelength (m) |
 
-- **From:** [Array design](#array-design) ($a_m$), [Wavelength](#wavelength) ($\lambda$), [Element positions](#element-positions) ($x_m$)
-- **To:** [Beam edge angles](#beam-edge-angles) ($\theta_{3dB,el}$), [Array beam pattern](#array-beam-pattern) ($\theta_s$), [Main-lobe interval](#main-lobe-interval) ($\theta_s$), [Equivalent length](#equivalent-length) ($\theta_{3dB}$)
+- **From:** [Array pattern](#array-pattern) ($p(\theta)$)
+- **To:** [Beam edge angles](#beam-edge-angles) ($\theta_{3dB,el}$), [Array beam pattern](#array-beam-pattern) ($\theta_s$), [Main-lobe interval](#main-lobe-interval) ($\theta_s$), [Equivalent length](#equivalent-length) ($\theta_{3dB}$), [Pattern sidelobe ratios](#pattern-sidelobe-ratios) ($\theta_s$), [Footprint](#footprint) ($\theta_{3dB}$), [Ground grid](#ground-grid) ($\theta_{s,az},\ \theta_{s,el}$), [Synthetic aperture](#synthetic-aperture) ($\theta_{3dB,az}$), [Real-aperture resolution](#real-aperture-resolution) ($\theta_{3dB,az}$)
 - **Branch:** Antenna model: Phased array
 - **Review:** unreviewed
 
@@ -836,7 +1810,55 @@ $$
 | $\theta_{3dB}$ | one-way half-power beamwidth (rad) |
 
 - **From:** [Wavelength](#wavelength) ($\lambda$), [Array main lobe](#array-main-lobe) ($\theta_{3dB}$)
+- **To:** [Doppler bandwidth](#doppler-bandwidth) ($L_{eq}$), [Exposure time](#exposure-time) ($L_{eq}$), [Azimuth resolution](#azimuth-resolution) ($L_{eq}$)
 - **Branch:** Antenna model: Phased array
+- **Review:** unreviewed
+
+#### Grating lobes
+
+Primitive `grating_lobe_angles` · group echo · code `sar_sim.primitives.echo.array.grating_lobe_angles` · reference: none
+
+Angles of the grating lobes when $d \ge \lambda$; listed, not simulated.
+
+Function: Angles of the grating lobes of an unsteered array in visible space.
+
+$$
+\theta_k = \arcsin\frac{k\lambda}{d},\quad k = \pm 1, \pm 2, \dots,\ \left|\frac{k\lambda}{d}\right| \le 1
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\theta_k$ | angle of grating lobe k (rad) |
+| $k$ | grating lobe order |
+| $\lambda$ | wavelength (m) |
+| $d$ | element spacing (m) |
+
+- **From:** [Array design](#array-design) ($d$), [Wavelength](#wavelength) ($\lambda$)
+- **Branch:** Antenna model: Phased array
+- **Notes:** [Element spacing below a wavelength](#element-spacing-below-a-wavelength)
+- **Review:** unreviewed
+
+#### Pattern sidelobe ratios
+
+Primitive `pattern_sidelobe_ratios` · group echo · code `sar_sim.primitives.echo.array.pattern_sidelobe_ratios` · reference: none
+
+PSLR and ISLR of the one-way cut of either antenna model.
+
+Function: Peak and integrated sidelobe ratios of a one-way pattern cut.
+
+$$
+\mathrm{PSLR} = 20\log_{10}\max_{\theta > \theta_s} p(\theta),\quad \mathrm{ISLR} = 10\log_{10}\frac{\int_{\theta_s}^{\pi/2} p^2\,d\theta}{\int_0^{\theta_s} p^2\,d\theta}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{PSLR}$ | peak sidelobe ratio (dB) |
+| $\mathrm{ISLR}$ | integrated sidelobe ratio (dB) |
+| $p$ | one-way pattern amplitude, 1 at the beam centre |
+| $\theta$ | angle from the beam centre (rad) |
+| $\theta_s$ | edge of the main lobe (rad) |
+
+- **From:** [Sinc pattern](#sinc-pattern) ($p(\theta)$), [Array pattern](#array-pattern) ($p(\theta)$), [Sinc first null](#sinc-first-null) ($\theta_s$), [Array main lobe](#array-main-lobe) ($\theta_s$)
 - **Review:** unreviewed
 
 #### Taper efficiency
@@ -857,9 +1879,10 @@ $$
 | $a_m$ | amplitude weight of element m |
 | $N$ | number of elements |
 
-- **From:** [Array design](#array-design) ($a_m$)
+- **From:** [Array design](#array-design) ($a_m\ \mathrm{(custom)}$), [Rectangular window](#rectangular-window) ($a_m$) [Antenna model: Phased array], [Kaiser window](#kaiser-window) ($a_m$) [Antenna model: Phased array], [Hamming window](#hamming-window) ($a_m$) [Antenna model: Phased array], [Hann window](#hann-window) ($a_m$) [Antenna model: Phased array], [Taylor window](#taylor-window) ($a_m$) [Antenna model: Phased array], [Chebyshev weights](#chebyshev-weights) ($a_m$)
 - **To:** [Directivity](#directivity) ($\eta_{az}\,\eta_{el}$)
 - **Branch:** Antenna model: Phased array
+- **Notes:** [Aperture-formula directivity](#aperture-formula-directivity)
 - **Review:** unreviewed
 
 #### Directivity
@@ -884,8 +1907,7 @@ $$
 
 - **From:** [Antenna length](#antenna-length) ($L_a$), [Antenna height](#antenna-height) ($W_a$), [Wavelength](#wavelength) ($\lambda$), [Taper efficiency](#taper-efficiency) ($\eta_{az}\,\eta_{el}$)
 - **To:** [Received power](#received-power) ($G$)
-- **Branch:** Amplitude model: Radar equation
-- **Notes:** [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive)
+- **Notes:** [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive), [Aperture-formula directivity](#aperture-formula-directivity)
 - **Review:** unreviewed
 
 #### Sinc beam pattern
@@ -934,7 +1956,7 @@ $$
 | $d$ | element width, equal to the spacing (m) |
 | $\lambda$ | wavelength (m) |
 
-- **From:** [Array design](#array-design) ($a_m$), [Wavelength](#wavelength) ($\lambda$), [Array main lobe](#array-main-lobe) ($\theta_s$), [Element positions](#element-positions) ($x_m$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$)
+- **From:** [Array main lobe](#array-main-lobe) ($\theta_s$), [Array pattern](#array-pattern) ($p(\theta)$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$)
 - **To:** [Two-way pattern](#two-way-pattern) ($p_{az},\ p_{el}$)
 - **Branch:** Antenna model: Phased array
 - **Notes:** [Main lobe only](#main-lobe-only)
@@ -985,7 +2007,7 @@ $$
 | $\theta_l$ | look (off-nadir) angle in the zero-Doppler plane (rad) |
 
 - **From:** [Altitude](#altitude) ($H$), [Look angle](#look-angle) ($\theta_l$), [Beam edge angles](#beam-edge-angles) ($\theta_{near},\ \theta_{far}$)
-- **To:** [Target position](#target-position) ($G,\ y_{near},\ y_{far}$)
+- **To:** [Target position](#target-position) ($G,\ y_{near},\ y_{far}$), [Swath width](#swath-width) ($y_{near},\ y_{far}$)
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
 - **Review:** unreviewed
 
@@ -1009,8 +2031,74 @@ $$
 | $\theta_{el}$ | elevation beamwidth (rad) |
 
 - **From:** [Look angle](#look-angle) ($\theta_l$), [Beamwidth](#beamwidth) ($\theta_{el}$), [Array main lobe](#array-main-lobe) ($\theta_{3dB,el}$)
-- **To:** [Ground range](#ground-range) ($\theta_{near},\ \theta_{far}$)
+- **To:** [Ground range](#ground-range) ($\theta_{near},\ \theta_{far}$), [Closest-approach range](#closest-approach-range) ($\theta_{near},\ \theta_{far}$), [Ground-range resolution](#ground-range-resolution) ($\theta_i = \theta_{near},\ \theta_{far}$)
 - **Notes:** [Targets inside the footprint](#targets-inside-the-footprint)
+- **Review:** unreviewed
+
+#### Closest-approach range
+
+Primitive `closest_approach_range` · group geometry · code `sar_sim.primitives.geometry.acquisition.closest_approach_range` · reference: none
+
+Slant range $R_0 = H/\cos\theta$ of the scene centre and of the near and far beam edges.
+
+Function: Slant range from the platform to the target at the closest approach.
+
+$$
+R_0 = \frac{H}{\cos\theta_l}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $R_0$ | slant range at closest approach (m) |
+| $H$ | platform altitude (m) |
+| $\theta_l$ | look (off-nadir) angle in the zero-Doppler plane (rad) |
+
+- **From:** [Altitude](#altitude) ($H$), [Look angle](#look-angle) ($\theta_l$), [Beam edge angles](#beam-edge-angles) ($\theta_{near},\ \theta_{far}$)
+- **To:** [Beam-centre range](#beam-centre-range) ($R_0$), [Beam-centre crossing](#beam-centre-crossing) ($R_0$), [Azimuth FM rate](#azimuth-fm-rate) ($R_0$), [Synthetic aperture](#synthetic-aperture) ($R_0$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Beam-centre range
+
+Primitive `beam_center_range` · group geometry · code `sar_sim.primitives.geometry.acquisition.beam_center_range` · reference: Handout eq. (5.15)
+
+Slant range $R(\eta_c) = R_0/\cos\theta_{r,c}$ when the beam centre crosses a point.
+
+Function: Slant range at the beam-centre crossing (handout eq. 5.15).
+
+$$
+R(\eta_c) = \frac{R_0}{\cos\theta_{r,c}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $R(\eta_c)$ | slant range when the beam centre crosses the target (m) |
+| $R_0$ | slant range at closest approach (m) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+
+- **From:** [Squint](#squint) ($\theta_{r,c}$), [Closest-approach range](#closest-approach-range) ($R_0$)
+- **To:** [Swath width](#swath-width) ($R_{near},\ R_{far}$), [Exposure time](#exposure-time) ($R(\eta_c)$), [Echo duration](#echo-duration) ($R_{near},\ R_{far}$), [Pulses in flight](#pulses-in-flight) ($R_{near}$), [Atmospheric loss](#atmospheric-loss) ($R(\eta_c)$), [Received power](#received-power) ($R(\eta_c)$), [Real-aperture resolution](#real-aperture-resolution) ($R(\eta_c)$)
+- **Review:** unreviewed
+
+#### Swath width
+
+Primitive `swath_width` · group geometry · code `sar_sim.primitives.geometry.swath.swath_width` · reference: none
+
+Width of the illuminated swath, in slant range and on the ground.
+
+Function: Width of the illuminated swath, in whichever range the edges are given.
+
+$$
+W = R_{far} - R_{near}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $W$ | swath width (m) |
+| $R_{far}$ | far edge range (m) |
+| $R_{near}$ | near edge range (m) |
+
+- **From:** [Beam-centre range](#beam-centre-range) ($R_{near},\ R_{far}$), [Ground range](#ground-range) ($y_{near},\ y_{far}$)
 - **Review:** unreviewed
 
 #### Target position
@@ -1101,7 +2189,8 @@ $$
 | $\theta_{r,c}$ | squint angle at the beam centre (rad) |
 | $V_r$ | platform velocity (m/s) |
 
-- **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Closest range](#closest-range) ($R_0$)
+- **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Closest range](#closest-range) ($R_0$), [Closest-approach range](#closest-approach-range) ($R_0$)
+- **To:** [Platform position](#platform-position) ($\eta_c$), [Aperture endpoints](#aperture-endpoints) ($\eta_c$)
 - **Review:** unreviewed
 
 #### Platform position
@@ -1123,9 +2212,86 @@ $$
 | $V_r$ | platform velocity (m/s) |
 | $H$ | platform altitude (m) |
 
-- **From:** [Velocity](#velocity) ($V_r$), [Altitude](#altitude) ($H$), [Main-lobe interval](#main-lobe-interval) ($\eta'_a,\ \eta'_b$), [Sample times](#sample-times) ($\eta'_n$)
-- **To:** [Beam angles](#beam-angles) ($\mathbf{P}(\eta')$)
+- **From:** [Velocity](#velocity) ($V_r$), [Altitude](#altitude) ($H$), [Beam-centre crossing](#beam-centre-crossing) ($\eta_c$), [Main-lobe interval](#main-lobe-interval) ($\eta'_a,\ \eta'_b$), [Sample times](#sample-times) ($\eta'_n$)
+- **To:** [Beam angles](#beam-angles) ($\mathbf{P}(\eta')$), [Nadir point](#nadir-point) ($\mathbf{P}$), [Footprint](#footprint) ($x_{P_1}$), [Ground grid](#ground-grid) ($x_P$), [Aperture endpoints](#aperture-endpoints) ($\mathbf{P}(\eta)$)
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track), [Stop-and-go](#stop-and-go)
+- **Review:** unreviewed
+
+#### Nadir point
+
+Primitive `nadir_point` · group geometry · code `sar_sim.primitives.geometry.acquisition.nadir_point` · reference: none
+
+Ground point under the platform, for the 3D view.
+
+Function: Ground point directly below the platform (flat Earth).
+
+$$
+\mathbf{N} = \left(x_P,\ y_P,\ 0\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathbf{N}$ | nadir point on the ground (m) |
+| $x_P, y_P$ | horizontal coordinates of the platform (m) |
+
+- **From:** [Platform position](#platform-position) ($\mathbf{P}$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Footprint
+
+Primitive `footprint_boundary` · group geometry · code `sar_sim.primitives.geometry.beam.footprint_boundary` · reference: none
+
+Ground contour of the 3 dB beam, drawn in the 3D view.
+
+Function: Ground contour where the beam is 3 dB below its peak (flat Earth, rectilinear model).
+
+$$
+\theta(\varphi) = \theta_l + \frac{\theta_{el}}{2}\sin\varphi,\quad \theta_{sq}(\varphi) = \theta_{r,c} + \frac{\theta_{bw}}{2}\cos\varphi,\quad x = x_{P_1} + \frac{H}{\cos\theta}\tan\theta_{sq},\quad y = H\tan\theta
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\varphi$ | parameter along the 3 dB contour (rad) |
+| $\theta$ | off-nadir angle (rad) |
+| $\theta_{sq}$ | squint angle (rad) |
+| $\theta_l$ | look angle (rad) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+| $\theta_{el}$ | elevation beamwidth (rad) |
+| $\theta_{bw}$ | azimuth beamwidth (rad) |
+| $x_{P_1}$ | azimuth position of the platform at the beam-centre crossing (m) |
+| $H$ | platform altitude (m) |
+| $x, y$ | ground coordinates of the contour (m) |
+
+- **From:** [Altitude](#altitude) ($H$), [Look angle](#look-angle) ($\theta_l$), [Squint](#squint) ($\theta_{r,c}$), [Beamwidth](#beamwidth) ($\theta_{bw},\ \theta_{el}$), [Array main lobe](#array-main-lobe) ($\theta_{3dB}$), [Platform position](#platform-position) ($x_{P_1}$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track), [Targets inside the footprint](#targets-inside-the-footprint)
+- **Review:** unreviewed
+
+#### Ground grid
+
+Primitive `ground_grid` · group echo · code `sar_sim.primitives.echo.antenna.ground_grid` · reference: none
+
+Ground axes around the main lobe on which the Beam pattern card samples the illumination.
+
+Function: Ground axes that cover the beam main lobe, to sample the illumination on the ground.
+
+$$
+y \in \left[H\tan\theta_-,\ H\tan\theta_+\right],\ \theta_\pm = \theta_l \pm m\,\theta_{s,el};\quad x \in x_P + \sqrt{H^{2} + y_{max}^{2}}\left[\tan(\theta_{r,c} - m\,\theta_{s,az}),\ \tan(\theta_{r,c} + m\,\theta_{s,az})\right]
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $x, y$ | ground coordinates of the grid (m) |
+| $H$ | platform altitude (m) |
+| $\theta_l$ | look angle (rad) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+| $\theta_{s,az}$ | azimuth first-null angle (rad) |
+| $\theta_{s,el}$ | elevation first-null angle (rad) |
+| $m$ | margin factor around the main lobe |
+| $x_P$ | azimuth position of the platform (m) |
+
+- **From:** [Altitude](#altitude) ($H$), [Look angle](#look-angle) ($\theta_l$), [Squint](#squint) ($\theta_{r,c}$), [Sinc first null](#sinc-first-null) ($\theta_{s,az},\ \theta_{s,el}$), [Array main lobe](#array-main-lobe) ($\theta_{s,az},\ \theta_{s,el}$), [Platform position](#platform-position) ($x_P$)
+- **To:** [Beam angles](#beam-angles) ($x,\ y$)
 - **Review:** unreviewed
 
 #### Beam angles
@@ -1151,7 +2317,7 @@ $$
 | $\theta_{r,c}$ | squint angle at the beam centre (rad) |
 | $\theta_l$ | look (off-nadir) angle (rad) |
 
-- **From:** [Look angle](#look-angle) ($\theta_l$), [Squint](#squint) ($\theta_{r,c}$), [Target position](#target-position) ($x,\ y$), [Platform position](#platform-position) ($\mathbf{P}(\eta')$)
+- **From:** [Look angle](#look-angle) ($\theta_l$), [Squint](#squint) ($\theta_{r,c}$), [Target position](#target-position) ($x,\ y$), [Platform position](#platform-position) ($\mathbf{P}(\eta')$), [Ground grid](#ground-grid) ($x,\ y$)
 - **To:** [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{az},\ \theta_{el}$), [Array beam pattern](#array-beam-pattern) ($\theta_{az},\ \theta_{el}$)
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
 - **Review:** unreviewed
@@ -1206,7 +2372,7 @@ $$
 
 Primitive `doppler_centroid` · group geometry · code `sar_sim.primitives.geometry.azimuth.doppler_centroid` · reference: Handout eq. (5.33)
 
-Doppler centroid $f_{\eta_c}$, the centre of the presum filter's passband.
+Doppler centroid $f_{\eta_c}$ at the beam-centre crossing; the presum filter's passband is centred on it.
 
 Function: Doppler frequency at the beam-centre crossing (handout eq. 5.33).
 
@@ -1223,7 +2389,126 @@ $$
 
 - **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Wavelength](#wavelength) ($\lambda$)
 - **To:** [Presum filter](#presum-filter) ($f_{\eta_c}$)
-- **Branch:** Azimuth presum: k > 1
+- **Review:** unreviewed
+
+#### Doppler bandwidth
+
+Primitive `doppler_bandwidth` · group geometry · code `sar_sim.primitives.geometry.azimuth.doppler_bandwidth` · reference: Handout eq. (5.37)
+
+Doppler band $\Delta f_{dop}$ swept while a target is in the 3 dB beam.
+
+Function: Doppler bandwidth swept while the target is inside the 3 dB beam (handout eq. 5.37).
+
+$$
+\Delta f_{dop} = \frac{0.886\cdot 2\,V_r\cos\theta_{r,c}}{L_a}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\Delta f_{dop}$ | Doppler bandwidth of a target (Hz) |
+| $V_r$ | platform velocity (m/s) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+| $L_a$ | antenna length in azimuth (m) |
+
+- **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Antenna length](#antenna-length) ($L_a$) [Antenna model: Ideal aperture (sinc)], [Equivalent length](#equivalent-length) ($L_{eq}$)
+- **To:** [Azimuth oversampling](#azimuth-oversampling) ($\Delta f_{dop}$)
+- **Notes:** [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth)
+- **Review:** unreviewed
+
+#### Azimuth FM rate
+
+Primitive `azimuth_fm_rate` · group geometry · code `sar_sim.primitives.geometry.azimuth.azimuth_fm_rate` · reference: Handout eq. (5.39)
+
+Doppler rate $K_a$ at the beam-centre crossing, the azimuth chirp the processor matches.
+
+Function: Doppler (azimuth FM) rate at the beam-centre crossing (handout eq. 5.39).
+
+$$
+K_a = \frac{2\,V_r^{2}\cos^{3}\theta_{r,c}}{\lambda\,R_0}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $K_a$ | azimuth FM rate (Hz/s) |
+| $V_r$ | platform velocity (m/s) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+| $\lambda$ | carrier wavelength (m) |
+| $R_0$ | slant range at closest approach (m) |
+
+- **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Wavelength](#wavelength) ($\lambda$), [Closest-approach range](#closest-approach-range) ($R_0$)
+- **Review:** unreviewed
+
+#### Exposure time
+
+Primitive `exposure_time` · group geometry · code `sar_sim.primitives.geometry.azimuth.exposure_time` · reference: Handout eq. (5.38)
+
+Time $T_a$ a target stays in the 3 dB azimuth beam.
+
+Function: Time a target stays inside the 3 dB azimuth beam (handout eq. 5.38).
+
+$$
+T_a = \frac{0.886\,\lambda\,R(\eta_c)}{L_a\,V_r\cos\theta_{r,c}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $T_a$ | target exposure time (s) |
+| $\lambda$ | carrier wavelength (m) |
+| $R(\eta_c)$ | slant range at the beam-centre crossing (m) |
+| $L_a$ | antenna length in azimuth (m) |
+| $V_r$ | platform velocity (m/s) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+
+- **From:** [Antenna length](#antenna-length) ($L_a$) [Antenna model: Ideal aperture (sinc)], [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Wavelength](#wavelength) ($\lambda$), [Equivalent length](#equivalent-length) ($L_{eq}$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$)
+- **To:** [Aperture endpoints](#aperture-endpoints) ($T_a$), [Azimuth samples](#azimuth-samples) ($T_a$)
+- **Notes:** [Handout aperture forms](#handout-aperture-forms)
+- **Review:** unreviewed
+
+#### Synthetic aperture
+
+Primitive `synthetic_aperture_length` · group geometry · code `sar_sim.primitives.geometry.azimuth.synthetic_aperture_length` · reference: Handout eq. (5.51)
+
+Path length $L_s$ flown while a target is in the beam.
+
+Function: Length of the path flown while a target is in the beam (handout eq. 5.51, V_s = V_g).
+
+$$
+L_s = \frac{R_0\,\theta_{bw}}{\cos\theta_{r,c}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $L_s$ | synthetic aperture length (m) |
+| $R_0$ | slant range at closest approach (m) |
+| $\theta_{bw}$ | azimuth beamwidth (rad) |
+| $\theta_{r,c}$ | squint angle at the beam centre (rad) |
+
+- **From:** [Squint](#squint) ($\theta_{r,c}$), [Beamwidth](#beamwidth) ($\theta_{bw}$), [Array main lobe](#array-main-lobe) ($\theta_{3dB,az}$), [Closest-approach range](#closest-approach-range) ($R_0$)
+- **Notes:** [Handout aperture forms](#handout-aperture-forms)
+- **Review:** unreviewed
+
+#### Aperture endpoints
+
+Primitive `synthetic_aperture_endpoints` · group geometry · code `sar_sim.primitives.geometry.azimuth.synthetic_aperture_endpoints` · reference: none
+
+Platform positions where a target enters and leaves the beam, for the 3D view.
+
+Function: Platform positions at the start and end of the target exposure.
+
+$$
+\mathbf{P}_{start} = \mathbf{P}\!\left(\eta_c - \tfrac{T_a}{2}\right),\qquad \mathbf{P}_{end} = \mathbf{P}\!\left(\eta_c + \tfrac{T_a}{2}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathbf{P}_{start}$ | platform position when the target enters the beam (m) |
+| $\mathbf{P}_{end}$ | platform position when the target leaves the beam (m) |
+| $\eta_c$ | beam-centre crossing time (s) |
+| $T_a$ | target exposure time (s) |
+| $V_r$ | platform velocity (m/s) |
+| $H$ | platform altitude (m) |
+
+- **From:** [Beam-centre crossing](#beam-centre-crossing) ($\eta_c$), [Exposure time](#exposure-time) ($T_a$), [Platform position](#platform-position) ($\mathbf{P}(\eta)$)
 - **Review:** unreviewed
 
 ### Radiometry nodes
@@ -1246,7 +2531,7 @@ $$
 | $\alpha$ | one-way specific attenuation of the medium (dB/m) |
 | $R$ | slant range (m) |
 
-- **From:** [Atmospheric attenuation](#atmospheric-attenuation) ($\alpha$), [Range equation](#range-equation) ($R(\eta)$)
+- **From:** [Atmospheric attenuation](#atmospheric-attenuation) ($\alpha$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$)
 - **To:** [Received power](#received-power) ($L_{atm}$)
 - **Branch:** Amplitude model: Radar equation
 - **Notes:** [Homogeneous atmosphere](#homogeneous-atmosphere)
@@ -1275,8 +2560,8 @@ $$
 | $L_s$ | system loss, linear, >= 1 |
 | $L_{atm}$ | two-way atmospheric loss, linear, >= 1 |
 
-- **From:** [Transmit power](#transmit-power) ($P_t$), [System loss](#system-loss) ($L_s$), [Target RCS](#target-rcs) ($\sigma$), [Wavelength](#wavelength) ($\lambda$), [Directivity](#directivity) ($G$), [Range equation](#range-equation) ($R(\eta)$), [Atmospheric loss](#atmospheric-loss) ($L_{atm}$)
-- **To:** [Echo amplitude](#echo-amplitude) ($P_r$)
+- **From:** [Transmit power](#transmit-power) ($P_t$), [System loss](#system-loss) ($L_s$), [Target RCS](#target-rcs) ($\sigma$), [Wavelength](#wavelength) ($\lambda$), [Directivity](#directivity) ($G$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$), [Atmospheric loss](#atmospheric-loss) ($L_{atm}$)
+- **To:** [Echo amplitude](#echo-amplitude) ($P_r$), [Pulse SNR](#pulse-snr) ($P_r$)
 - **Branch:** Amplitude model: Radar equation
 - **Notes:** [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive)
 - **Review:** unreviewed
@@ -1343,8 +2628,57 @@ $$
 | $B$ | noise bandwidth, the chirp bandwidth (Hz) |
 
 - **From:** [Bandwidth](#bandwidth) ($B$), [System noise temperature](#system-noise-temperature) ($T_{sys}$)
-- **To:** [Add receiver noise](#add-receiver-noise) ($N$)
+- **To:** [Add receiver noise](#add-receiver-noise) ($N$), [Pulse SNR](#pulse-snr) ($N$)
 - **Branch:** Amplitude model: Radar equation
+- **Review:** unreviewed
+
+#### Pulse SNR
+
+Primitive `pulse_snr` · group echo · code `sar_sim.primitives.echo.radiometry.pulse_snr` · reference: none
+
+SNR of one pulse before compression, $P_r/N$ in dB.
+
+Function: SNR of one pulse in the noise band, before compression, in dB.
+
+$$
+\mathrm{SNR}_{in} = 10\log_{10}\frac{P_r}{N}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{SNR}_{in}$ | SNR of one pulse in the band B, before compression (dB) |
+| $P_r$ | received power (W) |
+| $N$ | thermal noise power in the band B (W) |
+
+- **From:** [Received power](#received-power) ($P_r$), [Thermal noise power](#thermal-noise-power) ($N$)
+- **To:** [Image SNR](#image-snr) ($\mathrm{SNR}_{in}$)
+- **Branch:** Amplitude model: Radar equation
+- **Review:** unreviewed
+
+#### Image SNR
+
+Primitive `image_snr` · group echo · code `sar_sim.primitives.echo.radiometry.image_snr` · reference: none
+
+Ideal SNR of the focused target: the pulse SNR plus the range and azimuth gains.
+
+Function: Ideal SNR of the focused target in dB: range gain BT times azimuth gain N_a.
+
+$$
+\mathrm{SNR}_{img} = \mathrm{SNR}_{in} + 10\log_{10}\left(|K|T^{2}\right) + 10\log_{10}N_a
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{SNR}_{img}$ | ideal SNR of the focused target (dB) |
+| $\mathrm{SNR}_{in}$ | SNR of one pulse before compression (dB) |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+| $\vert K\vert T^{2}$ | time-bandwidth product, the range compression gain |
+| $N_a$ | pulses in the exposure time, the azimuth compression gain |
+
+- **From:** [Time-bandwidth product](#time-bandwidth-product) ($|K|T^2$), [Azimuth samples](#azimuth-samples) ($N_a$), [Pulse SNR](#pulse-snr) ($\mathrm{SNR}_{in}$)
+- **Branch:** Amplitude model: Radar equation
+- **Notes:** [Ideal image SNR](#ideal-image-snr)
 - **Review:** unreviewed
 
 ### Sampling nodes
@@ -1368,7 +2702,29 @@ $$
 | $T$ | pulse duration (s) |
 
 - **From:** [Pulse duration](#pulse-duration) ($T$), [PRF](#prf) ($\mathrm{PRF}$)
-- **To:** [Samples in window](#samples-in-window) ($T_{win}$)
+- **To:** [Samples in window](#samples-in-window) ($T_{win}$), [Window slant extent](#window-slant-extent) ($T_{win}$)
+- **Notes:** [Echoes fit the receive window](#echoes-fit-the-receive-window)
+- **Review:** unreviewed
+
+#### Window slant extent
+
+Primitive `window_slant_extent` · group geometry · code `sar_sim.primitives.geometry.swath.window_slant_extent` · reference: Handout p. 105
+
+Slant-range depth $c\,T_{win}/2$ the receive window can hold.
+
+Function: Slant-range extent that fits in a receive window (handout p.105).
+
+$$
+\Delta R_{max} = \frac{c\,T_{win}}{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\Delta R_{max}$ | slant-range extent that fits the receive window (m) |
+| $c$ | speed of light (m/s) |
+| $T_{win}$ | receive window (s) |
+
+- **From:** [Receive window](#receive-window) ($T_{win}$)
 - **Notes:** [Echoes fit the receive window](#echoes-fit-the-receive-window)
 - **Review:** unreviewed
 
@@ -1393,6 +2749,75 @@ $$
 - **From:** [Sampling rate](#sampling-rate) ($f_s$), [Receive window](#receive-window) ($T_{win}$)
 - **To:** [Range gate](#range-gate) ($N_{max}$)
 - **Notes:** [Echoes fit the receive window](#echoes-fit-the-receive-window)
+- **Review:** unreviewed
+
+#### Echo duration
+
+Primitive `echo_duration` · group geometry · code `sar_sim.primitives.geometry.swath.echo_duration` · reference: none
+
+Time $T_{echo}$ over which the echoes of the whole swath arrive.
+
+Function: Time during which echoes from the swath arrive at the receiver.
+
+$$
+T_{echo} = \frac{2\,(R_{far} - R_{near})}{c} + T
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $T_{echo}$ | duration of the echo of the whole swath (s) |
+| $R_{far}$ | far edge slant range (m) |
+| $R_{near}$ | near edge slant range (m) |
+| $c$ | speed of light (m/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Beam-centre range](#beam-centre-range) ($R_{near},\ R_{far}$)
+- **To:** [Swath samples](#swath-samples) ($T_{echo}$)
+- **Review:** unreviewed
+
+#### Swath samples
+
+Primitive `swath_samples` · group geometry · code `sar_sim.primitives.geometry.swath.swath_samples` · reference: none
+
+Range samples $N_{swath}$ needed to record the whole swath.
+
+Function: Number of range samples needed to record the echo of the whole swath.
+
+$$
+N_{swath} = \left\lceil T_{echo}\,f_s \right\rceil
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $N_{swath}$ | range samples needed to record the whole swath |
+| $T_{echo}$ | duration of the echo of the swath (s) |
+| $f_s$ | complex sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Echo duration](#echo-duration) ($T_{echo}$)
+- **Notes:** [Echoes fit the receive window](#echoes-fit-the-receive-window)
+- **Review:** unreviewed
+
+#### Pulses in flight
+
+Primitive `pulses_in_flight` · group geometry · code `sar_sim.primitives.geometry.swath.pulses_in_flight` · reference: none
+
+Pulses already sent when the first echo of the swath returns.
+
+Function: Whole pulses already transmitted when the first echo of the swath returns.
+
+$$
+n = \left\lfloor \frac{2\,R_{near}\,\mathrm{PRF}}{c} \right\rfloor
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $n$ | pulses transmitted before the first echo returns |
+| $R_{near}$ | near edge slant range (m) |
+| $\mathrm{PRF}$ | pulse repetition frequency (Hz) |
+| $c$ | speed of light (m/s) |
+
+- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Beam-centre range](#beam-centre-range) ($R_{near}$)
+- **Notes:** [Pulses in flight not modelled](#pulses-in-flight-not-modelled)
 - **Review:** unreviewed
 
 #### Main-lobe interval
@@ -1492,6 +2917,50 @@ $$
 
 - **From:** [PRF](#prf) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($n_0,\ N_a$), [Flight pulse window](#flight-pulse-window) ($n_0,\ N_a$)
 - **To:** [Relative slow time](#relative-slow-time) ($\eta'_n$), [Platform position](#platform-position) ($\eta'_n$)
+- **Review:** unreviewed
+
+#### Azimuth samples
+
+Primitive `azimuth_samples` · group geometry · code `sar_sim.primitives.geometry.azimuth.azimuth_samples` · reference: none
+
+Pulses $N_a$ in the exposure time, the azimuth compression gain.
+
+Function: Number of pulses that illuminate a target during its exposure.
+
+$$
+N_a = \left\lceil T_a\,\mathrm{PRF} \right\rceil
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $N_a$ | azimuth samples (pulses) recorded per target |
+| $T_a$ | target exposure time (s) |
+| $\mathrm{PRF}$ | pulse repetition frequency (Hz) |
+
+- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Exposure time](#exposure-time) ($T_a$)
+- **To:** [Image SNR](#image-snr) ($N_a$)
+- **Review:** unreviewed
+
+#### Azimuth oversampling
+
+Primitive `azimuth_oversampling` · group geometry · code `sar_sim.primitives.geometry.azimuth.azimuth_oversampling` · reference: Handout p. 109
+
+Ratio $\alpha_{os,a} = \mathrm{PRF}/\Delta f_{dop}$; below 1 the azimuth spectrum aliases.
+
+Function: Ratio between the PRF and the Doppler bandwidth (handout p.109).
+
+$$
+\alpha_{os,a} = \frac{\mathrm{PRF}}{\Delta f_{dop}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\alpha_{os,a}$ | azimuth oversampling ratio |
+| $\mathrm{PRF}$ | pulse repetition frequency (Hz) |
+| $\Delta f_{dop}$ | Doppler bandwidth (Hz) |
+
+- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Doppler bandwidth](#doppler-bandwidth) ($\Delta f_{dop}$)
+- **Notes:** [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth)
 - **Review:** unreviewed
 
 #### Range gate
@@ -1752,6 +3221,490 @@ $$
 - **Branch:** Azimuth presum: k > 1
 - **Review:** unreviewed
 
+### Range processing nodes
+
+#### Replica matched filter
+
+Primitive `replica_matched_filter` · group processing · code `sar_sim.primitives.processing.matched_filter.replica_matched_filter` · reference: none
+
+Matched filter from the windowed, sampled replica of the chirp.
+
+Function: Matched filter from the windowed time-domain replica (lecture Option 2).
+
+$$
+H(f) = \left\{\mathcal{F}\left[w(t, T)\, s(t)\right]\right\}^{*}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $H$ | matched filter |
+| $\mathcal{F}$ | Fourier transform |
+| $w$ | window weight |
+| $T$ | pulse duration (s) |
+| $t$ | fast time (s) |
+| $s$ | chirp replica |
+| $f$ | frequency (Hz) |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Chirp](#chirp) ($s(t)$), [Rectangular window](#rectangular-window) ($w(t, T)$) [Window: Rectangular], [Kaiser window](#kaiser-window) ($w(t, T)$) [Window: Kaiser], [Hamming window](#hamming-window) ($w(t, T)$) [Window: Hamming], [Hann window](#hann-window) ($w(t, T)$) [Window: Hann], [Taylor window](#taylor-window) ($w(t, T)$) [Window: Taylor]
+- **To:** [Filter with phase error](#filter-with-phase-error) ($H$), [Pulse compression](#pulse-compression) ($H$)
+- **Branch:** Matched filter: Replica
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Analytic matched filter
+
+Primitive `analytic_matched_filter` · group processing · code `sar_sim.primitives.processing.matched_filter.analytic_matched_filter` · reference: none
+
+Matched filter written in frequency from the stationary-phase spectrum, windowed over $B$.
+
+Function: Matched filter built directly in frequency (lecture Option 3).
+
+$$
+H(f) = W(f, |K|T)\exp\left\{j\pi\frac{f^{2}}{K}\right\}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $H$ | matched filter |
+| $W$ | frequency-domain window |
+| $f$ | frequency (Hz) |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Chirp rate](#chirp-rate) ($K$), [Frequency axis](#frequency-axis) ($f_k$), [Rectangular window](#rectangular-window) ($W(f, B)$) [Window: Rectangular], [Kaiser window](#kaiser-window) ($W(f, B)$) [Window: Kaiser], [Hamming window](#hamming-window) ($W(f, B)$) [Window: Hamming], [Hann window](#hann-window) ($W(f, B)$) [Window: Hann], [Taylor window](#taylor-window) ($W(f, B)$) [Window: Taylor]
+- **To:** [Filter with phase error](#filter-with-phase-error) ($H$), [Pulse compression](#pulse-compression) ($H$)
+- **Branch:** Matched filter: Analytic
+- **Notes:** [Large time-bandwidth product](#large-time-bandwidth-product), [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Quadratic phase error
+
+Primitive `quadratic_phase_error` · group processing · code `sar_sim.primitives.processing.matched_filter.quadratic_phase_error` · reference: none
+
+Phase error $\mathrm{QPE}$ at the band edge left by a chirp-rate error $\Delta K$.
+
+Function: Phase error at the band edge caused by a matched-filter chirp-rate error.
+
+$$
+\mathrm{QPE} = \pi\,\Delta K\left(\frac{T}{2}\right)^{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{QPE}$ | quadratic phase error at the band edge (rad) |
+| $\Delta K$ | matched-filter chirp-rate error (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Chirp-rate error](#chirp-rate-error) ($\Delta K$), [Pulse duration](#pulse-duration) ($T$)
+- **To:** [Filter with phase error](#filter-with-phase-error) ($\mathrm{QPE}$)
+- **Notes:** [Quadratic phase error model](#quadratic-phase-error-model)
+- **Review:** unreviewed
+
+#### Filter with phase error
+
+Primitive `quadratic_phase_error_filter` · group processing · code `sar_sim.primitives.processing.matched_filter.quadratic_phase_error_filter` · reference: none
+
+The matched filter with the quadratic phase error applied across the band.
+
+Function: Matched filter with a pure quadratic phase error across the band.
+
+$$
+H_e(f) = H(f)\exp\left\{-j\,\mathrm{QPE}\left(\frac{2f}{B}\right)^{2}\right\}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $H_e$ | matched filter with phase error |
+| $H$ | matched filter |
+| $f$ | frequency (Hz) |
+| $\mathrm{QPE}$ | quadratic phase error at the band edge (rad) |
+| $B$ | chirp bandwidth (Hz) |
+
+- **From:** [Frequency axis](#frequency-axis) ($f_k$), [Bandwidth](#bandwidth) ($B$), [Replica matched filter](#replica-matched-filter) ($H$), [Analytic matched filter](#analytic-matched-filter) ($H$), [Quadratic phase error](#quadratic-phase-error) ($\mathrm{QPE}$)
+- **To:** [Pulse compression](#pulse-compression) ($H_e$)
+- **Notes:** [Quadratic phase error model](#quadratic-phase-error-model)
+- **Review:** unreviewed
+
+#### Pulse compression
+
+Primitive `pulse_compression` · group processing · code `sar_sim.primitives.processing.matched_filter.pulse_compression` · reference: none
+
+Compresses the test echo: its spectrum times the matched filter, back to time.
+
+Function: Compress a received spectrum with a matched filter.
+
+$$
+s_{out}(t) = \mathcal{F}^{-1}\left\{S_r(f)\,H(f)\right\}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $s_{out}$ | compressed signal |
+| $\mathcal{F}$ | Fourier transform |
+| $S_r$ | received spectrum |
+| $H$ | matched filter |
+| $f$ | frequency (Hz) |
+| $t$ | fast time (s) |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [Fourier transform](#fourier-transform) ($S_r$), [Replica matched filter](#replica-matched-filter) ($H$), [Analytic matched filter](#analytic-matched-filter) ($H$), [Filter with phase error](#filter-with-phase-error) ($H_e$)
+- **To:** [Peak index](#peak-index) ($h = s_{out}$), [Interpolated chip](#interpolated-chip) ($h$)
+- **Review:** unreviewed
+
+### Quality nodes
+
+#### Peak index
+
+Primitive `peak_index` · group quality · code `sar_sim.primitives.quality.chip.peak_index` · reference: none
+
+Sample of the largest magnitude, the coarse peak.
+
+Function: Index of the largest magnitude sample.
+
+$$
+\mathbf{n}_p = \arg\max_{\mathbf{n}} \left|h[\mathbf{n}]\right|
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathbf{n}_p$ | coarse peak index |
+| $\mathbf{n}$ | sample index |
+| $h$ | impulse response |
+
+- **From:** [Pulse compression](#pulse-compression) ($h = s_{out}$)
+- **To:** [Interpolated chip](#interpolated-chip) ($n_p$)
+- **Review:** unreviewed
+
+#### Interpolated chip
+
+Primitive `interpolated_chip` · group quality · code `sar_sim.primitives.quality.chip.interpolated_chip` · reference: none
+
+$M$ samples around the peak, interpolated $U$ times by FFT zero padding.
+
+Function: Extract a chip around ``center`` and interpolate it by FFT zero padding.
+
+$$
+\tilde{h} = \mathcal{F}^{-1}_{UM}\left\{Z_U\left(\mathcal{F}_{M}\{h[n_p - \lfloor M/2 \rfloor + m]\}\right)\right\}, \quad \tilde{t}_m = t_{n_p - \lfloor M/2 \rfloor} + \frac{m\,\Delta t}{U}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\tilde{h}$ | interpolated chip |
+| $\tilde{t}$ | chip coordinates |
+| $\mathcal{F}$ | Fourier transform |
+| $Z_U$ | zero padding of the spectral null to U·M bins |
+| $h$ | impulse response |
+| $n_p$ | coarse peak index |
+| $M$ | chip size (samples) |
+| $U$ | upsampling factor |
+| $m$ | chip sample index |
+| $t$ | fast time (s) |
+| $\Delta t$ | sampling period 1/f_s (s) |
+
+- **From:** [Chip size](#chip-size) ($M$), [Upsampling factor](#upsampling-factor) ($U$), [Time axis](#time-axis) ($t_n$), [Pulse compression](#pulse-compression) ($h$), [Peak index](#peak-index) ($n_p$)
+- **To:** [Peak magnitude](#peak-magnitude) ($\tilde{h}$), [Peak position](#peak-position) ($\tilde{h},\ \tilde{t}$), [Peak phase](#peak-phase) ($\tilde{h}$), [IRW](#irw) ($\tilde{h},\ \tilde{t}$), [PSLR](#pslr) ($\tilde{h}$), [ISLR](#islr) ($\tilde{h},\ \tilde{t}$)
+- **Notes:** [Main-lobe region](#main-lobe-region)
+- **Review:** unreviewed
+
+#### Peak magnitude
+
+Primitive `peak_magnitude` · group quality · code `sar_sim.primitives.quality.peak.peak_magnitude` · reference: none
+
+Peak amplitude $|h_p|$, for radiometric calibration.
+
+Function: Peak magnitude, used for radiometric calibration.
+
+$$
+|h_p| = \max_m \left|\tilde{h}[m]\right|
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\vert h_p\vert $ | peak magnitude |
+| $\tilde{h}$ | interpolated chip |
+| $m$ | chip sample index |
+
+- **From:** [Interpolated chip](#interpolated-chip) ($\tilde{h}$)
+- **To:** [IRW](#irw) ($|h_p|$), [PSLR](#pslr) ($|h_p|$)
+- **Review:** unreviewed
+
+#### Peak position
+
+Primitive `peak_position` · group quality · code `sar_sim.primitives.quality.peak.peak_position` · reference: none
+
+Position $t_p$ of the peak, for geometric calibration.
+
+Function: Position of the chip peak, used for geometric calibration.
+
+$$
+t_p = \tilde{t}_{m_p}, \quad m_p = \arg\max_m \left|\tilde{h}[m]\right|
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $t_p$ | peak position |
+| $\tilde{t}$ | chip coordinates |
+| $\tilde{h}$ | interpolated chip |
+| $m$ | chip sample index |
+| $m_p$ | chip peak index |
+
+- **From:** [Interpolated chip](#interpolated-chip) ($\tilde{h},\ \tilde{t}$)
+- **To:** [ISLR](#islr) ($t_p$)
+- **Review:** unreviewed
+
+#### Peak phase
+
+Primitive `peak_phase` · group quality · code `sar_sim.primitives.quality.peak.peak_phase` · reference: none
+
+Phase $\phi_p$ at the peak.
+
+Function: Phase at the largest magnitude sample.
+
+$$
+\phi_p = \arg \tilde{h}[m_p]
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\phi_p$ | peak phase (rad) |
+| $\tilde{h}$ | interpolated chip |
+| $m_p$ | chip peak index |
+
+- **From:** [Interpolated chip](#interpolated-chip) ($\tilde{h}$)
+- **Review:** unreviewed
+
+#### IRW
+
+Primitive `impulse_response_width` · group quality · code `sar_sim.primitives.quality.metrics.impulse_response_width` · reference: none
+
+3 dB width of the main lobe, the measured resolution.
+
+Function: Width of the main lobe measured 3 dB below the peak.
+
+$$
+\mathrm{IRW} = \tilde{t}_{+} - \tilde{t}_{-}, \quad \left|\tilde{h}(\tilde{t}_{\pm})\right| = \frac{|h_p|}{\sqrt{2}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{IRW}$ | impulse response width (axis unit) |
+| $\tilde{t}_{+}$ | right -3 dB crossing |
+| $\tilde{t}_{-}$ | left -3 dB crossing |
+| $\tilde{t}_{\pm}$ | -3 dB crossings |
+| $\tilde{h}$ | interpolated chip |
+| $\vert h_p\vert $ | peak magnitude |
+
+- **From:** [Interpolated chip](#interpolated-chip) ($\tilde{h},\ \tilde{t}$), [Peak magnitude](#peak-magnitude) ($|h_p|$)
+- **To:** [IRW broadening](#irw-broadening) ($\mathrm{IRW}$), [Samples per resolution](#samples-per-resolution) ($\rho = \mathrm{IRW}$), [Relative IRW broadening](#relative-irw-broadening) ($\mathrm{IRW},\ \mathrm{IRW}_0$), [ISLR](#islr) ($\mathrm{IRW}$)
+- **Notes:** [Main-lobe region](#main-lobe-region)
+- **Review:** unreviewed
+
+#### IRW broadening
+
+Primitive `irw_broadening` · group quality · code `sar_sim.primitives.quality.metrics.irw_broadening` · reference: none
+
+Factor $\gamma_w$ by which the window widens the IRW over $0.886/B$; the Scene uses it for $\rho_r$.
+
+Function: IRW broadening relative to the unweighted 0.886 / B resolution.
+
+$$
+\gamma_w = \frac{\mathrm{IRW}\,|K|\,T}{0.886}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\gamma_w$ | window IRW broadening factor |
+| $\mathrm{IRW}$ | impulse response width (s) |
+| $K$ | chirp rate (Hz/s) |
+| $T$ | pulse duration (s) |
+
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$), [IRW](#irw) ($\mathrm{IRW}$)
+- **To:** [3 dB resolution](#3-db-resolution) ($\gamma_w$)
+- **Notes:** [Window on reception](#window-on-reception)
+- **Review:** unreviewed
+
+#### Samples per resolution
+
+Primitive `samples_per_resolution` · group quality · code `sar_sim.primitives.quality.metrics.samples_per_resolution` · reference: none
+
+IRW in samples, $\mathrm{IRW}\,f_s$.
+
+Function: Resolution expressed in samples.
+
+$$
+\frac{\rho}{\Delta t} = \rho\, f_s
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho$ | 3 dB resolution (s) |
+| $\Delta t$ | sampling period 1/f_s (s) |
+| $f_s$ | sampling rate (Hz) |
+
+- **From:** [Sampling rate](#sampling-rate) ($f_s$), [IRW](#irw) ($\rho = \mathrm{IRW}$)
+- **Review:** unreviewed
+
+#### Relative IRW broadening
+
+Primitive `relative_irw_broadening` · group quality · code `sar_sim.primitives.quality.metrics.relative_irw_broadening` · reference: none
+
+IRW growth in percent caused by the phase error.
+
+Function: IRW broadening in percent relative to a reference IRW.
+
+$$
+\Delta_{\mathrm{IRW}} = 100\left(\frac{\mathrm{IRW}}{\mathrm{IRW}_0} - 1\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\Delta_{\mathrm{IRW}}$ | IRW broadening relative to the reference (%) |
+| $\mathrm{IRW}$ | impulse response width (s) |
+| $\mathrm{IRW}_0$ | reference IRW without phase error (s) |
+
+- **From:** [IRW](#irw) ($\mathrm{IRW},\ \mathrm{IRW}_0$)
+- **Notes:** [Quadratic phase error model](#quadratic-phase-error-model)
+- **Review:** unreviewed
+
+#### PSLR
+
+Primitive `peak_sidelobe_ratio` · group quality · code `sar_sim.primitives.quality.metrics.peak_sidelobe_ratio` · reference: none
+
+Highest sidelobe relative to the peak, in dB.
+
+Function: Ratio of the highest sidelobe to the main-lobe peak, in dB.
+
+$$
+\mathrm{PSLR} = 20\log_{10}\frac{\max_{m \notin \mathcal{M}} \left|\tilde{h}[m]\right|}{|h_p|}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{PSLR}$ | peak sidelobe ratio (dB) |
+| $\tilde{h}$ | interpolated chip |
+| $m$ | chip sample index |
+| $\mathcal{M}$ | main-lobe region between the first nulls |
+| $\vert h_p\vert $ | peak magnitude |
+
+- **From:** [Interpolated chip](#interpolated-chip) ($\tilde{h}$), [Peak magnitude](#peak-magnitude) ($|h_p|$)
+- **Notes:** [Main-lobe region](#main-lobe-region)
+- **Review:** unreviewed
+
+#### ISLR
+
+Primitive `integrated_sidelobe_ratio` · group quality · code `sar_sim.primitives.quality.metrics.integrated_sidelobe_ratio` · reference: none
+
+Sidelobe energy relative to the main-lobe energy, in dB.
+
+Function: Sidelobe power relative to main-lobe power, in dB.
+
+$$
+\mathrm{ISLR} = 10\log_{10}\frac{P_{total} - P_{main}}{P_{main}}, \quad P_{main} = \sum_{|\tilde{t}_m - t_p| \le \alpha\,\mathrm{IRW}/2} \left|\tilde{h}[m]\right|^{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{ISLR}$ | integrated sidelobe ratio (dB) |
+| $P_{total}$ | total power |
+| $P_{main}$ | main-lobe power |
+| $\tilde{t}$ | chip coordinates |
+| $t_p$ | peak position |
+| $\alpha$ | main-lobe width factor |
+| $\mathrm{IRW}$ | impulse response width (axis unit) |
+| $\tilde{h}$ | interpolated chip |
+| $m$ | chip sample index |
+
+- **From:** [Main-lobe factor](#main-lobe-factor) ($\alpha$), [Interpolated chip](#interpolated-chip) ($\tilde{h},\ \tilde{t}$), [IRW](#irw) ($\mathrm{IRW}$), [Peak position](#peak-position) ($t_p$)
+- **Notes:** [Main-lobe region](#main-lobe-region)
+- **Review:** unreviewed
+
+#### Slant-range resolution
+
+Primitive `slant_range_resolution` · group geometry · code `sar_sim.primitives.geometry.swath.slant_range_resolution` · reference: Handout eq. (5.21)
+
+Slant-range resolution $\rho_r = c\rho_\tau/2$ predicted from the waveform and $\gamma_w$.
+
+Function: Slant-range resolution from the compressed-pulse time resolution (handout eq. 5.21).
+
+$$
+\rho_r = \frac{c\,\rho_\tau}{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_r$ | slant-range resolution (m) |
+| $c$ | speed of light (m/s) |
+| $\rho_\tau$ | 3 dB time resolution after pulse compression (s) |
+
+- **From:** [3 dB resolution](#3-db-resolution) ($\rho_\tau$)
+- **To:** [Ground-range resolution](#ground-range-resolution) ($\rho_r$)
+- **Review:** unreviewed
+
+#### Ground-range resolution
+
+Primitive `ground_range_resolution` · group geometry · code `sar_sim.primitives.geometry.swath.ground_range_resolution` · reference: Handout eq. (5.4)
+
+Ground-range resolution $\rho_r/\sin\theta_i$ at the near edge, centre and far edge.
+
+Function: Ground-range resolution cell for a given incidence angle (handout eq. 5.4).
+
+$$
+\rho_g = \frac{\rho_r}{\sin\theta_i}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_g$ | ground-range resolution (m) |
+| $\rho_r$ | slant-range resolution (m) |
+| $\theta_i$ | incidence angle (rad) |
+
+- **From:** [Look angle](#look-angle) ($\theta_i = \theta_l$), [Beam edge angles](#beam-edge-angles) ($\theta_i = \theta_{near},\ \theta_{far}$), [Slant-range resolution](#slant-range-resolution) ($\rho_r$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Azimuth resolution
+
+Primitive `azimuth_resolution` · group geometry · code `sar_sim.primitives.geometry.azimuth.azimuth_resolution` · reference: Handout eq. (5.47)
+
+Processed azimuth resolution $\rho_a = L_a/2$ ($L_{eq}/2$ for an array).
+
+Function: Processed azimuth resolution (handout eq. 5.47 with V_g = V_s).
+
+$$
+\rho_a = \frac{L_a}{2}\,\gamma_{w,a}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_a$ | azimuth resolution (m) |
+| $L_a$ | antenna length in azimuth (m) |
+| $\gamma_{w,a}$ | azimuth IRW broadening factor of the processing window |
+
+- **From:** [Antenna length](#antenna-length) ($L_a$) [Antenna model: Ideal aperture (sinc)], [Equivalent length](#equivalent-length) ($L_{eq}$)
+- **Review:** unreviewed
+
+#### Real-aperture resolution
+
+Primitive `real_aperture_resolution` · group geometry · code `sar_sim.primitives.geometry.beam.real_aperture_resolution` · reference: Handout eq. (5.46)
+
+Azimuth footprint $R(\eta_c)\theta_{bw}$, the resolution without synthetic-aperture processing.
+
+Function: Azimuth footprint size without synthetic-aperture processing (handout eq. 5.46).
+
+$$
+\rho'_a = R(\eta_c)\,\theta_{bw}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho'_a$ | real-aperture azimuth resolution, the azimuth footprint (m) |
+| $R(\eta_c)$ | slant range at the beam-centre crossing (m) |
+| $\theta_{bw}$ | azimuth beamwidth (rad) |
+
+- **From:** [Beamwidth](#beamwidth) ($\theta_{bw}$), [Array main lobe](#array-main-lobe) ($\theta_{3dB,az}$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$)
+- **Review:** unreviewed
+
 ## Notes
 
 ### Assumptions
@@ -1762,7 +3715,7 @@ The platform is frozen while a pulse travels to the target and back: the whole p
 
 Nodes: [Platform position](#platform-position), [Range equation](#range-equation), [Point-target echo](#point-target-echo).
 
-Chapters: 3. Geometry and platform.
+Chapters: 5. Geometry and platform.
 
 #### Centred pulse
 
@@ -1776,17 +3729,17 @@ Chapters: 1. Waveform.
 
 The ground is the plane $z = 0$ and the platform flies a straight line at constant $H$ and $V_r$, so the range history is the exact hyperbola $R(\eta) = \sqrt{R_0^2 + V_r^2\eta^2}$ and a target's elevation angle never changes. Earth curvature is not modelled.
 
-Nodes: [Ground range](#ground-range), [Closest range](#closest-range), [Platform position](#platform-position), [Beam angles](#beam-angles), [Range equation](#range-equation).
+Nodes: [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Closest range](#closest-range), [Platform position](#platform-position), [Nadir point](#nadir-point), [Footprint](#footprint), [Beam angles](#beam-angles), [Range equation](#range-equation), [Ground-range resolution](#ground-range-resolution).
 
-Chapters: 3. Geometry and platform.
+Chapters: 5. Geometry and platform, 6. Resolution and synthetic aperture.
 
 #### Main lobe only
 
 Beam patterns are zero from the first null $\theta_s$ outwards: no echo comes through the sidelobes, so ambiguities from sidelobe returns are not simulated.
 
-Nodes: [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Main-lobe interval](#main-lobe-interval).
+Nodes: [Sinc pattern](#sinc-pattern), [Array pattern](#array-pattern), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Main-lobe interval](#main-lobe-interval).
 
-Chapters: 2. Carrier and antenna.
+Chapters: 4. Carrier and antenna.
 
 #### Point targets
 
@@ -1794,7 +3747,7 @@ Each target is one scatterer with a fixed amplitude $A_0$ or RCS $\sigma$, at mo
 
 Nodes: [Target position](#target-position), [Point-target echo](#point-target-echo), [Sum over targets](#sum-over-targets).
 
-Chapters: 3. Geometry and platform, 6. Raw data.
+Chapters: 5. Geometry and platform, 9. Raw data.
 
 #### Demodulation gain in the amplitude
 
@@ -1802,7 +3755,7 @@ The factor $1/2$ of real mixing and any receiver gain are absorbed into the ampl
 
 Nodes: [Echo amplitude](#echo-amplitude), [Point-target echo](#point-target-echo).
 
-Chapters: 5. Link budget.
+Chapters: 8. Link budget.
 
 #### Homogeneous atmosphere
 
@@ -1810,7 +3763,7 @@ The specific attenuation $\alpha$ is constant along the whole path, so $L_{atm} 
 
 Nodes: [Atmospheric loss](#atmospheric-loss).
 
-Chapters: 5. Link budget.
+Chapters: 8. Link budget.
 
 #### Same antenna on transmit and receive
 
@@ -1818,7 +3771,7 @@ The same antenna transmits and receives, so the radar equation has $G^2$ with $G
 
 Nodes: [Directivity](#directivity), [Received power](#received-power).
 
-Chapters: 2. Carrier and antenna, 5. Link budget.
+Chapters: 4. Carrier and antenna, 8. Link budget.
 
 #### Ideal receiver filter on the noise
 
@@ -1826,15 +3779,71 @@ The receiver filter is an ideal brick wall at $|f| \le B/2$ and acts on the nois
 
 Nodes: [Receiver filter](#receiver-filter), [Add receiver noise](#add-receiver-noise).
 
-Chapters: 6. Raw data.
+Chapters: 9. Raw data.
 
 #### Pulses in flight not modelled
 
 Fast time is measured from each pulse's own transmission. When $2R/c > 1/\mathrm{PRF}$ the echo is still filed under its own pulse: eclipsing by later transmissions and range ambiguities are not simulated. It matters for satellite scenes.
 
-Nodes: [Range gate](#range-gate).
+Nodes: [Pulses in flight](#pulses-in-flight), [Range gate](#range-gate).
 
-Chapters: 4. PRF and timing.
+Chapters: 7. PRF and timing.
+
+#### Window on reception
+
+The transmitted chirp is unweighted; the window sits only in the matched filter. It lowers the sidelobes at the cost of a wider main lobe ($\gamma_w > 1$) and an SNR loss. The array taper evaluates the same equations at the element positions $x_m$.
+
+Nodes: [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Replica matched filter](#replica-matched-filter), [Analytic matched filter](#analytic-matched-filter), [IRW broadening](#irw-broadening).
+
+Chapters: 2. Pulse compression.
+
+#### Main-lobe region
+
+The quality metrics are measured on $M$ samples around the peak, interpolated $U$ times by FFT zero padding. The PSLR takes the highest sample outside the first nulls; the ISLR counts as main lobe $|t - t_p| \le \alpha\,\mathrm{IRW}/2$.
+
+Nodes: [Interpolated chip](#interpolated-chip), [IRW](#irw), [PSLR](#pslr), [ISLR](#islr).
+
+Chapters: 2. Pulse compression.
+
+#### Quadratic phase error model
+
+A chirp-rate error $\Delta K$ of the matched filter is modelled as the pure quadratic phase $\mathrm{QPE}\,(2f/B)^2$ across the band, $\mathrm{QPE} = \pi\Delta K (T/2)^2$, which holds under stationary phase ($\mathrm{TBP} > 100$). The sweep repeats the measurement for $|\mathrm{QPE}|$ up to $\max(0.8\pi, |\mathrm{QPE}|)$.
+
+Nodes: [Quadratic phase error](#quadratic-phase-error), [Filter with phase error](#filter-with-phase-error), [Relative IRW broadening](#relative-irw-broadening).
+
+Chapters: 3. Phase error.
+
+#### Real array weights
+
+The element weights $a_m$ are real and the same array transmits and receives, so $|AF|$ is symmetric and the beam stays centred on $(\theta_l, \theta_{r,c})$: no electronic steering.
+
+Nodes: [Array factor](#array-factor), [Array pattern](#array-pattern).
+
+Chapters: 4. Carrier and antenna.
+
+#### Aperture-formula directivity
+
+The directivity is the large-aperture formula $D = 4\pi L W \eta_{az}\eta_{el}/\lambda^2$ with the taper efficiency $\eta = (\sum a_m)^2/(N\sum a_m^2)$, not an integral of the pattern.
+
+Nodes: [Taper efficiency](#taper-efficiency), [Directivity](#directivity).
+
+Chapters: 4. Carrier and antenna.
+
+#### Handout aperture forms
+
+The exposure time (5.38) gives $V_r T_a = R(\eta_c)\,\theta_{bw}/\cos\theta_{r,c}$ while the synthetic aperture (5.51) is $L_s = R(\eta_c)\,\theta_{bw}$; they differ by $1/\cos\theta_{r,c}$ when the squint is not zero. Both are implemented as printed.
+
+Nodes: [Exposure time](#exposure-time), [Synthetic aperture](#synthetic-aperture).
+
+Chapters: 6. Resolution and synthetic aperture.
+
+#### Ideal image SNR
+
+$\mathrm{SNR}_{img} = \mathrm{SNR}_{in} + 10\log_{10}(|K|T^2) + 10\log_{10}N_a$ assumes rectangular windows and no beam or window loss; the 2D Point-target analysis measures the real one.
+
+Nodes: [Image SNR](#image-snr).
+
+Chapters: 8. Link budget.
 
 ### Constraints
 
@@ -1842,7 +3851,7 @@ Chapters: 4. PRF and timing.
 
 The complex sampling rate must exceed the chirp bandwidth, $\alpha_{os} = f_s/B > 1$ (1.1 to 1.4 is typical); below 1 the chirp aliases. The API accepts $f_s < B$; only the oversampling badge in the app warns.
 
-Nodes: [Sampling rate](#sampling-rate), [Chirp](#chirp), [Bandwidth](#bandwidth).
+Nodes: [Sampling rate](#sampling-rate), [Chirp](#chirp), [Bandwidth](#bandwidth), [Oversampling ratio](#oversampling-ratio).
 
 Chapters: 1. Waveform.
 
@@ -1850,41 +3859,41 @@ Chapters: 1. Waveform.
 
 Stationary-phase results (the POSP spectrum, the analytic matched filter) hold when $\mathrm{TBP} = |K|T^2 > 100$.
 
-Nodes: [Bandwidth](#bandwidth).
+Nodes: [Bandwidth](#bandwidth), [Time-bandwidth product](#time-bandwidth-product), [POSP spectrum](#posp-spectrum), [Analytic matched filter](#analytic-matched-filter).
 
-Chapters: 1. Waveform.
+Chapters: 1. Waveform, 2. Pulse compression, 3. Phase error.
 
 #### Targets inside the footprint
 
 A target must lie on the ground between the near and far 3 dB edges of the elevation beam, $\theta_l \mp \theta_{el}/2$; otherwise it is rejected.
 
-Nodes: [Beam edge angles](#beam-edge-angles), [Target position](#target-position).
+Nodes: [Beam edge angles](#beam-edge-angles), [Target position](#target-position), [Footprint](#footprint).
 
-Chapters: 3. Geometry and platform.
+Chapters: 5. Geometry and platform.
 
 #### Echoes fit the receive window
 
 All echoes must fit between two transmissions: $N_r \le \lfloor (1/\mathrm{PRF} - T) f_s \rfloor$, otherwise the scenario is rejected.
 
-Nodes: [Receive window](#receive-window), [Samples in window](#samples-in-window), [Range gate](#range-gate).
+Nodes: [Receive window](#receive-window), [Window slant extent](#window-slant-extent), [Samples in window](#samples-in-window), [Swath samples](#swath-samples), [Range gate](#range-gate).
 
-Chapters: 4. PRF and timing.
+Chapters: 7. PRF and timing.
 
 #### PRF above the Doppler bandwidth
 
 The PRF (or $\mathrm{PRF}/k$ after a presum) must exceed the Doppler bandwidth, about $0.886 \cdot 2V_r/L_a$; below it the azimuth spectrum aliases.
 
-Nodes: [PRF](#prf), [Presum filter](#presum-filter).
+Nodes: [PRF](#prf), [Doppler bandwidth](#doppler-bandwidth), [Azimuth oversampling](#azimuth-oversampling), [Presum filter](#presum-filter).
 
-Chapters: 4. PRF and timing, 7. Presum.
+Chapters: 7. PRF and timing, 10. Presum.
 
 #### Element spacing below a wavelength
 
 Array elements spaced $d \ge \lambda$ apart produce grating lobes; keep $d/\lambda < 1$.
 
-Nodes: [Element positions](#element-positions).
+Nodes: [Element positions](#element-positions), [Grating lobes](#grating-lobes).
 
-Chapters: 2. Carrier and antenna.
+Chapters: 4. Carrier and antenna.
 
 #### Raw matrix size cap
 
@@ -1892,7 +3901,7 @@ The raw matrix holds at most $2^{24}$ samples in a live run (more in the backgro
 
 Nodes: [Presum window](#presum-window), [Sum over targets](#sum-over-targets).
 
-Chapters: 6. Raw data, 7. Presum.
+Chapters: 9. Raw data, 10. Presum.
 
 #### Noise needs the radar equation
 
@@ -1900,11 +3909,11 @@ Receiver noise is only allowed in the radar-equation radiometry, where amplitude
 
 Nodes: [Add receiver noise](#add-receiver-noise).
 
-Chapters: 6. Raw data.
+Chapters: 9. Raw data.
 
 ## Review status
 
-4 ok, 0 issue, 64 unreviewed, of 68 nodes.
+4 ok, 0 issue, 134 unreviewed, of 138 nodes.
 
 | Node | Status | Date | Note |
 | --- | --- | --- | --- |
@@ -1915,7 +3924,7 @@ Chapters: 6. Raw data.
 
 ## Not yet placed
 
-Used by a stage but not yet in the graph (91): `along_track_position`, `analytic_matched_filter`, `array_factor`, `array_pattern`, `azimuth_demodulation`, `azimuth_fm_rate`, `azimuth_matched_filter`, `azimuth_matched_filtering`, `azimuth_oversampling`, `azimuth_resolution`, `azimuth_samples`, `beam_center_range`, `chebyshev_weights`, `chirp_num_samples`, `chirp_phase`, `closest_approach_range`, `doppler_bandwidth`, `doppler_beam_angle`, `echo_duration`, `element_factor`, `exposure_time`, `fft_length`, `footprint_boundary`, `fourier_transform`, `fourier_transform_axis`, `frequency_axis`, `frequency_center_bin`, `grating_lobe_angles`, `ground_grid`, `ground_range_resolution`, `hamming_window`, `hann_window`, `image_snr`, `impulse_response_width`, `instantaneous_frequency`, `integrated_sidelobe_ratio`, `integrated_sidelobe_ratio_2d`, `interpolated_chip`, `interpolated_chip_2d`, `inverse_fourier_transform_axis`, `irw_broadening`, `kaiser_window`, `matched_filter_snr_loss`, `measured_image_snr`, `migration_samples`, `nadir_point`, `noise_floor`, `oversampling_ratio`, `padded_length`, `pattern_sidelobe_ratios`, `peak_index`, `peak_magnitude`, `peak_phase`, `peak_position`, `peak_position_2d`, `peak_profile`, `peak_sidelobe_ratio`, `posp_spectrum`, `pulse_compression`, `pulse_snr`, `pulses_in_flight`, `quadratic_phase_error`, `quadratic_phase_error_filter`, `range_cell_migration`, `range_matched_filtering`, `range_walk_correction`, `real_aperture_resolution`, `rectangular_window`, `relative_irw_broadening`, `replica_matched_filter`, `resolution_3db`, `sample_index`, `samples_per_resolution`, `shifted_frequency_axis`, `sinc_interpolation`, `sinc_pattern`, `slant_range_of_delay`, `slant_range_resolution`, `squint_corrected_azimuth_matched_filter`, `squint_corrected_closest_range`, `squint_corrected_position`, `squint_corrected_range_migration`, `swath_samples`, `swath_width`, `synthetic_aperture_endpoints`, `synthetic_aperture_length`, `taylor_window`, `time_axis`, `time_bandwidth_product`, `two_way_delay`, `window_slant_extent`.
+Used by a stage but not yet in the graph (29): `along_track_position`, `azimuth_demodulation`, `azimuth_matched_filter`, `azimuth_matched_filtering`, `doppler_beam_angle`, `fourier_transform_axis`, `frequency_center_bin`, `integrated_sidelobe_ratio_2d`, `interpolated_chip_2d`, `inverse_fourier_transform_axis`, `matched_filter_snr_loss`, `measured_image_snr`, `migration_samples`, `noise_floor`, `padded_length`, `peak_position_2d`, `peak_profile`, `range_cell_migration`, `range_matched_filtering`, `range_walk_correction`, `sample_index`, `shifted_frequency_axis`, `sinc_interpolation`, `slant_range_of_delay`, `squint_corrected_azimuth_matched_filter`, `squint_corrected_closest_range`, `squint_corrected_position`, `squint_corrected_range_migration`, `two_way_delay`.
 
 ## Not used by any stage
 

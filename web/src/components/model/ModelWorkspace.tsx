@@ -56,6 +56,7 @@ function ModelView({ model }: { model: ModelOut }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(NO_LANES);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<ExploreFilters>(NO_FILTERS);
+  const [allEdges, setAllEdges] = useState(false);
   const [overrides, setOverrides] = useState<{ key: string; values: Record<string, string> }>({
     key: "",
     values: NO_OVERRIDES,
@@ -155,8 +156,9 @@ function ModelView({ model }: { model: ModelOut }) {
         query,
         filters,
         active,
+        allEdges,
       }),
-    [model, index, url.mode, chapter, note, url.node, hovered, query, filters, active],
+    [model, index, url.mode, chapter, note, url.node, hovered, query, filters, active, allEdges],
   );
   const flow = useMemo(
     () => toModelFlow({ model, index, layout, lights, catalog, stages, collapsible: url.mode === "explore" }),
@@ -181,6 +183,7 @@ function ModelView({ model }: { model: ModelOut }) {
         onNodeHover={setHovered}
         onPaneClick={clearNode}
         onToggleLane={toggleLane}
+        onChipClick={(id) => selectNode(id, true)}
       />
       <div className="pointer-events-none absolute top-3 bottom-3 left-3 z-10 flex w-[21rem] flex-col gap-3">
         <div className="pointer-events-auto">
@@ -235,6 +238,8 @@ function ModelView({ model }: { model: ModelOut }) {
                 onOption={setOption}
                 onReset={() => setOverrides({ key: baseKey, values: NO_OVERRIDES })}
                 catalog={catalog}
+                allEdges={allEdges}
+                onAllEdges={setAllEdges}
               />
             </div>
           </GlassPanel>

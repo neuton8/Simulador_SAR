@@ -1,5 +1,5 @@
 import type { ModelOut } from "@/lib/api/client";
-import type { ModelIndex } from "./index";
+import { inputEdges, type ModelIndex } from "./index";
 
 export const LANE_W = 300; // lane with nodes
 export const EMPTY_LANE_W = 120; // lane without nodes
@@ -9,6 +9,7 @@ export const LANE_PAD_X = 20; // NODE_W = LANE_W - 2 * LANE_PAD_X = 260
 export const NODE_W = 260;
 export const HEADER_H = 52; // lane header band; first node at HEADER_H + 12
 export const EQUATION_NODE_H = 78;
+export const INPUT_ROW_H = 22; // input chip row of an equation node that has inputs
 export const INPUT_NODE_H = 34;
 export const ROW_GAP = 14;
 export const GROUP_LABEL_H = 24; // Inputs lane group label, followed by ROW_GAP / 2
@@ -48,7 +49,7 @@ export interface ModelLayout {
 
 /**
  * Lanes left to right in model order; x accumulates the widths (LANE_W / EMPTY_LANE_W / COLLAPSED_LANE_W) plus LANE_GAP.
- * In a full lane, nodes stack by `order` from y = HEADER_H + 12 at x = lane.x + LANE_PAD_X, with height INPUT_NODE_H (inputs) or EQUATION_NODE_H, separated by ROW_GAP.
+ * In a full lane, nodes stack by `order` from y = HEADER_H + 12 at x = lane.x + LANE_PAD_X, with height INPUT_NODE_H (inputs) or EQUATION_NODE_H, plus INPUT_ROW_H when the node has input edges, separated by ROW_GAP.
  * In the Inputs lane, a group label (id `group:<title>`) is placed before the first input of each group (its `group` differs from the previous input's) and takes GROUP_LABEL_H + ROW_GAP / 2.
  * height = max over lanes of the content bottom + LANE_BOTTOM_PAD (at least HEADER_H + 160).
  */
@@ -73,7 +74,10 @@ export function layoutModel(model: ModelOut, index: ModelIndex, collapsed: Reado
           y += GROUP_LABEL_H + ROW_GAP / 2;
         }
         if (node.kind === "input") previousGroup = node.group;
-        const height = node.kind === "input" ? INPUT_NODE_H : EQUATION_NODE_H;
+        const height =
+          node.kind === "input"
+            ? INPUT_NODE_H
+            : EQUATION_NODE_H + (inputEdges(index, node.id).length > 0 ? INPUT_ROW_H : 0);
         nodes.set(node.id, { x: x + LANE_PAD_X, y, width: NODE_W, height });
         y += height + ROW_GAP;
       }

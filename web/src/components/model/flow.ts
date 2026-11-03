@@ -5,7 +5,7 @@ import type {
   ReviewStatus,
   StageOut,
 } from "@/lib/api/client";
-import type { ModelIndex } from "@/lib/model/index";
+import { inputEdges, type ModelIndex } from "@/lib/model/index";
 import {
   bracketOffset,
   edgeRoute,
@@ -17,11 +17,15 @@ import {
 } from "@/lib/model/layout";
 import type { EdgeLook, Level, Lights, NodeLook, Tone } from "@/lib/model/lighting";
 
+/** An input an equation card uses; a click selects the input node. */
+export type InputChip = { id: string; title: string; tex: string; inactive: boolean };
+
 // Node data must be type aliases (React Flow requires Record<string, unknown>), as in components/processing/flow.ts.
 export type EquationNodeData = {
   title: string;
   kind: "primitive" | "step";
   equation: string;
+  inputs: InputChip[];
   review: ReviewStatus;
   notes: number;
   branch: string | null;
@@ -101,6 +105,7 @@ export function toModelFlow({
     const branch = model.branches.find((b) => b.id === node.branch?.branch);
     return branch?.options.find((o) => o.id === node.branch?.option)?.title ?? null;
   };
+  const edgeIndex = new Map(model.edges.map((edge, i) => [edge, i]));
   const fallbackLook: NodeLook = { level: "normal", tone: "none", inactive: false };
   for (const [id, box] of layout.nodes) {
     const node = index.nodes.get(id);
@@ -144,6 +149,14 @@ export function toModelFlow({
           title: node.title,
           kind: node.kind,
           equation,
+          inputs: inputEdges(index, id).map((edge) => ({
+            id: edge.source,
+            title: index.nodes.get(edge.source)?.title ?? edge.source,
+            tex: edge.quantity,
+            inactive: Boolean(
+              lights.edges[edgeIndex.get(edge) ?? -1]?.inactive || lights.nodes.get(edge.source)?.inactive,
+            ),
+          })),
           review: node.review.status,
           notes: node.notes.length,
           branch: branchTitle(node),
@@ -173,10 +186,11 @@ export function toModelFlow({
   }
   const groups = new Map<string, Group>();
   model.edges.forEach((edge, i) => {
+    const look = lights.edges[i];
+    if (!look.shown) return;
     const source = drawn(edge.source);
     const target = drawn(edge.target);
     if (source === target) return;
-    const look = lights.edges[i];
     const key = `${source}->${target}`;
     const group = groups.get(key);
     if (!group) {
@@ -211,7 +225,7 @@ export function toModelFlow({
           ? { sourceHandle: "out-left", targetHandle: "in-right" }
           : { sourceHandle: "out-right", targetHandle: "in-right" };
     const tone: Tone = group.look.tone;
-    const look: EdgeLook = { level: group.look.level, tone, label: group.anyLabel, inactive: group.allInactive };
+    const look: EdgeLook = { level: group.look.level, tone, label: group.anyLabel, inactive: group.allInactive, shown: true };
     edges.push({
       id: `e:${group.source}->${group.target}`,
       type: "model",

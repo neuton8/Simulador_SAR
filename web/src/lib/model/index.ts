@@ -113,3 +113,13 @@ export function matchesFilters(node: ModelNodeOut, filters: ExploreFilters): boo
   if (filters.notesOnly && node.notes.length === 0) return false;
   return true;
 }
+
+/** True when the edge leaves an input node. */
+export function isInputEdge(index: ModelIndex, edge: ModelEdgeOut): boolean {
+  return index.nodes.get(edge.source)?.kind === "input";
+}
+
+/** Edges into `id` that come from input nodes, in model order. */
+export function inputEdges(index: ModelIndex, id: string): ModelEdgeOut[] {
+  return (index.incoming.get(id) ?? []).filter((edge) => isInputEdge(index, edge));
+}

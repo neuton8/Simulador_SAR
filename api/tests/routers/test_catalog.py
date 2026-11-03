@@ -154,11 +154,11 @@ def test_steps_have_reference():
 def test_model_in_catalog():
     model = client.get("/catalog").json()["model"]
     assert len(model["lanes"]) == 10
-    assert len(model["branches"]) == 5
-    assert len(model["notes"]) == 18
-    assert len(model["nodes"]) == 68
-    assert len(model["edges"]) == 131
-    assert len(model["chapters"]) == 7
+    assert len(model["branches"]) == 7
+    assert len(model["notes"]) == 25
+    assert len(model["nodes"]) == 138
+    assert len(model["edges"]) == 338
+    assert len(model["chapters"]) == 10
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]
     assert chirp["kind"] == "primitive"
@@ -174,5 +174,5 @@ def test_model_in_catalog():
     assert amplitude["step"] == "Amplitude: unitless or radar equation"
     assert amplitude["branch"] == {"branch": "radiometry", "option": "radar_equation"}
     assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
-    assert len(model["unplaced"]) == 91
+    assert len(model["unplaced"]) == 29
     assert model["chapters"][0]["id"] == "waveform"

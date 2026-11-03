@@ -3,6 +3,7 @@ import { isActive, type ActiveBranches } from "./branches";
 import {
   downstream,
   filtersActive,
+  isInputEdge,
   matchesFilters,
   matchesSearch,
   upstream,
@@ -23,6 +24,8 @@ export interface EdgeLook {
   tone: Tone;
   label: boolean;
   inactive: boolean;
+  /** Drawn: lit by the mode's rule, or any edge with the Legend's "All edges". */
+  shown: boolean;
 }
 export interface LightInput {
   mode: ModelMode;
@@ -33,6 +36,7 @@ export interface LightInput {
   query: string;
   filters: ExploreFilters;
   active: ActiveBranches;
+  allEdges: boolean; // Legend switch: also draw the hidden edges
 }
 export interface Lights {
   nodes: Map<string, NodeLook>;
@@ -45,6 +49,10 @@ export function dim(level: Level): Level {
 }
 
 type Draft = { level: Level; tone: Tone; label: boolean };
+type EdgeDraft = Draft & { shown: boolean };
+
+/** An edge that is not drawn; `level` is the one it takes when "All edges" is on. */
+const hidden = (level: Level): EdgeDraft => ({ level, tone: "none", label: false, shown: false });
 
 function story(model: ModelOut, index: ModelIndex, input: LightInput) {
   const chapter = model.chapters[input.chapter];
@@ -56,13 +64,16 @@ function story(model: ModelOut, index: ModelIndex, input: LightInput) {
     const focused = input.note !== null && node.notes.includes(input.note);
     nodes.set(node.id, focused ? { level: "lit", tone: "note", label: false } : { level, tone: "none", label: false });
   }
-  const edges: Draft[] = model.edges.map((edge) => {
+  const edges: EdgeDraft[] = model.edges.map((edge) => {
     const sourceCurrent = current.has(edge.source);
     const targetCurrent = current.has(edge.target);
-    if (sourceCurrent && targetCurrent) return { level: "lit", tone: "none", label: true };
+    if (!isInputEdge(index, edge)) {
+      if (sourceCurrent && targetCurrent) return { level: "lit", tone: "none", label: true, shown: true };
+      if (targetCurrent && isEarlier(edge.source)) return { level: "half", tone: "none", label: false, shown: true };
+    }
     const sourceOk = sourceCurrent || isEarlier(edge.source);
     const targetOk = targetCurrent || isEarlier(edge.target);
-    return { level: sourceOk && targetOk ? "half" : "faint", tone: "none", label: false };
+    return hidden(sourceOk && targetOk ? "half" : "faint");
   });
   return { nodes, edges };
 }
@@ -81,11 +92,9 @@ function exploreIdle(model: ModelOut, index: ModelIndex, input: LightInput) {
     const level: Level = narrowed && !matches(node.id) ? "faint" : "normal";
     nodes.set(node.id, { level, tone: "none", label: false });
   }
-  const edges: Draft[] = model.edges.map((edge) => ({
-    level: narrowed && !(matches(edge.source) && matches(edge.target)) ? "faint" : "normal",
-    tone: "none",
-    label: false,
-  }));
+  const edges: EdgeDraft[] = model.edges.map((edge) =>
+    hidden(narrowed && !(matches(edge.source) && matches(edge.target)) ? "faint" : "normal"),
+  );
   const hovered = input.hovered;
   if (hovered !== null && index.nodes.has(hovered)) {
     const neighbours = new Set<string>([hovered]);
@@ -96,7 +105,8 @@ function exploreIdle(model: ModelOut, index: ModelIndex, input: LightInput) {
     }
     model.edges.forEach((edge: ModelEdgeOut, i) => {
       const touches = edge.source === hovered || edge.target === hovered;
-      edges[i] = { level: touches ? "lit" : "faint", tone: "none", label: touches };
+      const wired = touches && (!isInputEdge(index, edge) || edge.source === hovered);
+      edges[i] = wired ? { level: "lit", tone: "none", label: true, shown: true } : hidden("faint");
     });
   }
   return { nodes, edges };
@@ -110,15 +120,11 @@ function exploreSelected(model: ModelOut, index: ModelIndex, selected: string) {
     const tone: Tone = up.has(node.id) ? "upstream" : down.has(node.id) ? "downstream" : "none";
     nodes.set(node.id, { level: node.id === selected || tone !== "none" ? "lit" : "faint", tone, label: false });
   }
-  const upTargets = new Set([selected, ...up]);
-  const downSources = new Set([selected, ...down]);
-  const edges: Draft[] = model.edges.map((edge) => {
-    const touches = edge.source === selected || edge.target === selected;
-    if (upTargets.has(edge.target) && up.has(edge.source)) return { level: "lit", tone: "upstream", label: touches };
-    if (downSources.has(edge.source) && down.has(edge.target)) {
-      return { level: "lit", tone: "downstream", label: touches };
-    }
-    return { level: "faint", tone: "none", label: false };
+  const edges: EdgeDraft[] = model.edges.map((edge) => {
+    const wired = !isInputEdge(index, edge) || edge.source === selected;
+    if (wired && edge.target === selected) return { level: "lit", tone: "upstream", label: true, shown: true };
+    if (wired && edge.source === selected) return { level: "lit", tone: "downstream", label: true, shown: true };
+    return hidden("faint");
   });
   return { nodes, edges };
 }
@@ -152,6 +158,7 @@ export function lightModel(model: ModelOut, index: ModelIndex, input: LightInput
       tone: draft.tone,
       label: draft.label,
       inactive,
+      shown: draft.shown || input.allEdges,
     };
   });
   return { nodes, edges };

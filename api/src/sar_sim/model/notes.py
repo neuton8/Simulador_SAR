@@ -104,6 +104,79 @@ NOTES: tuple[Note, ...] = (
             r"satellite scenes."
         ),
     ),
+    Note(
+        "window_on_reception",
+        "assumption",
+        "Window on reception",
+        (
+            r"The transmitted chirp is unweighted; the window sits only in the matched filter. It "
+            r"lowers the sidelobes at the cost of a wider main lobe ($\gamma_w > 1$) and an SNR "
+            r"loss. The array taper evaluates the same equations at the element positions $x_m$."
+        ),
+    ),
+    Note(
+        "main_lobe_region",
+        "assumption",
+        "Main-lobe region",
+        (
+            r"The quality metrics are measured on $M$ samples around the peak, interpolated $U$ "
+            r"times by FFT zero padding. The PSLR takes the highest sample outside the first "
+            r"nulls; the ISLR counts as main lobe $|t - t_p| \le \alpha\,\mathrm{IRW}/2$."
+        ),
+    ),
+    Note(
+        "quadratic_phase_error_model",
+        "assumption",
+        "Quadratic phase error model",
+        (
+            r"A chirp-rate error $\Delta K$ of the matched filter is modelled as the pure "
+            r"quadratic phase $\mathrm{QPE}\,(2f/B)^2$ across the band, "
+            r"$\mathrm{QPE} = \pi\Delta K (T/2)^2$, which holds under stationary phase "
+            r"($\mathrm{TBP} > 100$). The sweep repeats the measurement for $|\mathrm{QPE}|$ up "
+            r"to $\max(0.8\pi, |\mathrm{QPE}|)$."
+        ),
+    ),
+    Note(
+        "real_array_weights",
+        "assumption",
+        "Real array weights",
+        (
+            r"The element weights $a_m$ are real and the same array transmits and receives, so "
+            r"$|AF|$ is symmetric and the beam stays centred on $(\theta_l, \theta_{r,c})$: no "
+            r"electronic steering."
+        ),
+    ),
+    Note(
+        "aperture_formula",
+        "assumption",
+        "Aperture-formula directivity",
+        (
+            r"The directivity is the large-aperture formula "
+            r"$D = 4\pi L W \eta_{az}\eta_{el}/\lambda^2$ with the taper efficiency "
+            r"$\eta = (\sum a_m)^2/(N\sum a_m^2)$, not an integral of the pattern."
+        ),
+    ),
+    Note(
+        "handout_aperture_forms",
+        "assumption",
+        "Handout aperture forms",
+        (
+            r"The exposure time (5.38) gives $V_r T_a = R(\eta_c)\,\theta_{bw}/\cos\theta_{r,c}$ "
+            r"while the synthetic aperture (5.51) is $L_s = R(\eta_c)\,\theta_{bw}$; they differ "
+            r"by $1/\cos\theta_{r,c}$ when the squint is not zero. Both are implemented as "
+            r"printed."
+        ),
+    ),
+    Note(
+        "ideal_image_snr",
+        "assumption",
+        "Ideal image SNR",
+        (
+            r"$\mathrm{SNR}_{img} = \mathrm{SNR}_{in} + 10\log_{10}(|K|T^2) + 10\log_{10}N_a$ "
+            r"assumes rectangular windows and no beam or window loss; the 2D Point-target "
+            r"analysis measures the real one."
+        ),
+    ),
     # Constraints
     Note(
         "sampling_vs_bandwidth",

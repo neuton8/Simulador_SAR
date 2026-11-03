@@ -59,7 +59,7 @@ if pulse_duration <= 0:
 Every primitive a stage uses must be a node of the equation model (`api/src/sar_sim/model/`), or `tests/model/test_coverage.py` fails. When you add one:
 
 1. Add a `primitive_node(...)` to `NODES` in `model/nodes.py`: a lane, the next free `order` in it, a plain-text title (letters, digits, spaces, hyphens), a one-sentence role, and `branch`/`notes` when they apply.
-2. Add its incoming and outgoing `Edge`s. An edge means the target's equation uses the quantity the source produces; `quantity` is its LaTeX symbol.
+2. Add its incoming and outgoing `Edge`s. An edge means the target's equation uses the quantity the source produces; `quantity` is its LaTeX symbol. Tag the node with a `branch` when it exists for one option only; tag the edge instead when its endpoints serve every option but this dataflow exists for one (e.g. a window into the matched filter).
 3. Add the node id to a chapter in `model/chapters.py`.
 4. Pass `reference=` to `@primitive` when a source equation is cited.
 5. Regenerate `docs/MODEL.md` with `cd api && uv run python -m sar_sim.model.docs`.

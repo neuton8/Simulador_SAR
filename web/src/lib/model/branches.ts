@@ -12,9 +12,11 @@ export type ActiveBranches = Readonly<Record<string, string>>;
  * - radiometry: `link.radiometry`;
  * - noise: "on" when `link.radiometry === "radar_equation"` and the Raw data block's `noise !== "none"`, else "off" (as Processing's NodeDetails);
  * - presum: "on" when the Raw data block's `presum` > 1, else "off";
- * - flight: `flight.auto ? "auto" : "manual"`.
+ * - flight: `flight.auto ? "auto" : "manual"`;
+ * - window: `signal.window`;
+ * - filter_design: `signal.filterDesign`.
  * The Raw data block is `graph.nodes.find(n => n.kind === "block" && n.id === SOURCE_ID)`; when it is missing, noise and presum come from `DEFAULT_PARAMS.raw_data`.
- * A new branch in the model (Plan 4: window, filter design, RDA) needs a line here.
+ * A new branch in the model (Plan 4: RDA / Squinted RDA) needs a line here.
  */
 export function scenarioBranches(scenario: Scenario): ActiveBranches {
   const raw = scenario.graph.nodes.find((n) => n.kind === "block" && n.id === SOURCE_ID);
@@ -26,6 +28,8 @@ export function scenarioBranches(scenario: Scenario): ActiveBranches {
     noise: noiseOn ? "on" : "off",
     presum: Number(params.presum ?? 1) > 1 ? "on" : "off",
     flight: scenario.flight.auto ? "auto" : "manual",
+    window: scenario.signal.window,
+    filter_design: scenario.signal.filterDesign,
   };
 }
 

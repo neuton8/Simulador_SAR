@@ -11,6 +11,19 @@ from sar_sim.model.graph import (
 )
 from sar_sim.model.types import BranchTag, Edge, Node, Note, Review
 
+PLACED_STAGES = (
+    "raw_data_source",
+    "raw_data",
+    "raw_data_grid",
+    "signal_design",
+    "point_target_analysis",
+    "phase_error_analysis",
+    "antenna_design",
+    "antenna_pattern",
+    "scene_geometry",
+    "link_budget",
+)
+
 
 def _replace_node(graph, node_id, **changes):
     return tuple(dataclasses.replace(n, **changes) if n.id == node_id else n for n in graph.nodes)
@@ -20,32 +33,96 @@ class TestBuildModel:
     def test_counts(self):
         g = build_model()
         assert len(g.lanes) == 10
-        assert len(g.branches) == 5
-        assert len(g.notes) == 18
-        assert len(g.nodes) == 68
-        assert len(g.edges) == 131
-        assert len(g.chapters) == 7
+        assert len(g.branches) == 7
+        assert len(g.notes) == 25
+        assert len(g.nodes) == 138
+        assert len(g.edges) == 338
+        assert len(g.chapters) == 10
         assert len(g.reviews) == 4
 
     def test_kinds(self):
         kinds = [n.kind for n in build_model().nodes]
-        assert kinds.count("input") == 23
-        assert kinds.count("primitive") == 42
+        assert kinds.count("input") == 31
+        assert kinds.count("primitive") == 104
         assert kinds.count("step") == 3
 
     def test_cached(self):
         assert build_model() is build_model()
 
     def test_primitives_placed(self):
-        expected = set(get_stage("raw_data_source").primitives) | {
-            "aperture_directivity",
-            "taper_efficiency",
-            "element_positions",
-        }
+        expected = set().union(*(set(get_stage(stage).primitives) for stage in PLACED_STAGES))
         assert placed_primitives(build_model()) == expected
 
     def test_review_default(self):
         assert review_of(build_model(), "range_gate") == Review("unreviewed")
+
+    def test_window_branch_tags_the_filter_edges(self):
+        g = build_model()
+        nodes = {n.id: n for n in g.nodes}
+        edges = {(e.source, e.target): e for e in g.edges}
+        for option in ("rectangular", "kaiser", "hamming", "hann", "taylor"):
+            window = f"{option}_window"
+            assert nodes[window].branch is None
+            for target in ("replica_matched_filter", "analytic_matched_filter"):
+                assert edges[(window, target)].branch == BranchTag("window", option)
+
+    def test_filter_design_tags_the_filters(self):
+        nodes = {n.id: n for n in build_model().nodes}
+        assert nodes["replica_matched_filter"].branch == BranchTag("filter_design", "replica")
+        assert nodes["analytic_matched_filter"].branch == BranchTag("filter_design", "analytic")
+
+    def test_array_pattern_feeds_the_main_lobe(self):
+        pairs = {(e.source, e.target) for e in build_model().edges}
+        for target in ("array_main_lobe", "array_beam_pattern"):
+            assert ("array_pattern", target) in pairs
+            for source in ("input.array", "element_positions", "wavelength"):
+                assert (source, target) not in pairs
+
+    def test_gamma_w_feeds_the_resolution(self):
+        edges = {(e.source, e.target): e for e in build_model().edges}
+        assert edges[("irw_broadening", "resolution_3db")].quantity == r"\gamma_w"
+
+    def test_scene_nodes_untagged(self):
+        nodes = {n.id: n for n in build_model().nodes}
+        assert nodes["doppler_centroid"].branch is None
+        assert nodes["aperture_directivity"].branch is None
+
+    def test_chapter_order(self):
+        assert [c.id for c in build_model().chapters] == [
+            "waveform",
+            "pulse_compression",
+            "phase_error",
+            "carrier_antenna",
+            "geometry",
+            "resolution",
+            "timing",
+            "link_budget",
+            "raw_data",
+            "presum",
+        ]
+
+    def test_signal_inputs(self):
+        nodes = {n.id: n for n in build_model().nodes}
+        new = (
+            "kaiser_beta",
+            "taylor_nbar",
+            "taylor_sidelobe_level",
+            "target_delay",
+            "chip_size",
+            "upsample_factor",
+            "main_lobe_factor",
+            "chirp_rate_error",
+        )
+        for param in new:
+            node = nodes[f"input.{param}"]
+            assert node.group == "Signal"
+            expected = (
+                "phase_error_analysis" if param == "chirp_rate_error" else ("point_target_analysis")
+            )
+            assert node.stage == expected
+        assert nodes["input.kaiser_beta"].branch == BranchTag("window", "kaiser")
+        assert nodes["input.taylor_nbar"].branch == BranchTag("window", "taylor")
+        assert nodes["input.taylor_sidelobe_level"].branch == BranchTag("window", "taylor")
 
 
 class TestValidation:
@@ -107,7 +184,7 @@ class TestValidation:
     def test_primitive_placed_twice(self):
         g = build_model()
         copy = Node(
-            "chirp_copy", "primitive", "Chirp copy", "signal", 9, "Copy.", primitive="chirp"
+            "chirp_copy", "primitive", "Chirp copy", "signal", 99, "Copy.", primitive="chirp"
         )
         with pytest.raises(ValueError, match="placed in nodes"):
             validate_model(self._bad(nodes=(*g.nodes, copy)))
@@ -136,7 +213,7 @@ class TestValidation:
             validate_model(bad)
 
     def test_no_incoming_edge(self):
-        bad = self._bad(edges=build_model().edges[2:])
+        bad = self._bad(edges=tuple(e for e in build_model().edges if e.target != "chirp"))
         with pytest.raises(ValueError, match="'chirp' has no incoming edge"):
             validate_model(bad)
 
