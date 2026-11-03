@@ -190,3 +190,26 @@ def test_model_in_catalog():
         {"branch": "noise", "option": "off"},
     ]
     assert edges[("chirp", "point_target_echo")]["branches"] == []
+
+
+def test_primitive_code_and_arguments():
+    chirp = _primitive("chirp")
+    assert chirp["module"] == "sar_sim.primitives.signal.chirp"
+    assert chirp["source"].startswith("api/src/sar_sim/primitives/signal/chirp.py:")
+    arguments = {a["name"]: a for a in chirp["arguments"]}
+    assert list(arguments) == ["t", "pulse_duration", "chirp_rate", "delay"]
+    assert [a["kind"] for a in arguments.values()] == ["array", "float", "float", "float"]
+    assert arguments["delay"]["default"] == 0.0
+    assert arguments["pulse_duration"]["symbol"] == "T"
+    assert arguments["pulse_duration"]["unit"] == "s"
+    assert arguments["pulse_duration"]["from_scenario"] is True
+    assert arguments["t"]["unit"] is None
+    assert arguments["t"]["from_scenario"] is False
+    received = {a["name"]: a for a in _primitive("received_power")["arguments"]}
+    assert received["system_loss"]["from_scenario"] is False
+
+
+def test_stage_code():
+    stages = {s["name"]: s for s in client.get("/catalog").json()["stages"]}
+    assert stages["raw_data"]["source"].startswith("api/src/sar_sim/stages/raw_data.py:")
+    assert stages["raw_data"]["module"] == "sar_sim.stages.raw_data"

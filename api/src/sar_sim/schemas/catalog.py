@@ -14,6 +14,17 @@ class ParamOut(BaseModel):
     symbol: str
 
 
+class ArgumentOut(BaseModel):
+    """One argument of a primitive, for the Try equation form."""
+
+    name: str
+    kind: Literal["float", "int", "bool", "array"]
+    default: bool | float | None
+    symbol: str  # declared Param symbol, "" when not declared
+    unit: str | None  # declared Param unit, None when the argument has no Param
+    from_scenario: bool  # the web form may prefill it from the scenario
+
+
 class PrimitiveOut(BaseModel):
     """A primitive with its declared equation and symbol legend."""
 
@@ -24,6 +35,9 @@ class PrimitiveOut(BaseModel):
     params: list[ParamOut]
     summary: str
     reference: str
+    module: str
+    source: str
+    arguments: list[ArgumentOut]
 
 
 class StepOut(BaseModel):
@@ -45,6 +59,8 @@ class StageOut(BaseModel):
     params: list[ParamOut]
     primitives: list[str]
     steps: list[StepOut]
+    module: str
+    source: str
 
 
 class DomainsOut(BaseModel):

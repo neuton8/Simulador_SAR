@@ -12,6 +12,7 @@ import { layoutModel } from "@/lib/model/layout";
 import { lightModel } from "@/lib/model/lighting";
 import { modelUrl, parseModelUrl, type ModelMode } from "@/lib/model/urlState";
 import { useScenario } from "@/lib/scenario/scenarioStore";
+import { AuditGuide } from "./AuditGuide";
 import { DetailsPanel } from "./DetailsPanel";
 import { ExplorePanel } from "./ExplorePanel";
 import { toModelFlow } from "./flow";
@@ -244,6 +245,9 @@ function ModelView({ model }: { model: ModelOut }) {
             </div>
           </GlassPanel>
         </div>
+      </div>
+      <div className="absolute bottom-[104px] z-10" style={{ right: selected ? "calc(25.5rem + 15px)" : "15px" }}>
+        <AuditGuide node={selected} catalog={catalog} stages={stages} />
       </div>
       {selected && (
         <div className="absolute top-3 right-3 bottom-3 z-10 w-[24rem]">

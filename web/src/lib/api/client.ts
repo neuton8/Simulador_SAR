@@ -47,6 +47,9 @@ export type PrimitiveOut = components["schemas"]["PrimitiveOut"];
 export type StageOut = components["schemas"]["StageOut"];
 export type StepOut = components["schemas"]["StepOut"];
 export type ParamOut = components["schemas"]["ParamOut"];
+export type ArgumentOut = components["schemas"]["ArgumentOut"];
+export type EvaluateOut = components["schemas"]["EvaluateOut"];
+export type EvaluatedValueOut = components["schemas"]["EvaluatedValueOut"];
 export type ModelOut = components["schemas"]["ModelOut"];
 export type ModelLaneOut = components["schemas"]["ModelLaneOut"];
 export type ModelBranchOut = components["schemas"]["ModelBranchOut"];
@@ -96,6 +99,16 @@ function unwrap<T>(result: { data?: T; error?: unknown }): T {
   if (result.data !== undefined) return result.data;
   const detail = (result.error as { detail?: unknown } | undefined)?.detail;
   throw new ApiError(formatDetail(detail));
+}
+
+export async function evaluatePrimitive(
+  name: string,
+  args: Record<string, number | boolean>,
+  signal?: AbortSignal,
+) {
+  return unwrap(
+    await api.POST("/primitives/{name}/evaluate", { params: { path: { name } }, body: { arguments: args }, signal }),
+  );
 }
 
 export async function runSignalDesign(body: SignalDesignParams, signal?: AbortSignal) {

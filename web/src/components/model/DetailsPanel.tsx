@@ -9,6 +9,8 @@ import type { ModelEdgeOut, ModelNodeKind, ModelNodeOut, ModelOut, PrimitiveOut,
 import { allActive, isActive, type ActiveBranches } from "@/lib/model/branches";
 import type { ModelIndex } from "@/lib/model/index";
 import { REVIEW_LABEL, ReviewDot } from "./Badges";
+import { CodeBlock } from "./CodeBlock";
+import { TryEquation } from "./TryEquation";
 
 const KIND_LABEL: Record<ModelNodeKind, string> = { input: "Input", primitive: "Equation", step: "Stage step" };
 const NOTE_KIND: Record<string, string> = { assumption: "Assumption", constraint: "Constraint" };
@@ -21,6 +23,15 @@ const WORKSPACE: Record<string, string> = {
   "Processing blocks": "/processing",
 };
 const HEADING = "text-[11px] tracking-wide text-[var(--color-muted)] uppercase";
+
+function CodeLine({ source }: { source: string }) {
+  return (
+    <div className="mt-2 space-y-1">
+      <p className="text-[var(--color-muted)]">Code</p>
+      <CodeBlock code={source} />
+    </div>
+  );
+}
 
 function Neighbours({
   title,
@@ -142,6 +153,8 @@ export function DetailsPanel({
             <p className="mt-1 text-[var(--color-muted)]">The equation is unavailable.</p>
           )}
           {primitive?.reference && <p className="mt-2 text-[var(--color-muted)]">Source: {primitive.reference}</p>}
+          {primitive && <CodeLine source={primitive.source} />}
+          {primitive && <TryEquation key={node.id} primitive={primitive} title={node.title} />}
         </section>
       )}
       {node.kind === "step" && (
@@ -160,6 +173,7 @@ export function DetailsPanel({
           ) : (
             <p className="text-[var(--color-muted)]">The step is unavailable.</p>
           )}
+          {stage && <CodeLine source={stage.source} />}
         </section>
       )}
       {node.kind === "input" && (
@@ -174,6 +188,7 @@ export function DetailsPanel({
               Set in {node.group}
             </Link>
           )}
+          {stage && <CodeLine source={stage.source} />}
         </section>
       )}
       {node.notes.length > 0 && (

@@ -24,6 +24,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/primitives/{name}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate
+         * @description Run a registered primitive on number arguments and return its result for display.
+         *
+         *     404 for an unknown primitive (``get_primitive`` KeyError -> HTTPException); ValueErrors
+         *     become 422 through the app's handler.
+         */
+        post: operations["evaluate_primitive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/processing/image": {
         parameters: {
             query?: never;
@@ -497,6 +520,27 @@ export interface components {
             weights: number[] | null;
         };
         /**
+         * ArgumentOut
+         * @description One argument of a primitive, for the Try equation form.
+         */
+        ArgumentOut: {
+            /** Default */
+            default: boolean | number | null;
+            /** From Scenario */
+            from_scenario: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "float" | "int" | "bool" | "array";
+            /** Name */
+            name: string;
+            /** Symbol */
+            symbol: string;
+            /** Unit */
+            unit: string | null;
+        };
+        /**
          * ArrayAntennaParams
          * @description Separable planar phased array: its azimuth and elevation planes.
          */
@@ -687,6 +731,45 @@ export interface components {
             azimuth: ("time" | "frequency") | null;
             /** Range */
             range: ("time" | "frequency") | null;
+        };
+        /**
+         * EvaluateIn
+         * @description Argument values of one primitive call by argument name (SI).
+         */
+        EvaluateIn: {
+            /** Arguments */
+            arguments: {
+                [key: string]: boolean | number;
+            };
+        };
+        /**
+         * EvaluateOut
+         * @description The values a primitive returned: one per tuple item, else one.
+         */
+        EvaluateOut: {
+            /** Values */
+            values: components["schemas"]["EvaluatedValueOut"][];
+        };
+        /**
+         * EvaluatedValueOut
+         * @description One returned value formatted for display.
+         */
+        EvaluatedValueOut: {
+            /** Head */
+            head: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "complex" | "boolean" | "none" | "array";
+            /** Shape */
+            shape: number[];
+            /** Tail */
+            tail: string[];
+            /** Text */
+            text: string;
+            /** Value */
+            value: number | null;
         };
         /**
          * GpuOut
@@ -1464,16 +1547,22 @@ export interface components {
          * @description A primitive with its declared equation and symbol legend.
          */
         PrimitiveOut: {
+            /** Arguments */
+            arguments: components["schemas"]["ArgumentOut"][];
             /** Equation */
             equation: string;
             /** Group */
             group: string;
+            /** Module */
+            module: string;
             /** Name */
             name: string;
             /** Params */
             params: components["schemas"]["ParamOut"][];
             /** Reference */
             reference: string;
+            /** Source */
+            source: string;
             /** Summary */
             summary: string;
             /** Symbols */
@@ -2028,12 +2117,16 @@ export interface components {
          * @description A stage, the primitives it composes and its step-by-step explanation.
          */
         StageOut: {
+            /** Module */
+            module: string;
             /** Name */
             name: string;
             /** Params */
             params: components["schemas"]["ParamOut"][];
             /** Primitives */
             primitives: string[];
+            /** Source */
+            source: string;
             /** Steps */
             steps: components["schemas"]["StepOut"][];
             /** Summary */
@@ -2177,6 +2270,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    evaluate_primitive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

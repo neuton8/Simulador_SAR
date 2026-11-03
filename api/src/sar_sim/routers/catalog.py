@@ -1,10 +1,13 @@
 """Catalog endpoint: primitive and stage metadata."""
 
+from collections.abc import Sequence
+
 from fastapi import APIRouter
 
 from sar_sim.core.blocks import Domains, list_blocks
+from sar_sim.core.evaluate import function_arguments, scenario_arguments, source_location
 from sar_sim.core.pipelines import list_pipelines
-from sar_sim.core.registry import Param, list_primitives, list_stages
+from sar_sim.core.registry import Param, PrimitiveMeta, StageMeta, list_primitives, list_stages
 from sar_sim.model.graph import (
     build_model,
     review_of,
@@ -13,6 +16,7 @@ from sar_sim.model.graph import (
 )
 from sar_sim.model.types import BranchTag, ModelGraph, Node
 from sar_sim.schemas.catalog import (
+    ArgumentOut,
     BlockOut,
     CatalogOut,
     DomainsOut,
@@ -38,6 +42,22 @@ router = APIRouter(tags=["catalog"])
 
 def _param(p: Param) -> ParamOut:
     return ParamOut(name=p.name, unit=p.unit, description=p.description, symbol=p.symbol)
+
+
+def _arguments(m: PrimitiveMeta, stages: Sequence[StageMeta]) -> list[ArgumentOut]:
+    declared = {p.name: p for p in m.params}
+    prefill = scenario_arguments(m, stages)
+    return [
+        ArgumentOut(
+            name=a.name,
+            kind=a.kind,
+            default=a.default,
+            symbol=declared[a.name].symbol if a.name in declared else "",
+            unit=declared[a.name].unit if a.name in declared else None,
+            from_scenario=a.name in prefill,
+        )
+        for a in function_arguments(m.function)
+    ]
 
 
 def _domains(d: Domains) -> DomainsOut:
@@ -110,6 +130,7 @@ def _model(graph: ModelGraph) -> ModelOut:
 @router.get("/catalog", operation_id="get_catalog", response_model=CatalogOut)
 def get_catalog() -> CatalogOut:
     """Return every registered primitive, stage, processing block and pipeline."""
+    stages = list_stages()
     return CatalogOut(
         primitives=[
             PrimitiveOut(
@@ -120,6 +141,9 @@ def get_catalog() -> CatalogOut:
                 params=[_param(p) for p in m.params],
                 summary=m.summary,
                 reference=m.reference,
+                module=m.module,
+                source=source_location(m.function),
+                arguments=_arguments(m, stages),
             )
             for m in list_primitives()
         ],
@@ -140,8 +164,10 @@ def get_catalog() -> CatalogOut:
                     )
                     for step in m.steps
                 ],
+                module=m.module,
+                source=source_location(m.function),
             )
-            for m in list_stages()
+            for m in stages
         ],
         blocks=[
             BlockOut(

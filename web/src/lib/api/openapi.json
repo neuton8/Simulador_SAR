@@ -389,6 +389,68 @@
         "title": "AntennaPlaneOut",
         "type": "object"
       },
+      "ArgumentOut": {
+        "description": "One argument of a primitive, for the Try equation form.",
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "from_scenario": {
+            "title": "From Scenario",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "float",
+              "int",
+              "bool",
+              "array"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "default",
+          "symbol",
+          "unit",
+          "from_scenario"
+        ],
+        "title": "ArgumentOut",
+        "type": "object"
+      },
       "ArrayAntennaParams": {
         "description": "Separable planar phased array: its azimuth and elevation planes.",
         "properties": {
@@ -807,6 +869,109 @@
           "azimuth"
         ],
         "title": "DomainsOut",
+        "type": "object"
+      },
+      "EvaluateIn": {
+        "description": "Argument values of one primitive call by argument name (SI).",
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Arguments",
+            "type": "object"
+          }
+        },
+        "required": [
+          "arguments"
+        ],
+        "title": "EvaluateIn",
+        "type": "object"
+      },
+      "EvaluateOut": {
+        "description": "The values a primitive returned: one per tuple item, else one.",
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluatedValueOut"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "EvaluateOut",
+        "type": "object"
+      },
+      "EvaluatedValueOut": {
+        "description": "One returned value formatted for display.",
+        "properties": {
+          "head": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Head",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "number",
+              "complex",
+              "boolean",
+              "none",
+              "array"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "shape": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Shape",
+            "type": "array"
+          },
+          "tail": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tail",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "value",
+          "shape",
+          "head",
+          "tail"
+        ],
+        "title": "EvaluatedValueOut",
         "type": "object"
       },
       "GpuOut": {
@@ -2750,12 +2915,23 @@
       "PrimitiveOut": {
         "description": "A primitive with its declared equation and symbol legend.",
         "properties": {
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/ArgumentOut"
+            },
+            "title": "Arguments",
+            "type": "array"
+          },
           "equation": {
             "title": "Equation",
             "type": "string"
           },
           "group": {
             "title": "Group",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
             "type": "string"
           },
           "name": {
@@ -2771,6 +2947,10 @@
           },
           "reference": {
             "title": "Reference",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
             "type": "string"
           },
           "summary": {
@@ -2792,7 +2972,10 @@
           "symbols",
           "params",
           "summary",
-          "reference"
+          "reference",
+          "module",
+          "source",
+          "arguments"
         ],
         "title": "PrimitiveOut",
         "type": "object"
@@ -4137,6 +4320,10 @@
       "StageOut": {
         "description": "A stage, the primitives it composes and its step-by-step explanation.",
         "properties": {
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4154,6 +4341,10 @@
             },
             "title": "Primitives",
             "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
           },
           "steps": {
             "items": {
@@ -4177,7 +4368,9 @@
           "summary",
           "params",
           "primitives",
-          "steps"
+          "steps",
+          "module",
+          "source"
         ],
         "title": "StageOut",
         "type": "object"
@@ -4619,6 +4812,59 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/primitives/{name}/evaluate": {
+      "post": {
+        "description": "Run a registered primitive on number arguments and return its result for display.\n\n404 for an unknown primitive (``get_primitive`` KeyError -> HTTPException); ValueErrors\nbecome 422 through the app's handler.",
+        "operationId": "evaluate_primitive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate",
+        "tags": [
+          "primitives"
         ]
       }
     },

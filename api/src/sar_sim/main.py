@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from sar_sim.core.catalog import load_catalog
-from sar_sim.routers import catalog, processing, stages, system
+from sar_sim.routers import catalog, primitives, processing, stages, system
 
 DEFAULT_CORS_ORIGINS = "http://localhost:3000"
 
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     app.include_router(catalog.router)
+    app.include_router(primitives.router)
     app.include_router(stages.router)
     app.include_router(processing.router)
     app.include_router(system.router)
