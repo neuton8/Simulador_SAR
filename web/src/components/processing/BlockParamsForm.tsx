@@ -20,6 +20,8 @@ interface BlockParamsFormProps {
 const FOLLOW_TEXT: Record<string, string> = {
   range_compression: "Window and filter design follow the Signal workspace.",
   azimuth_compression: "The window follows the Signal workspace.",
+  range_correlation: "The window follows the Signal workspace.",
+  azimuth_correlation: "The window follows the Signal workspace.",
 };
 
 /** Parameter fields of one block, with the 'Same as Signal' switch where the block has one. */

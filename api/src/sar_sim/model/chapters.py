@@ -317,6 +317,15 @@ BLOCK_STORIES: dict[str, BlockStory] = {
         ),
         ("same_as_signal", "window_on_reception", "no_src"),
     ),
+    "range_correlation": BlockStory(
+        (
+            r"Choose the window, by default Signal's. Every range line is correlated sample by "
+            r"sample with the windowed chirp replica: the matched filter in the time domain, "
+            r"equal to Range FFT, Range matched filter and Range IFFT with zero padding, at $NM$ "
+            r"products per line instead of $N\log N$. The window costs the same SNR loss $L_r$."
+        ),
+        ("same_as_signal", "window_on_reception", "no_src"),
+    ),
     "squint_correction": BlockStory(
         (
             r"Only in the Squinted RDA: a linear phase in range frequency removes the range walk "
@@ -361,6 +370,16 @@ BLOCK_STORIES: dict[str, BlockStory] = {
         r"Nothing is chosen: the inverse FFT returns every column to slow time, and each target "
         r"is a focused point at its zero-Doppler time (at its beam-centre crossing after the "
         r"Squint correction)."
+    ),
+    "azimuth_correlation": BlockStory(
+        (
+            r"Choose the window (by default Signal's), the reference range and the replica. "
+            r"After RCMC and the Azimuth IFFT every range column is correlated with the azimuth "
+            r"chirp of its $R_0$ over the exposure $T_a$: the parabolic replica reproduces the "
+            r"Azimuth matched filter, the hyperbolic one is the exact range history and removes "
+            r"its azimuth shift. Squint-corrected data are refused."
+        ),
+        ("azimuth_filter_fm_rate", "same_as_signal", "known_doppler"),
     ),
     "point_target_analysis_2d": BlockStory(
         (

@@ -1,14 +1,14 @@
 from fastapi.testclient import TestClient
 
 from sar_sim.main import app
-from sar_sim.pipelines.rda import RDA_SQUINT_BLOCKS
+from sar_sim.pipelines.rda import RDA_SQUINT_BLOCKS, RDA_TIME_BLOCKS
 
 client = TestClient(app)
 
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 135
+    assert len(data["primitives"]) == 139
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -25,9 +25,11 @@ def test_catalog_contents():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "range_correlation",
         "squint_correction",
         "rcmc",
         "azimuth_compression",
+        "azimuth_correlation",
         "point_target_analysis_2d",
     }
 
@@ -70,6 +72,8 @@ def test_raw_data_steps():
         "squint_correction",
         "rcmc",
         "azimuth_compression",
+        "range_correlation",
+        "azimuth_correlation",
         "point_target_analysis_2d",
     }
     assert all(
@@ -90,9 +94,11 @@ def test_blocks():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "range_correlation",
         "squint_correction",
         "rcmc",
         "azimuth_compression",
+        "azimuth_correlation",
         "point_target_analysis_2d",
     }
     assert blocks["rcmc"]["accepts"] == {"range": "time", "azimuth": "frequency"}
@@ -110,7 +116,7 @@ def test_blocks():
 
 def test_pipelines():
     data = client.get("/catalog").json()
-    assert [p["name"] for p in data["pipelines"]] == ["rda", "rda_squint"]
+    assert [p["name"] for p in data["pipelines"]] == ["rda", "rda_squint", "rda_time"]
     rda = data["pipelines"][0]
     assert rda["blocks"] == [
         "range_fft",
@@ -124,6 +130,7 @@ def test_pipelines():
     assert rda["accepts"] == rda["produces"] == {"range": "time", "azimuth": "time"}
     assert set(rda["blocks"]) <= {b["name"] for b in data["blocks"]}
     assert data["pipelines"][1]["blocks"] == list(RDA_SQUINT_BLOCKS)
+    assert data["pipelines"][2]["blocks"] == list(RDA_TIME_BLOCKS)
 
 
 def test_raw_data_source_steps():
@@ -158,7 +165,7 @@ def test_model_in_catalog():
     assert len(model["notes"]) == 37
     assert len(model["nodes"]) == 174
     assert len(model["edges"]) == 487
-    assert len(model["chapters"]) == 19
+    assert len(model["chapters"]) == 21
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]
     assert chirp["kind"] == "primitive"
@@ -174,7 +181,12 @@ def test_model_in_catalog():
     assert amplitude["step"] == "Amplitude: unitless or radar equation"
     assert amplitude["branch"] == {"branch": "radiometry", "option": "radar_equation"}
     assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
-    assert model["unplaced"] == []
+    assert model["unplaced"] == [
+        "hyperbolic_azimuth_replica",
+        "parabolic_azimuth_replica",
+        "replica_correlation",
+        "replica_lags",
+    ]
     assert model["chapters"][0]["id"] == "waveform"
     assert model["chapters"][-1]["id"] == "point_target_analysis_2d"
     transform = nodes["fourier_transform_axis.range"]

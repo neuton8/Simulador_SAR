@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 
 from sar_sim.stages.azimuth_compression import azimuth_compression
+from sar_sim.stages.azimuth_correlation import azimuth_correlation
 from sar_sim.stages.range_compression import range_compression
+from sar_sim.stages.range_correlation import range_correlation
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.squint_correction import squint_correction
@@ -78,6 +80,9 @@ class TestRowChunks:
     def test_range_compression(self, raw):
         _assert_chunked(range_compression, range_fft(raw), "rows", 10e-6, 10e12, 120e6)
 
+    def test_range_correlation(self, raw):
+        _assert_chunked(range_correlation, raw, "rows", 10e-6, 10e12, 120e6)
+
     def test_squint_correction(self, raw):
         compressed = range_compression(range_fft(raw), 10e-6, 10e12, 120e6)
         _assert_chunked(squint_correction, compressed, "rows", **SQUINT_GEOMETRY)
@@ -107,6 +112,11 @@ class TestColumnChunks:
 
     def test_azimuth_ifft(self, range_doppler_rect):
         _assert_chunked(azimuth_ifft, range_doppler_rect, "columns")
+
+    def test_azimuth_correlation(self, rcmc_time_rect):
+        _assert_chunked(
+            azimuth_correlation, rcmc_time_rect, "columns", **GEOMETRY, window="rectangular"
+        )
 
 
 class TestRawDataRows:

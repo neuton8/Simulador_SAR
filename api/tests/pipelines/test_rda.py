@@ -1,7 +1,7 @@
 from sar_sim.core.blocks import Domains
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.pipelines import get_pipeline, list_pipelines
-from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
+from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS, RDA_TIME_BLOCKS
 
 TIME = Domains("time", "time")
 
@@ -33,4 +33,19 @@ def test_squinted_rda_chain():
 
 def test_the_rdas_are_registered():
     load_catalog()
-    assert [p.name for p in list_pipelines()] == ["rda", "rda_squint"]
+    assert [p.name for p in list_pipelines()] == ["rda", "rda_squint", "rda_time"]
+
+
+def test_time_domain_rda():
+    load_catalog()
+    pipeline = get_pipeline("rda_time")
+    assert pipeline.blocks == RDA_TIME_BLOCKS
+    assert RDA_TIME_BLOCKS == (
+        "range_correlation",
+        "azimuth_fft",
+        "rcmc",
+        "azimuth_ifft",
+        "azimuth_correlation",
+    )
+    assert pipeline.title == "Time-domain RDA"
+    assert pipeline.accepts == pipeline.produces == TIME

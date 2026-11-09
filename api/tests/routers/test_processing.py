@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sar_sim.core.blocks import list_blocks
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
-from sar_sim.pipelines.rda import RDA_BLOCKS
+from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_TIME_BLOCKS
 from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.schemas.processing import ProcessingNode
 from sar_sim.stages.raw_data import RAW_DATA_FIELDS
@@ -65,6 +65,25 @@ RDA = [
         for i, name in enumerate(RDA_BLOCKS)
     ],
     {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_ifft"},
+]
+RDA_TIME = [
+    {"id": "raw", "block": "raw_data"},
+    *[
+        {"id": name, "block": name, "input": "raw" if i == 0 else RDA_TIME_BLOCKS[i - 1]}
+        for i, name in enumerate(RDA_TIME_BLOCKS)
+    ],
+    {"id": "pta", "block": "point_target_analysis_2d", "input": "azimuth_correlation"},
+]
+SQUINT_THEN_CORRELATION = [
+    {"id": "raw", "block": "raw_data"},
+    {"id": "rf", "block": "range_fft", "input": "raw"},
+    {"id": "rc", "block": "range_compression", "input": "rf"},
+    {"id": "sq", "block": "squint_correction", "input": "rc"},
+    {"id": "ri", "block": "range_ifft", "input": "sq"},
+    {"id": "af", "block": "azimuth_fft", "input": "ri"},
+    {"id": "rcmc", "block": "rcmc", "input": "af"},
+    {"id": "ai", "block": "azimuth_ifft", "input": "rcmc"},
+    {"id": "ac", "block": "azimuth_correlation", "input": "ai"},
 ]
 
 
@@ -191,6 +210,37 @@ class TestRda:
         assert t["chip_azimuth_axis"]["count"] == 512
         assert t["chip_azimuth_axis"]["step"] == pytest.approx(250 / 600 / 16)
         assert t["chip_range_axis"]["step"] == pytest.approx(299792458 / (2 * 120e6) / 16)
+
+
+class TestTimeDomainRda:
+    @pytest.fixture(scope="module")
+    def nodes(self):
+        MATRIX_CACHE.clear()
+        NODE_VIEW_CACHE.clear()
+        response = _run(RDA_TIME)
+        assert response.status_code == 200
+        return _by_id(response)
+
+    def test_every_node_is_done(self, nodes):
+        assert len(nodes) == 7
+        assert {n["status"] for n in nodes.values()} == {"done"}
+
+    def test_target_quality_matches_the_frequency_path(self, nodes):
+        analysis = nodes["pta"]["analysis"]
+        t = analysis["targets"][0]
+        assert t["error"] is None
+        assert abs(t["azimuth_error"] - 0.13) < 0.05
+        assert abs(t["range_error"]) < 0.05
+        assert 1.1 < t["irw_range"] / analysis["range_resolution"] < 1.25
+        assert 1.2 < t["irw_azimuth"] / analysis["azimuth_resolution"] < 1.4
+
+
+def test_azimuth_correlation_refuses_squint_corrected_data():
+    response = _run(SQUINT_THEN_CORRELATION)
+    assert response.status_code == 200
+    last = _by_id(response)["ac"]
+    assert last["status"] == "error"
+    assert "squint-corrected" in last["error"]
 
 
 class TestPhasedArray:

@@ -7,6 +7,7 @@ from sar_sim.model.nodes import NODES
 from sar_sim.model.types import BlockStory
 
 BLOCKS = [
+    "range_correlation",
     "range_fft",
     "range_compression",
     "squint_correction",
@@ -15,6 +16,7 @@ BLOCKS = [
     "rcmc",
     "azimuth_compression",
     "azimuth_ifft",
+    "azimuth_correlation",
     "point_target_analysis_2d",
 ]
 
@@ -32,14 +34,16 @@ def test_every_block_has_a_story():
 def test_titles_from_the_blocks():
     load_catalog()
     assert [c.title for c in processing_chapters(NODES)] == [
+        "Range correlation",
         "Range FFT",
-        "Range compression",
+        "Range matched filter",
         "Squint correction",
         "Range IFFT",
         "Azimuth FFT",
         "RCMC",
-        "Azimuth compression",
+        "Azimuth matched filter",
         "Azimuth IFFT",
+        "Azimuth correlation",
         "Point-target analysis",
     ]
 

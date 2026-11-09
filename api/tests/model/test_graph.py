@@ -25,7 +25,7 @@ class TestBuildModel:
         assert len(g.notes) == 37
         assert len(g.nodes) == 174
         assert len(g.edges) == 487
-        assert len(g.chapters) == 19
+        assert len(g.chapters) == 21
         assert len(g.reviews) == 4
 
     def test_kinds(self):
@@ -39,6 +39,13 @@ class TestBuildModel:
 
     def test_primitives_placed(self):
         expected = {name for stage in list_stages() for name in stage.primitives}
+        # Placed by Plan 2 (time-domain compression in the Model diagram).
+        expected -= {
+            "replica_lags",
+            "replica_correlation",
+            "parabolic_azimuth_replica",
+            "hyperbolic_azimuth_replica",
+        }
         assert placed_primitives(build_model()) == expected
 
     def test_review_default(self):
@@ -87,6 +94,7 @@ class TestBuildModel:
             "link_budget",
             "raw_data",
             "presum",
+            "range_correlation",
             "range_fft",
             "range_compression",
             "squint_correction",
@@ -95,6 +103,7 @@ class TestBuildModel:
             "rcmc",
             "azimuth_compression",
             "azimuth_ifft",
+            "azimuth_correlation",
             "point_target_analysis_2d",
         ]
 

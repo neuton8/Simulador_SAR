@@ -428,8 +428,9 @@ def _analyse_target(
                 r"every target, divided by $\ln 2$ ($|s|^2$ of circular Gaussian noise is "
                 r"exponential). The measured SNR compares the chip's peak power with it. The "
                 r"expected SNR is the ideal image SNR of the link budget plus the losses "
-                r"recorded by Range compression and Azimuth compression (about $-0.36$ and "
-                r"$-1.67$ dB with Kaiser 2.5). A cut aperture and the RCMC interpolation are not "
+                r"recorded by the range and azimuth compression blocks (matched filter or "
+                r"correlation; about $-0.36$ and $-1.67$ dB with Kaiser 2.5). A cut aperture "
+                r"and the RCMC interpolation are not "
                 r"included."
             ),
             equation=(
@@ -462,8 +463,8 @@ def point_target_analysis_2d(
 
     For each target: the interpolated chip, the cuts through the peak, IRW, PSLR and ISLR per
     axis, the 2D ISLR, the position error and, with receiver noise, the measured image SNR
-    (peak power over the local noise floor). The report also carries the SNR losses that Range
-    compression and Azimuth compression recorded on the data.
+    (peak power over the local noise floor). The report also carries the SNR losses that the range
+    and azimuth compression blocks (matched filter or correlation) recorded on the data.
 
     Parameters
     ----------

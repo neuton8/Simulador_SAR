@@ -33,8 +33,8 @@ function blockValues(scenario: Scenario, instances: readonly BlockInstance[], bl
  * - noise: "on" when `link.radiometry === "radar_equation"` and the Raw data block's `noise !== "none"`, else "off" (as Processing's NodeDetails);
  * - presum: "on" when the Raw data block's `presum` > 1, else "off";
  * - flight: `flight.auto ? "auto" : "manual"`;
- * - window: `signal.window` plus the window of every Range compression block;
- * - filter_design: `signal.filterDesign` plus the filter design of every Range compression block;
+ * - window: `signal.window` plus the window of every Range matched filter block;
+ * - filter_design: `signal.filterDesign` plus the filter design of every Range matched filter block;
  * - squint: "on" when the graph holds a Squint correction block, else "off";
  * - azimuth_window, rcmc_reference, azimuth_reference (BLOCK_BRANCHES): the value of every block of that kind, left out when there is none, so every option is lit.
  * Blocks count wherever they are, inside groups too, with their params as sent to the API (`resolveParams`: Signal's values while "Same as Signal" is on).

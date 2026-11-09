@@ -13,6 +13,9 @@ from sar_sim.schemas.signal import FilterDesign, WindowName
 
 NodeId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ReferenceRange = Literal["per_bin", "scene_centre"]
+AzimuthReplica = Literal[
+    "parabolic", "hyperbolic"
+]  # AZIMUTH_REPLICAS of primitives/processing/correlation.py
 ImageComponent = Literal["magnitude", "phase", "real"]
 JobState = Literal["idle", "running", "done", "error", "cancelled"]
 JobNodeStatus = Literal["queued", "running", "done", "error", "blocked"]
@@ -77,6 +80,18 @@ class RangeCompressionNode(BaseModel, frozen=True):
     filter_design: FilterDesign = "replica"
 
 
+class RangeCorrelationNode(BaseModel, frozen=True):
+    """Time-domain range compression: correlation of every range line with the chirp replica."""
+
+    id: NodeId
+    block: Literal["range_correlation"]
+    input: NodeId
+    window: WindowName = "kaiser"
+    kaiser_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+    taylor_nbar: int = Field(4, ge=1, le=20)
+    taylor_sidelobe_level: float = Field(30.0, gt=0, le=120, allow_inf_nan=False)
+
+
 class SquintCorrectionNode(BaseModel, frozen=True):
     """Removes the linear range walk and the Doppler centroid (range frequency, slow time)."""
 
@@ -107,6 +122,20 @@ class AzimuthCompressionNode(BaseModel, frozen=True):
     reference_range: ReferenceRange = "per_bin"
 
 
+class AzimuthCorrelationNode(BaseModel, frozen=True):
+    """Time-domain azimuth compression: correlation of every range column with its replica."""
+
+    id: NodeId
+    block: Literal["azimuth_correlation"]
+    input: NodeId
+    window: WindowName = "kaiser"
+    kaiser_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+    taylor_nbar: int = Field(4, ge=1, le=20)
+    taylor_sidelobe_level: float = Field(30.0, gt=0, le=120, allow_inf_nan=False)
+    reference_range: ReferenceRange = "per_bin"
+    replica: AzimuthReplica = "parabolic"
+
+
 class PointTargetAnalysis2dNode(BaseModel, frozen=True):
     """Quality of every focused point target (a sink: nothing reads it)."""
 
@@ -125,9 +154,11 @@ ProcessingNode = Annotated[
     | AzimuthFftNode
     | AzimuthIfftNode
     | RangeCompressionNode
+    | RangeCorrelationNode
     | SquintCorrectionNode
     | RcmcNode
     | AzimuthCompressionNode
+    | AzimuthCorrelationNode
     | PointTargetAnalysis2dNode,
     Field(discriminator="block"),
 ]

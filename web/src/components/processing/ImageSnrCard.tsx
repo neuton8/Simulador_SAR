@@ -36,7 +36,7 @@ export function ImageSnrCard({
       subtitle={
         lr != null && la != null
           ? `Expected = ideal + L_r + L_a, with L_r = ${lr.toFixed(2)} dB (range window) and L_a = ${la.toFixed(2)} dB (azimuth window and beam taper).`
-          : "Expected needs Range compression and Azimuth compression in the chain."
+          : "Expected needs a range and an azimuth compression block (matched filter or correlation) in the chain."
       }
       primitives={PRIMITIVES}
     >

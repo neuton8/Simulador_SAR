@@ -645,6 +645,84 @@
         "title": "AzimuthCompressionNode",
         "type": "object"
       },
+      "AzimuthCorrelationNode": {
+        "description": "Time-domain azimuth compression: correlation of every range column with its replica.",
+        "properties": {
+          "block": {
+            "const": "azimuth_correlation",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "reference_range": {
+            "default": "per_bin",
+            "enum": [
+              "per_bin",
+              "scene_centre"
+            ],
+            "title": "Reference Range",
+            "type": "string"
+          },
+          "replica": {
+            "default": "parabolic",
+            "enum": [
+              "parabolic",
+              "hyperbolic"
+            ],
+            "title": "Replica",
+            "type": "string"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "AzimuthCorrelationNode",
+        "type": "object"
+      },
       "AzimuthFftNode": {
         "description": "Fourier transform along slow time.",
         "properties": {
@@ -1160,10 +1238,12 @@
               "discriminator": {
                 "mapping": {
                   "azimuth_compression": "#/components/schemas/AzimuthCompressionNode",
+                  "azimuth_correlation": "#/components/schemas/AzimuthCorrelationNode",
                   "azimuth_fft": "#/components/schemas/AzimuthFftNode",
                   "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
                   "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
                   "range_compression": "#/components/schemas/RangeCompressionNode",
+                  "range_correlation": "#/components/schemas/RangeCorrelationNode",
                   "range_fft": "#/components/schemas/RangeFftNode",
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
@@ -1192,6 +1272,9 @@
                   "$ref": "#/components/schemas/RangeCompressionNode"
                 },
                 {
+                  "$ref": "#/components/schemas/RangeCorrelationNode"
+                },
+                {
                   "$ref": "#/components/schemas/SquintCorrectionNode"
                 },
                 {
@@ -1199,6 +1282,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AzimuthCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthCorrelationNode"
                 },
                 {
                   "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
@@ -3084,10 +3170,12 @@
               "discriminator": {
                 "mapping": {
                   "azimuth_compression": "#/components/schemas/AzimuthCompressionNode",
+                  "azimuth_correlation": "#/components/schemas/AzimuthCorrelationNode",
                   "azimuth_fft": "#/components/schemas/AzimuthFftNode",
                   "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
                   "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
                   "range_compression": "#/components/schemas/RangeCompressionNode",
+                  "range_correlation": "#/components/schemas/RangeCorrelationNode",
                   "range_fft": "#/components/schemas/RangeFftNode",
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
@@ -3116,6 +3204,9 @@
                   "$ref": "#/components/schemas/RangeCompressionNode"
                 },
                 {
+                  "$ref": "#/components/schemas/RangeCorrelationNode"
+                },
+                {
                   "$ref": "#/components/schemas/SquintCorrectionNode"
                 },
                 {
@@ -3123,6 +3214,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AzimuthCompressionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AzimuthCorrelationNode"
                 },
                 {
                   "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
@@ -3212,6 +3306,66 @@
           "input"
         ],
         "title": "RangeCompressionNode",
+        "type": "object"
+      },
+      "RangeCorrelationNode": {
+        "description": "Time-domain range compression: correlation of every range line with the chirp replica.",
+        "properties": {
+          "block": {
+            "const": "range_correlation",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "RangeCorrelationNode",
         "type": "object"
       },
       "RangeFftNode": {

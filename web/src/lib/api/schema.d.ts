@@ -641,6 +641,54 @@ export interface components {
             window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
         };
         /**
+         * AzimuthCorrelationNode
+         * @description Time-domain azimuth compression: correlation of every range column with its replica.
+         */
+        AzimuthCorrelationNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "azimuth_correlation";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Reference Range
+             * @default per_bin
+             * @enum {string}
+             */
+            reference_range: "per_bin" | "scene_centre";
+            /**
+             * Replica
+             * @default parabolic
+             * @enum {string}
+             */
+            replica: "parabolic" | "hyperbolic";
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
          * AzimuthFftNode
          * @description Fourier transform along slow time.
          */
@@ -844,7 +892,7 @@ export interface components {
             /** Node */
             node: string;
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             /** Rows */
             rows?: [
                 number,
@@ -1613,7 +1661,7 @@ export interface components {
          */
         ProcessingRequest: {
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
         };
         /**
@@ -1632,6 +1680,42 @@ export interface components {
              * @enum {string}
              */
             filter_design: "replica" | "analytic";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
+         * RangeCorrelationNode
+         * @description Time-domain range compression: correlation of every range line with the chirp replica.
+         */
+        RangeCorrelationNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "range_correlation";
             /** Id */
             id: string;
             /** Input */

@@ -1,7 +1,10 @@
-"""Range-Doppler algorithms: the basic RDA (Cumming & Wong Fig. 6.1) and the squinted RDA."""
+"""Range-Doppler algorithms: the basic RDA (Cumming & Wong Fig. 6.1), the squinted RDA and
+the time-domain RDA."""
 
 import sar_sim.stages.azimuth_compression  # noqa: F401  (registers the blocks of the chain)
+import sar_sim.stages.azimuth_correlation  # noqa: F401
 import sar_sim.stages.range_compression  # noqa: F401
+import sar_sim.stages.range_correlation  # noqa: F401
 import sar_sim.stages.rcmc  # noqa: F401
 import sar_sim.stages.squint_correction  # noqa: F401
 import sar_sim.stages.transforms  # noqa: F401
@@ -50,6 +53,27 @@ RDA_SQUINT = register_pipeline(
         "corrected geometry, and each target focuses at its beam-centre crossing."
     ),
     blocks=RDA_SQUINT_BLOCKS,
+    accepts=Domains("time", "time"),
+    produces=Domains("time", "time"),
+)
+
+RDA_TIME_BLOCKS: tuple[str, ...] = (
+    "range_correlation",
+    "azimuth_fft",
+    "rcmc",
+    "azimuth_ifft",
+    "azimuth_correlation",
+)
+
+RDA_TIME = register_pipeline(
+    name="rda_time",
+    title="Time-domain RDA",
+    summary=(
+        "The RDA with both compressions done by direct correlation in the time domain: range "
+        "correlation with the chirp replica, RCMC in the range-Doppler domain, then azimuth "
+        "correlation of every range column with its azimuth replica."
+    ),
+    blocks=RDA_TIME_BLOCKS,
     accepts=Domains("time", "time"),
     produces=Domains("time", "time"),
 )

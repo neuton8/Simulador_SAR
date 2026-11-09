@@ -1,7 +1,15 @@
 from sar_sim.model.graph import build_model, unplaced_primitives, unused_primitives
 
-# Used primitives allowed to stay out of the model; empty since Plan 4.
-NOT_YET_PLACED: frozenset[str] = frozenset()
+# Used primitives allowed to stay out of the model.
+# Placed by Plan 2 (time-domain compression in the Model diagram).
+NOT_YET_PLACED: frozenset[str] = frozenset(
+    {
+        "replica_lags",
+        "replica_correlation",
+        "parabolic_azimuth_replica",
+        "hyperbolic_azimuth_replica",
+    }
+)
 
 
 def test_every_used_primitive_is_placed_or_pending():

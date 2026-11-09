@@ -1,4 +1,4 @@
-"""Azimuth compression block: azimuth matched filtering in the range-Doppler domain."""
+"""Azimuth matched filter block: the azimuth matched filter applied in the range-Doppler domain."""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -51,7 +51,7 @@ from sar_sim.stages.rcmc import bin_closest_ranges
 
 @block(
     name="azimuth_compression",
-    title="Azimuth compression",
+    title="Azimuth matched filter",
     category="azimuth",
     accepts=Domains("time", "frequency"),
     produces=Domains(None, None),
@@ -69,7 +69,7 @@ from sar_sim.stages.rcmc import bin_closest_ranges
 )
 @stage(
     name="azimuth_compression",
-    title="Azimuth compression",
+    title="Azimuth matched filter",
     params=[
         Param("altitude", unit="m", symbol="H"),
         Param("look_angle", unit="rad", symbol="\\theta_l"),

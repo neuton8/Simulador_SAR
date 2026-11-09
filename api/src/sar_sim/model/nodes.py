@@ -1929,7 +1929,7 @@ EDGES: tuple[Edge, ...] = (
         r"s(\tau, \eta)",
         branches=(PRESUM_OFF, NOISE_OFF),
     ),
-    # Range compression
+    # Range matched filter
     Edge("padded_length", "replica_matched_filter", r"N"),
     Edge("padded_length", "analytic_matched_filter", r"N"),
     Edge("replica_matched_filter", "range_matched_filtering", r"H"),
@@ -2012,7 +2012,7 @@ EDGES: tuple[Edge, ...] = (
     Edge("input.sampling_rate", "migration_samples", r"f_s"),
     Edge("fourier_transform_axis.azimuth", "sinc_interpolation", r"S(\tau, f_\eta)"),
     Edge("migration_samples", "sinc_interpolation", r"\Delta n"),
-    # Azimuth compression
+    # Azimuth matched filter
     Edge("rectangular_window", "step.doppler_band", r"w", branches=(AZ_RECTANGULAR_WINDOW,)),
     Edge("kaiser_window", "step.doppler_band", r"w", branches=(AZ_KAISER_WINDOW,)),
     Edge("hamming_window", "step.doppler_band", r"w", branches=(AZ_HAMMING_WINDOW,)),

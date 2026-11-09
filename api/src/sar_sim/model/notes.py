@@ -256,8 +256,9 @@ NOTES: tuple[Note, ...] = (
         "assumption",
         "Same as Signal",
         (
-            r"Range compression follows Signal's window and matched filter, and Azimuth "
-            r"compression Signal's window, while their Same as Signal switch is on; switched "
+            r"Range matched filter follows Signal's window and matched filter, and Azimuth "
+            r"matched filter, Range correlation and Azimuth correlation follow Signal's window, "
+            r"while their Same as Signal switch is on; switched "
             r"off, the block uses its own choice and the model lights both options. The window "
             r"parameters ($\beta$, $\bar{n}$, SLL) are always drawn as Signal's inputs."
         ),
@@ -289,7 +290,7 @@ NOTES: tuple[Note, ...] = (
         (
             r"The 2D analysis compares the measured SNR with "
             r"$\mathrm{SNR}_{exp} = \mathrm{SNR}_{img} + L_r + L_a$, the ideal image SNR of the "
-            r"link budget plus the SNR losses that Range compression and Azimuth compression "
+            r"link budget plus the SNR losses that the range and azimuth compression blocks "
             r"record. The app adds them; a cut aperture and the RCMC interpolation are not "
             r"included."
         ),

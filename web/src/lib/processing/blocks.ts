@@ -33,6 +33,7 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
     taylor_sidelobe_level: 30,
     filter_design: "replica",
   },
+  range_correlation: { window: "kaiser", kaiser_beta: 2.5, taylor_nbar: 4, taylor_sidelobe_level: 30 },
   squint_correction: {},
   rcmc: { reference_range: "per_bin" },
   azimuth_compression: {
@@ -41,6 +42,14 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
     taylor_nbar: 4,
     taylor_sidelobe_level: 30,
     reference_range: "per_bin",
+  },
+  azimuth_correlation: {
+    window: "kaiser",
+    kaiser_beta: 2.5,
+    taylor_nbar: 4,
+    taylor_sidelobe_level: 30,
+    reference_range: "per_bin",
+    replica: "parabolic",
   },
   point_target_analysis_2d: { chip_size: 32, upsample_factor: 16, main_lobe_factor: 2.8 },
 };
@@ -108,6 +117,13 @@ const REFERENCE_RANGE: FieldSpec = {
   options: ["per_bin", "scene_centre"],
   labels: { per_bin: "Per range bin", scene_centre: "Scene centre only" },
 };
+const AZIMUTH_REPLICA: FieldSpec = {
+  key: "replica",
+  label: "Azimuth replica",
+  kind: "select",
+  options: ["parabolic", "hyperbolic"],
+  labels: { parabolic: "Parabolic (as the matched filter)", hyperbolic: "Hyperbolic (exact range history)" },
+};
 
 /** Form fields of each block's parameter panel, in display order. */
 export const FIELDS: Record<BlockName, FieldSpec[]> = {
@@ -130,9 +146,11 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
     ...WINDOW_FIELDS,
     { key: "filter_design", label: "Matched filter design", kind: "select", options: ["replica", "analytic"] },
   ],
+  range_correlation: [...WINDOW_FIELDS],
   squint_correction: [],
   rcmc: [REFERENCE_RANGE],
   azimuth_compression: [...WINDOW_FIELDS, REFERENCE_RANGE],
+  azimuth_correlation: [...WINDOW_FIELDS, REFERENCE_RANGE, AZIMUTH_REPLICA],
   point_target_analysis_2d: [
     { key: "chip_size", label: "Chip size (samples)", kind: "select", options: [16, 32, 64] },
     { key: "upsample_factor", label: "Interpolation factor", kind: "select", options: [4, 8, 16] },
@@ -143,7 +161,9 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
 /** Params that follow the Signal workspace while a block's 'Same as Signal' switch is on. */
 export const SIGNAL_LINKED: Partial<Record<BlockName, readonly string[]>> = {
   range_compression: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level", "filter_design"],
+  range_correlation: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
   azimuth_compression: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
+  azimuth_correlation: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
 };
 
 /** One block in the graph: its params as the user set them and its 'Same as Signal' switch. */

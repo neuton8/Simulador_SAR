@@ -177,9 +177,11 @@ class TestCatalogBlocks:
             "azimuth_fft",
             "azimuth_ifft",
             "range_compression",
+            "range_correlation",
             "squint_correction",
             "rcmc",
             "azimuth_compression",
+            "azimuth_correlation",
             "point_target_analysis_2d",
         }
         assert by_name["raw_data"].accepts is None
@@ -195,6 +197,8 @@ class TestCatalogBlocks:
         assert by_name["squint_correction"].accepts == Domains("frequency", "time")
         assert by_name["rcmc"].accepts == Domains("time", "frequency")
         assert by_name["azimuth_compression"].accepts == Domains("time", "frequency")
+        assert by_name["range_correlation"].accepts == Domains("time", None)
+        assert by_name["azimuth_correlation"].accepts == TIME
         assert by_name["point_target_analysis_2d"].accepts == TIME
 
     def test_chunk_axes(self):
@@ -206,9 +210,11 @@ class TestCatalogBlocks:
             "azimuth_fft": "columns",
             "azimuth_ifft": "columns",
             "range_compression": "rows",
+            "range_correlation": "rows",
             "squint_correction": "rows",
             "rcmc": "rows",
             "azimuth_compression": "rows",
+            "azimuth_correlation": "columns",
             "point_target_analysis_2d": "whole",
         }
 

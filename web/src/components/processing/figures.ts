@@ -65,7 +65,7 @@ export const COMPONENT_TITLE: Record<ViewComponent, string> = {
 export interface FigureSource {
   nodeId: string; // flow id ("n3", or "n5-2" inside a group)
   block: string; // block id, e.g. "range_compression"
-  blockTitle: string; // catalog title, e.g. "Range compression"
+  blockTitle: string; // catalog title, e.g. "Range matched filter"
   /** JSON of the ProcessingRequest that produced the image; undefined when unknown. */
   requestKey: string | undefined;
 }

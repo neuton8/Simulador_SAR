@@ -1,4 +1,7 @@
-"""Range compression block: matched filtering of every range line."""
+"""Range matched filter block: the range matched filter applied in range frequency.
+
+C&W Fig. 6.1 calls it 'range compression'.
+"""
 
 import math
 from dataclasses import replace
@@ -29,7 +32,7 @@ from sar_sim.primitives.signal.window import (
 
 @block(
     name="range_compression",
-    title="Range compression",
+    title="Range matched filter",
     category="range",
     accepts=Domains("frequency", None),
     produces=Domains(None, None),
@@ -38,7 +41,7 @@ from sar_sim.primitives.signal.window import (
 )
 @stage(
     name="range_compression",
-    title="Range compression",
+    title="Range matched filter",
     params=[
         Param("pulse_duration", unit="s", symbol="T"),
         Param("chirp_rate", unit="Hz/s", symbol="K"),

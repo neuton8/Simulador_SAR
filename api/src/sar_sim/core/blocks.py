@@ -57,8 +57,12 @@ class ProcessingData:
     row_offset: int = 0
     col_offset: int = 0
     thermal_noise: bool = False  # the Raw data block added receiver noise
-    range_snr_loss: float | None = None  # dB against the ideal BT gain (Range compression)
-    azimuth_snr_loss: float | None = None  # dB against the ideal N_a gain (Azimuth compression)
+    range_snr_loss: float | None = (
+        None  # dB against the ideal BT gain (Range matched filter or Range correlation)
+    )
+    azimuth_snr_loss: float | None = (
+        None  # dB against the ideal N_a gain (Azimuth matched filter or Azimuth correlation)
+    )
 
     @property
     def domains(self) -> Domains:

@@ -114,6 +114,10 @@ EXPECTED_PRIMITIVES = {
     "sinc_interpolation",
     "azimuth_matched_filter",
     "azimuth_matched_filtering",
+    "replica_lags",
+    "replica_correlation",
+    "parabolic_azimuth_replica",
+    "hyperbolic_azimuth_replica",
     # quality
     "peak_index",
     "azimuth_demodulation",
@@ -148,13 +152,13 @@ EXPECTED_PRIMITIVES = {
 
 
 def test_modules_listed():
-    assert len(MODULES) == 41
+    assert len(MODULES) == 44
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 135
+    assert len(EXPECTED_PRIMITIVES) == 139
 
 
 def test_stage_names():
@@ -175,9 +179,11 @@ def test_stage_names():
         "azimuth_fft",
         "azimuth_ifft",
         "range_compression",
+        "range_correlation",
         "squint_correction",
         "rcmc",
         "azimuth_compression",
+        "azimuth_correlation",
         "point_target_analysis_2d",
     }
 

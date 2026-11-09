@@ -91,10 +91,10 @@ _WALK_EQUATION = (
             title="What changes downstream",
             text=(
                 r"The Azimuth FFT centres its axis on 0 Hz. RCMC removes only the curvature "
-                r"left, with each column's $R_0$ mapped back from its range. Azimuth compression "
-                r"uses the exact filter of the corrected geometry, so each target focuses at its "
-                r"beam-centre crossing, inside the recorded pulses even when the squint is wider "
-                r"than the beam. The image is skewed: a target at $x$ appears "
+                r"left, with each column's $R_0$ mapped back from its range. The Azimuth matched "
+                r"filter uses the exact filter of the corrected geometry, so each target focuses "
+                r"at its beam-centre crossing, inside the recorded pulses even when the squint "
+                r"is wider than the beam. The image is skewed: a target at $x$ appears "
                 r"$x\sin\theta_{r,c}$ farther in range. The Point-target analysis looks for it "
                 r"there. At zero squint the phase is 1 and only the downstream models change: "
                 r"they become the exact hyperbolic ones."

@@ -80,3 +80,9 @@ def squint_rcmc(squint_range_doppler):
 @pytest.fixture(scope="session")
 def squint_focused(squint_rcmc):
     return azimuth_ifft(azimuth_compression(squint_rcmc, **GEOMETRY))
+
+
+@pytest.fixture(scope="session")
+def rcmc_time_rect(rcmc_rect):
+    """After RCMC, back in azimuth time (the input of the Azimuth correlation)."""
+    return azimuth_ifft(rcmc_rect)
