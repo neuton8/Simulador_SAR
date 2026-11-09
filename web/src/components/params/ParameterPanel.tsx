@@ -49,9 +49,15 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             min={0}
           />
         </Group>
-        <Group title="Window" help={<ExplainButton title="Window" help={SIGNAL_SECTION_HELP.window} />}>
+        <Group title="Compression" help={<ExplainButton title="Compression" help={SIGNAL_SECTION_HELP.compression} />}>
           <SelectField
-            label="Smoothing window"
+            label="Matched filter design"
+            value={value.filterDesign}
+            options={FILTER_DESIGNS}
+            onChange={(v) => set("filterDesign", v)}
+          />
+          <SelectField
+            label="Matched-filter window"
             value={value.window}
             options={WINDOW_NAMES}
             onChange={(v) => set("window", v)}
@@ -82,14 +88,6 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
               />
             </>
           )}
-        </Group>
-        <Group title="Compression" help={<ExplainButton title="Compression" help={SIGNAL_SECTION_HELP.compression} />}>
-          <SelectField
-            label="Matched filter design"
-            value={value.filterDesign}
-            options={FILTER_DESIGNS}
-            onChange={(v) => set("filterDesign", v)}
-          />
           <NumberField
             label="Target delay"
             unit={UNITS.target_delay.label}

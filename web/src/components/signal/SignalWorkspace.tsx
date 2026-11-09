@@ -166,9 +166,6 @@ export function SignalWorkspace() {
                 yScale={1e-6}
               />
             </PlotCard>
-            <PlotCard title="Smoothing window" primitives={[windowPrimitive]}>
-              <LinePlot series={plots.window} xLabel="Time (µs)" yLabel="Weight" xScale={1e6} />
-            </PlotCard>
             <PlotCard
               title="Spectrum magnitude"
               subtitle="DFT versus principle of stationary phase"
@@ -187,6 +184,13 @@ export function SignalWorkspace() {
                 yLabel="arg G(f) (rad)"
                 xScale={1e-6}
               />
+            </PlotCard>
+            <PlotCard
+              title="Matched-filter window w(t)"
+              subtitle="Applied on reception; the echo is unweighted"
+              primitives={[windowPrimitive]}
+            >
+              <LinePlot series={plots.window} xLabel="Time (µs)" yLabel="Weight" xScale={1e6} />
             </PlotCard>
             <PlotCard
               title="Compressed pulse"

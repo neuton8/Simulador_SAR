@@ -24,12 +24,17 @@ export const SIGNAL_SECTION_HELP = {
       },
     ],
   },
-  window: {
+  compression: {
     summary:
-      "Amplitude weighting of the matched filter. Tapering the band edges lowers the sidelobes of the compressed peak but widens its main lobe by the factor $\\gamma_w$ (IRW broadening in the quality table). The echo itself is never weighted.",
+      "Pulse compression on reception: the echo spectrum is multiplied by the matched filter $H(f)$ and transformed back, which collapses the long chirp into a narrow peak at the target delay. The matched-filter window is part of $H(f)$: tapering the band edges lowers the sidelobes of the compressed peak but widens its main lobe by the factor $\\gamma_w$ (IRW broadening in the quality table). The transmitted pulse and the echo are never weighted: the transmitter's power amplifier runs saturated and sends a constant envelope. On the Processing canvas, Range compression takes the filter design and the window from here, and Azimuth compression the window, while their Same as Signal switch is on.",
     fields: [
       {
-        label: "Smoothing window",
+        label: "Matched filter design",
+        text: "How $H(f)$ is built. replica: the conjugate spectrum of the windowed, sampled chirp (below), so it matches the simulated echo exactly. analytic: the closed form $H(f) = W(f)\\,e^{j\\pi f^2/K}$ from the principle of stationary phase. That form is accurate for TBP > 100; for a shorter chirp the true spectrum ripples (compare the Spectrum magnitude plot) and the analytic filter no longer matches it exactly.",
+        equation: "H(f) = \\left\\{\\mathcal{F}\\left[w(t)\\,s(t)\\right]\\right\\}^{*}",
+      },
+      {
+        label: "Matched-filter window",
         text: "The taper shape. rectangular: no weighting, the narrowest peak ($\\rho = 0.886/B$) but a first sidelobe at −13.3 dB. hamming and hann: fixed tapers with much lower sidelobes and a wider peak. kaiser and taylor: tunable with the fields below. The replica filter weights the chirp over $T$ in time and the analytic filter weights the spectrum over $B$; for a chirp both taper the band, because time maps to frequency through $f = K\\,t$.",
       },
       {
@@ -43,17 +48,6 @@ export const SIGNAL_SECTION_HELP = {
       {
         label: "Taylor sidelobe level (dB, taylor only)",
         text: "Design peak sidelobe level, in dB below the peak: 30 asks for sidelobes near −30 dB, so the measured PSLR lands close to −30 dB. A higher value lowers the sidelobes and widens the main lobe.",
-      },
-    ],
-  },
-  compression: {
-    summary:
-      "Pulse compression: the echo spectrum is multiplied by the matched filter $H(f)$ and transformed back, which collapses the long chirp into a narrow peak at the target delay.",
-    fields: [
-      {
-        label: "Matched filter design",
-        text: "How $H(f)$ is built. replica: the conjugate spectrum of the windowed, sampled chirp (below), so it matches the simulated echo exactly. analytic: the closed form $H(f) = W(f)\\,e^{j\\pi f^2/K}$ from the principle of stationary phase. That form is accurate for TBP > 100; for a shorter chirp the true spectrum ripples (compare the Spectrum magnitude plot) and the analytic filter no longer matches it exactly.",
-        equation: "H(f) = \\left\\{\\mathcal{F}\\left[w(t)\\,s(t)\\right]\\right\\}^{*}",
       },
       {
         label: "Target delay $t_0$ (ns)",

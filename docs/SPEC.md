@@ -94,7 +94,7 @@ The stepper UI is generated from the selected pipeline and can drill from a stag
 - Status: Plans 1-4 implemented. 174 nodes, 487 edges, 37 notes, 11 branches, 19 chapters; every primitive used by a stage is placed.
 
 ## Signal workspace
-Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate `f_s` (Hz), smoothing window (rectangular, Kaiser with roll-off beta, Hamming, Hann, Taylor), matched-filter design (`replica` or `analytic`), target delay, chip size, upsampling factor and the matched-filter chirp-rate error `ΔK/K` (%).
+Inputs (SI): pulse duration `T` (s), signed chirp rate `K` (Hz/s), sampling rate `f_s` (Hz), matched-filter design (`replica` or `analytic`), matched-filter window (rectangular, Kaiser with roll-off beta, Hamming, Hann, Taylor; applied on reception only, see Window placement in DECISIONS.md), target delay, chip size, upsampling factor and the matched-filter chirp-rate error `ΔK/K` (%).
 
 Derived values: bandwidth `B = |K|T`, time-bandwidth product `TBP = |K|T^2`, oversampling ratio `alpha_os = f_s/(|K|T)`, pulse samples `N_p`, FFT length `N_FFT`, rectangular 3 dB resolution `0.886/(|K|T)`.
 
@@ -102,7 +102,9 @@ Outputs: the `signal_design` stage (chirp, phase, instantaneous frequency, windo
 
 UI hints: the stationary-phase spectrum is accurate for TBP > 100; alpha_os between 1.1 and 1.4 is typical and below 1 aliases.
 
-Each parameter section (Pulse, Window, Compression, Point-target analysis, Phase error) and each derived-value card has a "?" that explains what it represents and does, with its default, badge thresholds and the plot that shows its effect (`ExplainButton`, static text in `web/src/lib/help/signalHelp.ts`).
+Layout: the sidebar sections are Pulse, Compression (matched filter design, matched-filter window with its Kaiser or Taylor fields, target delay), Point-target analysis and Phase error. The plots run chirp, phase, instantaneous frequency, spectrum magnitude and spectrum phase (the transmitted pulse), then the matched-filter window w(t) ("Applied on reception; the echo is unweighted"), the compressed pulse and the point-target chip.
+
+Each parameter section (Pulse, Compression, Point-target analysis, Phase error) and each derived-value card has a "?" that explains what it represents and does, with its default, badge thresholds and the plot that shows its effect (`ExplainButton`, static text in `web/src/lib/help/signalHelp.ts`).
 
 ## Scene workspace
 Model: flat Earth, straight track, side-looking airborne SAR, rectilinear model with V_s = V_g = V_r (handout chapter 5). The point targets are edited here (see Target placement); the scene centre `(0, G)` is the reference for their offsets. The transmitted pulse is inherited read-only from Signal (T, K, f_s) with an "Edit in Signal" link and the unweighted chirp plot; the smoothing window and matched filter apply on reception, in Processing. The Link budget card follows Target placement (see Link budget). The range-resolution broadening `gamma_w` is the `irw_broadening` of Signal's point-target analysis.
