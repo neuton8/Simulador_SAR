@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { GlassDialog } from "@/components/glass/GlassDialog";
+import { downloadBlob } from "@/lib/download";
 import { useScenarioLocked } from "@/lib/jobStore";
 import { BUILT_IN_PRESETS } from "@/lib/scenario/presets";
 import {
@@ -18,16 +19,6 @@ import { setScenario, useScenario, type Scenario } from "@/lib/scenario/scenario
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40";
 const HEADING = "text-[11px] font-semibold tracking-wider text-[var(--color-muted)] uppercase";
-
-/** Downloads `text` as a file through a temporary link. */
-function download(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 /** Nav button that opens the presets window: built-in and saved whole-scenario configurations. */
 export function PresetsMenu() {
@@ -169,7 +160,9 @@ export function PresetsMenu() {
           <button
             type="button"
             disabled={saved.length === 0}
-            onClick={() => download("sar-sim-presets.json", exportPresets(saved))}
+            onClick={() =>
+              downloadBlob(new Blob([exportPresets(saved)], { type: "application/json" }), "sar-sim-presets.json")
+            }
             className={BUTTON}
           >
             Export saved

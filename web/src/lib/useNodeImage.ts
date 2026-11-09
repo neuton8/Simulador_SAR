@@ -14,11 +14,14 @@ export interface NodeImage {
   image: ImageOut | undefined;
   error: string | undefined;
   loading: boolean;
+  /** Request (JSON) the shown image belongs to. */
+  requestKey: string | undefined;
 }
 
 interface ImageState {
   key: string | null;
   image?: ImageOut;
+  runKey?: string;
   error?: string;
 }
 
@@ -41,7 +44,7 @@ export function useNodeImage(
       { ...request, node: nodeId, component, rows: window?.rows ?? null, cols: window?.cols ?? null },
       controller.signal,
     )
-      .then((image) => setState({ key, image }))
+      .then((image) => setState({ key, runKey, image }))
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setState({ key, error: err instanceof Error ? err.message : "Request failed." });
@@ -51,5 +54,10 @@ export function useNodeImage(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { image: state.image, error: state.error, loading: key !== null && state.key !== key };
+  return {
+    image: state.image,
+    error: state.error,
+    loading: key !== null && state.key !== key,
+    requestKey: state.image ? state.runKey : undefined,
+  };
 }

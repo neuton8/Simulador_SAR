@@ -47,6 +47,8 @@ export interface ProcessingCanvasProps {
   onSelect: (id: string | null) => void;
   onGraphChange: (graph: ProcessingGraph) => void;
   onReset: () => void;
+  /** Saves the image of a card (block id or group child id) as a PNG. */
+  onSaveImage: (flowId: string) => Promise<void>;
 }
 
 const NODE_TYPES = { block: BlockNode, algorithm: AlgorithmNode };
@@ -60,6 +62,7 @@ function Canvas({
   onSelect,
   onGraphChange,
   onReset,
+  onSaveImage,
 }: ProcessingCanvasProps) {
   const { screenToFlowPosition, fitView } = useReactFlow();
   const locked = useScenarioLocked();
@@ -191,7 +194,7 @@ function Canvas({
 
   return (
     <div className="relative h-[560px] overflow-hidden rounded-2xl border border-white/10 bg-[var(--color-canvas)]">
-      <CanvasActions.Provider value={{ toggleGroup }}>
+      <CanvasActions.Provider value={{ toggleGroup, saveImage: onSaveImage }}>
         <ReactFlow
           nodes={nodes}
           edges={edges}

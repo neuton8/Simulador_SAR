@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
+import { formatLineTick } from "./ticks";
 
 export interface Series {
   label: string;
@@ -24,6 +25,8 @@ interface LinePlotProps {
   vLines?: { x: number; label: string }[];
   hLines?: { y: number; label: string }[];
   height?: number;
+  /** Called with the visible x range (displayed units) whenever it changes (zoom, pan, reset, new data). */
+  onXDomain?: (domain: [number, number]) => void;
 }
 
 const MARGIN = { top: 12, right: 16, bottom: 44, left: 58 };
@@ -31,13 +34,6 @@ const GRID = "rgba(255,255,255,0.07)";
 const AXIS = "rgba(255,255,255,0.28)";
 const MUTED = "#8b97ab";
 const format = d3.format(".4~g");
-const formatExp = d3.format(".2~e");
-
-/** Compact tick labels: scientific notation for very small or very large magnitudes. */
-function formatTick(value: number): string {
-  const magnitude = Math.abs(value);
-  return magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e5) ? formatExp(value) : format(value);
-}
 
 interface Hover {
   px: number;
@@ -62,6 +58,7 @@ export function LinePlot({
   vLines = [],
   hLines = [],
   height = 220,
+  onXDomain,
 }: LinePlotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -147,6 +144,10 @@ export function LinePlot({
   }, [innerW, innerH, xMin, xMax]);
 
   useEffect(() => {
+    onXDomain?.(xs.domain() as [number, number]);
+  }, [xs, onXDomain]);
+
+  useEffect(() => {
     if (!gxRef.current || !gyRef.current || innerW <= 0) return;
     const gx = d3.select(gxRef.current);
     gx.call(
@@ -154,7 +155,7 @@ export function LinePlot({
         .axisBottom(xs)
         .ticks(Math.max(2, Math.floor(innerW / 90)))
         .tickSize(-innerH)
-        .tickFormat((value) => formatTick(Number(value)))
+        .tickFormat((value) => formatLineTick(Number(value)))
         .tickPadding(8),
     );
     styleAxis(gx);
@@ -164,7 +165,7 @@ export function LinePlot({
         .axisLeft(ys)
         .ticks(Math.max(2, Math.floor(innerH / 36)))
         .tickSize(-innerW)
-        .tickFormat((value) => formatTick(Number(value)))
+        .tickFormat((value) => formatLineTick(Number(value)))
         .tickPadding(8),
     );
     styleAxis(gy);

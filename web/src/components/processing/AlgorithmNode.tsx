@@ -2,6 +2,8 @@
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
+import { SaveButton } from "@/components/plots/SaveButton";
+import { childId } from "@/lib/processing/graph";
 import { CanvasActions } from "./CanvasActions";
 import { Thumbnail } from "./BlockNode";
 import type { AlgorithmFlowNode } from "./flow";
@@ -48,7 +50,16 @@ export function AlgorithmNode({ id, data, selected }: NodeProps<AlgorithmFlowNod
               <span className="truncate font-semibold">{data.title}</span>
               {badge}
             </span>
-            <StatusDot status={data.status} />
+            <span className="flex shrink-0 items-center gap-1.5">
+              {data.thumbnail && actions && (
+                <SaveButton
+                  compact
+                  label={`Save ${data.title} as PNG`}
+                  onSave={() => actions.saveImage(childId(id, data.count - 1))}
+                />
+              )}
+              <StatusDot status={data.status} />
+            </span>
           </div>
           <Thumbnail src={data.thumbnail} status={data.status} />
           <div className="mt-1 flex items-center justify-between gap-2">

@@ -1,12 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import * as d3 from "d3";
 import { PlotCard } from "@/components/plots/PlotCard";
-import { RasterPlot, type ColorbarSpec } from "@/components/plots/RasterPlot";
-import type { ImageOut, NodeView } from "@/lib/api/client";
+import { RasterPlot } from "@/components/plots/RasterPlot";
+import type { NodeView } from "@/lib/api/client";
 import { useNodeImage, type NodeImage, type SampleWindow } from "@/lib/useNodeImage";
-import { axisDisplay, sampleIndex } from "./axes";
+import { sampleIndex } from "./axes";
+import {
+  fullMagnitude,
+  magnitudeColorbar,
+  PHASE_COLORBAR,
+  realColorbar,
+  saveViewImage,
+  viewFigure,
+  type FigureSource,
+} from "./figures";
 
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white";
@@ -23,20 +31,15 @@ const IMAGE_CAPTION: Record<string, string> = {
   azimuth_ifft: "Back in slow time: the focused image",
 };
 
-const GRAY = d3.interpolateRgb("black", "white");
-const PI_LABELS = new Map([
-  [-Math.PI, "−π"],
-  [-Math.PI / 2, "−π/2"],
-  [0, "0"],
-  [Math.PI / 2, "π/2"],
-  [Math.PI, "π"],
-]);
-
 interface NodeViewsProps {
   view: NodeView;
   block: string;
+  /** Catalog title of the block, for the saved figures. */
+  blockTitle: string;
   nodeId: string;
   runKey: string | undefined;
+  /** Request (JSON) that produced the full magnitude image (`view`). */
+  requestKey: string | undefined;
   enabled: boolean;
   /** Drag-to-zoom on; false for background results, which are static. */
   interactive: boolean;
@@ -61,8 +64,10 @@ function Placeholder({ image, text }: { image: NodeImage; text: string }) {
 export function NodeViews({
   view,
   block,
+  blockTitle,
   nodeId,
   runKey,
+  requestKey,
   enabled,
   interactive,
   velocity,
@@ -73,24 +78,9 @@ export function NodeViews({
   const phase = useNodeImage(runKey, nodeId, "phase", window, enabled);
   const real = useNodeImage(runKey, nodeId, "real", window, enabled && block === "raw_data");
 
-  const full: ImageOut = {
-    png: view.magnitude_png,
-    row_start: 0,
-    row_stop: view.num_rows,
-    col_start: 0,
-    col_stop: view.num_cols,
-    row_stride: view.row_stride,
-    col_stride: view.col_stride,
-    image_width: view.image_width,
-    image_height: view.image_height,
-    limit: view.peak_magnitude,
-  };
+  const full = fullMagnitude(view);
   const magnitude = window && mag.image ? mag.image : full;
-
-  const domains = (image: ImageOut) => ({
-    x: axisDisplay(view.range_axis, "range", velocity, [image.col_start, image.col_stop]),
-    y: axisDisplay(view.azimuth_axis, "azimuth", velocity, [image.row_start, image.row_stop]),
-  });
+  const source = (key: string | undefined): FigureSource => ({ nodeId, block, blockTitle, requestKey: key });
 
   const select = (xr: [number, number], yr: [number, number]) => {
     const c0 = sampleIndex(view.range_axis, "range", velocity, xr[0]);
@@ -101,21 +91,8 @@ export function NodeViews({
     setWindow({ rows: [r0, r1], cols: [c0, c1] });
   };
 
-  const magnitudeBar: ColorbarSpec = {
-    domain: [-view.dynamic_range_db, 0],
-    interpolate: d3.interpolateViridis,
-    label: "dB",
-    ticks: d3.range(-view.dynamic_range_db, 1, 5),
-  };
-  const phaseBar: ColorbarSpec = {
-    domain: [-Math.PI, Math.PI],
-    interpolate: GRAY,
-    label: "rad",
-    ticks: [...PI_LABELS.keys()],
-    tickFormat: (value) => PI_LABELS.get(value) ?? String(value),
-  };
+  const magnitudeBar = magnitudeColorbar(view.dynamic_range_db);
 
-  const m = domains(magnitude);
   const phaseImage = phase.image;
   const realImage = real.image;
   const showReal = block === "raw_data";
@@ -137,31 +114,44 @@ export function NodeViews({
           title="Magnitude (dB)"
           subtitle={`${IMAGE_CAPTION[block] ?? "dB from the peak"}${stride(magnitude.row_stride, magnitude.col_stride, "decimated by block maximum")}${interactive ? "" : " · static (background run)"}`}
           primitives={primitives}
+          onSave={() =>
+            saveViewImage({
+              source: source(magnitude === full ? requestKey : mag.requestKey),
+              view,
+              image: magnitude,
+              component: "magnitude",
+              colorbar: magnitudeBar,
+              velocity,
+            })
+          }
         >
           <RasterPlot
-            src={magnitude.png}
-            xDomain={m.x.domain}
-            yDomain={m.y.domain}
-            xLabel={m.x.label}
-            yLabel={m.y.label}
+            {...viewFigure(view, magnitude, velocity, magnitudeBar)}
             onSelect={interactive ? select : undefined}
-            colorbar={magnitudeBar}
           />
         </PlotCard>
         <PlotCard
           title="Phase"
           subtitle={`−π to π${phaseImage ? stride(phaseImage.row_stride, phaseImage.col_stride, "subsampled") : ""}`}
           primitives={primitives}
+          onSave={
+            phaseImage
+              ? () =>
+                  saveViewImage({
+                    source: source(phase.requestKey),
+                    view,
+                    image: phaseImage,
+                    component: "phase",
+                    colorbar: PHASE_COLORBAR,
+                    velocity,
+                  })
+              : undefined
+          }
         >
           {phaseImage ? (
             <RasterPlot
-              src={phaseImage.png}
-              xDomain={domains(phaseImage).x.domain}
-              yDomain={domains(phaseImage).y.domain}
-              xLabel={m.x.label}
-              yLabel={m.y.label}
+              {...viewFigure(view, phaseImage, velocity, PHASE_COLORBAR)}
               onSelect={interactive ? select : undefined}
-              colorbar={phaseBar}
             />
           ) : (
             <Placeholder image={phase} text="Phase shows once this block has run." />
@@ -172,20 +162,24 @@ export function NodeViews({
             title="Real part"
             subtitle={`Real part of the baseband echo${realImage ? stride(realImage.row_stride, realImage.col_stride, "subsampled") : ""}`}
             primitives={primitives}
+            onSave={
+              realImage
+                ? () =>
+                    saveViewImage({
+                      source: source(real.requestKey),
+                      view,
+                      image: realImage,
+                      component: "real",
+                      colorbar: realColorbar(realImage.limit),
+                      velocity,
+                    })
+                : undefined
+            }
           >
             {realImage ? (
               <RasterPlot
-                src={realImage.png}
-                xDomain={domains(realImage).x.domain}
-                yDomain={domains(realImage).y.domain}
-                xLabel={m.x.label}
-                yLabel={m.y.label}
+                {...viewFigure(view, realImage, velocity, realColorbar(realImage.limit))}
                 onSelect={interactive ? select : undefined}
-                colorbar={{
-                  domain: [-realImage.limit, realImage.limit],
-                  interpolate: GRAY,
-                  label: "Amplitude",
-                }}
               />
             ) : (
               <Placeholder image={real} text="The real part shows once this block has run." />

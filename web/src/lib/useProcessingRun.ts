@@ -19,6 +19,8 @@ export interface ProcessingRun {
   outKey: string | undefined;
   /** Latest `done` result of every node id run so far: the last good image while running or on error. */
   lastGood: Record<string, NodeResultOut>;
+  /** Request (JSON) whose run produced each lastGood entry. */
+  lastGoodKey: Record<string, string>;
   /** Background job (set by the workspace); its node statuses count only when its request matches `out`. */
   job?: JobOut;
 }
@@ -29,6 +31,7 @@ interface RunState {
   out?: ProcessingOut;
   error?: string;
   lastGood: Record<string, NodeResultOut>;
+  lastGoodKey: Record<string, string>;
 }
 
 /**
@@ -38,7 +41,7 @@ interface RunState {
 export function useProcessingRun(request: ProcessingRequest | null, refresh = ""): ProcessingRun {
   const key = request ? JSON.stringify(request) : null;
   const debounced = useDebouncedValue(key, 300);
-  const [state, setState] = useState<RunState>({ key: null, lastGood: {} });
+  const [state, setState] = useState<RunState>({ key: null, lastGood: {}, lastGoodKey: {} });
 
   useEffect(() => {
     if (debounced === null) return;
@@ -52,6 +55,10 @@ export function useProcessingRun(request: ProcessingRequest | null, refresh = ""
           lastGood: {
             ...previous.lastGood,
             ...Object.fromEntries(out.nodes.filter((n) => n.status === "done").map((n) => [n.id, n])),
+          },
+          lastGoodKey: {
+            ...previous.lastGoodKey,
+            ...Object.fromEntries(out.nodes.filter((n) => n.status === "done").map((n) => [n.id, debounced])),
           },
         })),
       )
@@ -69,6 +76,7 @@ export function useProcessingRun(request: ProcessingRequest | null, refresh = ""
     error: state.error,
     running: key !== null && state.key !== key,
     lastGood: state.lastGood,
+    lastGoodKey: state.lastGoodKey,
   };
 }
 

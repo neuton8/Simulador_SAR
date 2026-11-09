@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import * as d3 from "d3";
+import { useRef, useState } from "react";
 import { LinePlot } from "@/components/plots/LinePlot";
 import { PlotCard } from "@/components/plots/PlotCard";
 import { RasterPlot } from "@/components/plots/RasterPlot";
 import type { PointTargetAnalysisOut } from "@/lib/api/client";
 import { chipAxis } from "./axes";
+import { chipFigure, CUT_LINES, CUT_Y_DOMAIN, saveChipImage, saveCutImage, type FigureSource } from "./figures";
 import { ImageSnrCard } from "./ImageSnrCard";
 
 const dash = "—";
@@ -35,17 +35,23 @@ export function AnalysisView({
   primitives,
   noiseOn,
   idealSnr,
+  source,
 }: {
   analysis: PointTargetAnalysisOut;
   primitives: string[];
   noiseOn: boolean;
   idealSnr: (number | null)[];
+  /** Which node and request the saved figures belong to. */
+  source: FigureSource;
 }) {
   const [picked, setPicked] = useState(0);
   const { targets, range_resolution: rhoR, azimuth_resolution: rhoA } = analysis;
   const target = targets[Math.min(picked, targets.length - 1)];
   const azimuth = target?.chip_azimuth_axis ? chipAxis(target.chip_azimuth_axis, target.expected_along_track) : null;
   const range = target?.chip_range_axis ? chipAxis(target.chip_range_axis, target.expected_range) : null;
+  const chip = target ? chipFigure(analysis, target) : null;
+  const azimuthDomain = useRef<[number, number] | null>(null);
+  const rangeDomain = useRef<[number, number] | null>(null);
 
   return (
     <div className="space-y-6">
@@ -108,38 +114,40 @@ export function AnalysisView({
             title={`Target ${target.index + 1}: chip`}
             subtitle="Centred on the expected position"
             primitives={primitives}
+            onSave={() => saveChipImage({ source, analysis, target })}
           >
-            <RasterPlot
-              src={target.chip_png}
-              xDomain={range.domain}
-              yDomain={azimuth.domain}
-              xLabel="Slant range R − R₀ (m)"
-              yLabel="Along-track x − x₀ (m)"
-              height={300}
-              colorbar={{
-                domain: [-analysis.dynamic_range_db, 0],
-                interpolate: d3.interpolateViridis,
-                label: "dB",
-                ticks: d3.range(-analysis.dynamic_range_db, 1, 10),
-              }}
-            />
+            {chip && <RasterPlot {...chip} height={300} />}
           </PlotCard>
-          <PlotCard title="Azimuth cut" primitives={primitives}>
+          <PlotCard
+            title="Azimuth cut"
+            primitives={primitives}
+            onSave={() => saveCutImage({ source, target, axis: "azimuth", xDomain: azimuthDomain.current })}
+          >
             <LinePlot
               series={[{ label: "Azimuth", color: "#38bdf8", x: azimuth.values, y: target.cut_azimuth_db }]}
               xLabel="Along-track x − x₀ (m)"
               yLabel="Magnitude (dB)"
-              yDomain={[-60, 3]}
-              hLines={[{ y: -3.01, label: "−3 dB" }]}
+              yDomain={CUT_Y_DOMAIN}
+              hLines={CUT_LINES}
+              onXDomain={(d) => {
+                azimuthDomain.current = d;
+              }}
             />
           </PlotCard>
-          <PlotCard title="Range cut" primitives={primitives}>
+          <PlotCard
+            title="Range cut"
+            primitives={primitives}
+            onSave={() => saveCutImage({ source, target, axis: "range", xDomain: rangeDomain.current })}
+          >
             <LinePlot
               series={[{ label: "Range", color: "#f472b6", x: range.values, y: target.cut_range_db }]}
               xLabel="Slant range R − R₀ (m)"
               yLabel="Magnitude (dB)"
-              yDomain={[-60, 3]}
-              hLines={[{ y: -3.01, label: "−3 dB" }]}
+              yDomain={CUT_Y_DOMAIN}
+              hLines={CUT_LINES}
+              onXDomain={(d) => {
+                rangeDomain.current = d;
+              }}
             />
           </PlotCard>
         </div>

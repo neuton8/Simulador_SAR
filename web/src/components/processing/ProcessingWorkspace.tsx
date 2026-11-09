@@ -10,6 +10,7 @@ import { setGraph, useHydrated, useScenario, useScenarioRevision } from "@/lib/s
 import { useBackgroundJob } from "@/lib/useBackgroundJob";
 import { useProcessingRun, type ProcessingRun } from "@/lib/useProcessingRun";
 import { BackgroundBar } from "./BackgroundBar";
+import { saveNodeImage } from "./figures";
 import { NodeDetails } from "./NodeDetails";
 
 const ProcessingCanvas = dynamic(() => import("./ProcessingCanvas").then((module) => module.ProcessingCanvas), {
@@ -93,6 +94,15 @@ export function ProcessingWorkspace() {
         onSelect={setSelectedId}
         onGraphChange={(next) => update(next)}
         onReset={reset}
+        onSaveImage={(flowId) =>
+          saveNodeImage({
+            flowId,
+            graph: scenario.graph,
+            catalog,
+            run: view,
+            velocity: scenario.scene.velocityMps,
+          })
+        }
       />
       {selection && selectedId ? (
         <NodeDetails

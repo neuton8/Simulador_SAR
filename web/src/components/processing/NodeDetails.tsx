@@ -64,7 +64,8 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
   const lastId = childId(group.id, group.blocks.length - 1);
   const lastEnabled = !run.running && Boolean(currentResult(run, lastId)?.view);
   const last = run.lastGood[lastId]?.view;
-  const lastStage = catalog?.blocks.get(group.blocks[group.blocks.length - 1].block)?.stage;
+  const lastBlock = group.blocks[group.blocks.length - 1].block;
+  const lastStage = catalog?.blocks.get(lastBlock)?.stage;
   return (
     <div className="space-y-6">
       <GlassPanel radius={24} className="p-5">
@@ -124,9 +125,11 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
         <NodeViews
           key={viewKey(lastId, last)}
           view={last}
-          block={group.blocks[group.blocks.length - 1].block}
+          block={lastBlock}
+          blockTitle={catalog?.blocks.get(lastBlock)?.title ?? lastBlock}
           nodeId={lastId}
           runKey={run.outKey}
+          requestKey={run.lastGoodKey[lastId]}
           enabled={lastEnabled}
           interactive={run.out?.mode !== "background"}
           velocity={scenario.scene.velocityMps}
@@ -288,14 +291,22 @@ export function NodeDetails(props: NodeDetailsProps) {
               primitives={stage?.primitives ?? []}
               noiseOn={seed !== null}
               idealSnr={out?.targets.map((target) => target.image_snr) ?? []}
+              source={{
+                nodeId: flowId,
+                block: instance.block,
+                blockTitle: meta?.title ?? instance.block,
+                requestKey: run.lastGoodKey[flowId],
+              }}
             />
           ) : view ? (
             <NodeViews
               key={viewKey(flowId, view)}
               view={view}
               block={instance.block}
+              blockTitle={meta?.title ?? instance.block}
               nodeId={flowId}
               runKey={run.outKey}
+              requestKey={run.lastGoodKey[flowId]}
               enabled={!run.running && Boolean(current?.view)}
               interactive={out?.mode !== "background"}
               velocity={scenario.scene.velocityMps}

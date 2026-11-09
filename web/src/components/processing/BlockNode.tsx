@@ -1,6 +1,9 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { useContext } from "react";
+import { SaveButton } from "@/components/plots/SaveButton";
+import { CanvasActions } from "./CanvasActions";
 import type { BlockFlowNode } from "./flow";
 import { StatusDot } from "./StatusDot";
 
@@ -24,7 +27,8 @@ export function Thumbnail({ src, status }: { src: string | null; status: string 
 }
 
 /** A processing block: title, status, dB thumbnail and a one-line caption. */
-export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
+export function BlockNode({ id, data, selected }: NodeProps<BlockFlowNode>) {
+  const actions = useContext(CanvasActions);
   return (
     <div
       className={`flex h-full w-full flex-col rounded-xl border border-l-4 bg-[#101622] p-2 text-xs ${
@@ -34,7 +38,12 @@ export function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
       {!data.isSource && <Handle type="target" position={Position.Left} isConnectable={!data.inGroup} />}
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-semibold">{data.title}</span>
-        <StatusDot status={data.status} />
+        <span className="flex shrink-0 items-center gap-1.5">
+          {data.thumbnail && actions && (
+            <SaveButton compact label={`Save ${data.title} as PNG`} onSave={() => actions.saveImage(id)} />
+          )}
+          <StatusDot status={data.status} />
+        </span>
       </div>
       <Thumbnail src={data.thumbnail} status={data.status} />
       <p

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import * as d3 from "d3";
+import { formatRasterTick } from "./ticks";
 
 interface RasterPlotProps {
   /** PNG data URL stretched over the plot area. */
@@ -36,13 +37,6 @@ const BAR_GAP = 16;
 const GRID = "rgba(255,255,255,0.12)";
 const AXIS = "rgba(255,255,255,0.28)";
 const MUTED = "#8b97ab";
-const formatExp = d3.format(".2~e");
-const formatFull = d3.format(".7~g");
-
-function formatTick(value: number): string {
-  const magnitude = Math.abs(value);
-  return magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e7) ? formatExp(value) : formatFull(value);
-}
 
 function styleAxis(g: d3.Selection<SVGGElement, unknown, null, undefined>) {
   g.selectAll("line").attr("stroke", GRID);
@@ -112,7 +106,7 @@ export function RasterPlot({
         .axisBottom(xs)
         .ticks(Math.max(2, Math.floor(innerW / 90)))
         .tickSize(5)
-        .tickFormat((value) => formatTick(Number(value)))
+        .tickFormat((value) => formatRasterTick(Number(value)))
         .tickPadding(8),
     );
     styleAxis(gx);
@@ -122,7 +116,7 @@ export function RasterPlot({
         .axisLeft(ys)
         .ticks(Math.max(2, Math.floor(innerH / 36)))
         .tickSize(5)
-        .tickFormat((value) => formatTick(Number(value)))
+        .tickFormat((value) => formatRasterTick(Number(value)))
         .tickPadding(8),
     );
     styleAxis(gy);
@@ -135,7 +129,7 @@ export function RasterPlot({
     if (colorbar.ticks) axis.tickValues(colorbar.ticks);
     else axis.ticks(Math.max(2, Math.floor(innerH / 36)));
     const tickFormat = colorbar.tickFormat;
-    axis.tickFormat((value) => (tickFormat ? tickFormat(Number(value)) : formatTick(Number(value))));
+    axis.tickFormat((value) => (tickFormat ? tickFormat(Number(value)) : formatRasterTick(Number(value))));
     const gb = d3.select(gbRef.current);
     gb.call(axis);
     styleAxis(gb);
