@@ -6,10 +6,13 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
+  useConnection,
   useReactFlow,
   type Connection,
+  type Edge,
   type EdgeChange,
   type FinalConnectionState,
+  type HandleType,
   type NodeChange,
 } from "@xyflow/react";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
@@ -35,8 +38,9 @@ import type { ProcessingRun } from "@/lib/useProcessingRun";
 import { AlgorithmNode } from "./AlgorithmNode";
 import { BlockNode } from "./BlockNode";
 import { CanvasActions } from "./CanvasActions";
-import { toFlowEdges, toFlowNodes, type FlowNode } from "./flow";
+import { toFlowEdges, toFlowNodes, type FlowNode, type WireDrag } from "./flow";
 import { DRAG_TYPE, Palette, type PaletteItem } from "./Palette";
+import { WireLine } from "./Ports";
 
 export interface ProcessingCanvasProps {
   graph: ProcessingGraph;
@@ -79,11 +83,19 @@ function Canvas({
 
   const showHint = (text: string) => setHint({ text, key: Date.now() });
 
+  // Only the start of a drag matters (not every pointer move), so select a string key.
+  const dragKey = useConnection((c) => (c.inProgress ? `${c.fromNode.id}|${c.fromHandle.type}` : null));
+  const drag = useMemo<WireDrag | null>(() => {
+    if (dragKey === null) return null;
+    const [fromId, fromType] = dragKey.split("|");
+    return { fromId, fromType: fromType === "target" ? "target" : "source" };
+  }, [dragKey]);
+
   const nodes = useMemo(
-    () => toFlowNodes(graph, { catalog, run, connected, selectedId, measured, dragged }),
-    [graph, catalog, run, connected, selectedId, measured, dragged],
+    () => toFlowNodes(graph, { catalog, run, connected, selectedId, measured, dragged, drag }),
+    [graph, catalog, run, connected, selectedId, measured, dragged, drag],
   );
-  const edges = useMemo(() => toFlowEdges(graph, selectedEdgeId), [graph, selectedEdgeId]);
+  const edges = useMemo(() => toFlowEdges(graph, selectedEdgeId, locked), [graph, selectedEdgeId, locked]);
 
   const onNodesChange = (changes: NodeChange<FlowNode>[]) => {
     const nextMeasured: Record<string, Size> = {};
@@ -141,6 +153,22 @@ function Canvas({
         : [state.fromNode.id, state.toNode.id];
     const problem = connectionProblem(graph, catalog, source, target);
     if (problem) showHint(problem);
+  };
+
+  /** Moves one end of a wire; the dragged end lands on another card (validity as for a new wire). */
+  const onReconnect = (oldEdge: Edge, c: Connection) => {
+    if (c.source === oldEdge.source && c.target === oldEdge.target) return;
+    if (connectionProblem(graph, catalog, c.source, c.target) !== null) return;
+    const base = c.target === oldEdge.target ? graph : disconnect(graph, oldEdge.target);
+    onGraphChange(connect(base, c.source, c.target));
+    setSelectedEdgeId(`e:${c.source}:${c.target}`);
+  };
+
+  /** A wire end dropped off every card (no toNode) removes the wire; a refused card keeps it (onConnectEnd shows why). */
+  const onReconnectEnd = (_event: MouseEvent | TouchEvent, edge: Edge, _handleType: HandleType, state: FinalConnectionState) => {
+    if (state.toNode !== null) return;
+    onGraphChange(disconnect(graph, edge.target));
+    setSelectedEdgeId(null);
   };
 
   const onDelete = ({ nodes: deleted, edges: removedEdges }: { nodes: { id: string }[]; edges: { source: string; target: string }[] }) => {
@@ -203,6 +231,12 @@ function Canvas({
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onConnectEnd={onConnectEnd}
+          onReconnect={onReconnect}
+          onReconnectEnd={onReconnectEnd}
+          className="processing-flow"
+          elevateEdgesOnSelect
+          connectionLineStyle={{ stroke: "#38bdf8", strokeWidth: 2 }}
+          connectionLineComponent={WireLine}
           isValidConnection={isValidConnection}
           onDelete={onDelete}
           onDragOver={onDragOver}
@@ -217,7 +251,6 @@ function Canvas({
           fitViewOptions={{ padding: 0.2 }}
           minZoom={0.15}
           maxZoom={2}
-          defaultEdgeOptions={{ style: { stroke: "rgba(255,255,255,0.45)", strokeWidth: 1.5 } }}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgba(255,255,255,0.12)" />
           <Controls position="bottom-left" showInteractive={false} />

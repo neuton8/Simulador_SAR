@@ -59,7 +59,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
   const { graph, scenario, catalog, run, connected, onGraphChange, onSelect } = props;
   const stages = useStageCatalog();
   const locked = useScenarioLocked();
-  const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {} };
+  const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {}, drag: null };
   const statuses = group.blocks.map((_, i) => nodeStatus(run, childId(group.id, i), isConnected(connected, group.id)));
   const lastId = childId(group.id, group.blocks.length - 1);
   const lastEnabled = !run.running && Boolean(currentResult(run, lastId)?.view);

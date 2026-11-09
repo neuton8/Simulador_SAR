@@ -1,10 +1,11 @@
 "use client";
 
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 import { SaveButton } from "@/components/plots/SaveButton";
 import { CanvasActions } from "./CanvasActions";
-import type { BlockFlowNode } from "./flow";
+import { dropClass, type BlockFlowNode } from "./flow";
+import { DropZone, InPort, OutPort } from "./Ports";
 import { StatusDot } from "./StatusDot";
 
 const ACCENT: Record<string, string> = {
@@ -27,15 +28,15 @@ export function Thumbnail({ src, status }: { src: string | null; status: string 
 }
 
 /** A processing block: title, status, dB thumbnail and a one-line caption. */
-export function BlockNode({ id, data, selected }: NodeProps<BlockFlowNode>) {
+export function BlockNode({ id, data, selected, isConnectable }: NodeProps<BlockFlowNode>) {
   const actions = useContext(CanvasActions);
   return (
     <div
       className={`flex h-full w-full flex-col rounded-xl border border-l-4 bg-[#101622] p-2 text-xs ${
         selected ? "border-sky-400" : "border-white/15"
-      } ${ACCENT[data.category] ?? ACCENT.transform}`}
+      } ${ACCENT[data.category] ?? ACCENT.transform} transition-opacity ${dropClass(data.drop)}`}
     >
-      {!data.isSource && <Handle type="target" position={Position.Left} isConnectable={!data.inGroup} />}
+      {!data.isSource && <InPort connectable={isConnectable} muted={data.inGroup} />}
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-semibold">{data.title}</span>
         <span className="flex shrink-0 items-center gap-1.5">
@@ -52,7 +53,8 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockFlowNode>) {
       >
         {data.caption}
       </p>
-      {!data.isSink && <Handle type="source" position={Position.Right} isConnectable={!data.inGroup} />}
+      {!data.isSink && <OutPort connectable={isConnectable} muted={data.inGroup} />}
+      <DropZone nodeId={id} drop={data.drop} connectable={isConnectable} />
     </div>
   );
 }

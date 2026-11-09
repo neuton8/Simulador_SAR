@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 import type { NodeView } from "@/lib/api/client";
 import type { ProcessingCatalog } from "@/lib/api/CatalogProvider";
 import type { BlockInstance } from "@/lib/processing/blocks";
+import { connectionProblem } from "@/lib/processing/domains";
 import { childId, SOURCE_ID, type ProcessingGraph, type XY } from "@/lib/processing/graph";
 import { isConnected } from "@/lib/processing/request";
 import { BLOCK_H, BLOCK_W, childPosition, nodeSize, type Size } from "@/lib/processing/layout";
@@ -17,6 +18,7 @@ export type BlockNodeData = {
   isSource: boolean;
   isSink: boolean;
   inGroup: boolean;
+  drop: DropState | null;
 };
 export type AlgorithmNodeData = {
   title: string;
@@ -26,11 +28,47 @@ export type AlgorithmNodeData = {
   status: NodeStatus;
   thumbnail: string | null;
   caption: string;
+  drop: DropState | null;
 };
 export type BlockFlowNode = Node<BlockNodeData, "block">;
 // "group" is a built-in React Flow node type, so a group of blocks is an "algorithm" node.
 export type AlgorithmFlowNode = Node<AlgorithmNodeData, "algorithm">;
 export type FlowNode = BlockFlowNode | AlgorithmFlowNode;
+
+/** A wire being dragged: the node it starts from and the kind of handle it starts at. */
+export interface WireDrag {
+  fromId: string;
+  fromType: "source" | "target";
+}
+
+/** How a card answers the wire being dragged. */
+export interface DropState {
+  /** "valid": sky ring; "refused": the card fades (the drop then shows connectionProblem's hint). */
+  hint: "valid" | "refused";
+  /** Handle kind the whole card offers: "target" for a wire from an output, "source" for one from an input; null inside an expanded group. */
+  as: "source" | "target" | null;
+}
+
+/** How the top-level node `nodeId` answers `drag`; null when no wire is dragged or the wire starts at this node. */
+export function dropState(
+  graph: ProcessingGraph,
+  catalog: ProcessingCatalog | null,
+  drag: WireDrag | null,
+  nodeId: string,
+): DropState | null {
+  if (drag === null || drag.fromId === nodeId) return null;
+  const forward = drag.fromType === "source";
+  const problem = forward
+    ? connectionProblem(graph, catalog, drag.fromId, nodeId)
+    : connectionProblem(graph, catalog, nodeId, drag.fromId);
+  return { hint: problem === null ? "valid" : "refused", as: forward ? "target" : "source" };
+}
+
+/** Classes for a card while a wire is dragged (Tailwind; the card root is ours, not xyflow's). */
+export function dropClass(drop: DropState | null): string {
+  if (drop === null) return "";
+  return drop.hint === "valid" ? "ring-2 ring-sky-400/70" : "opacity-40";
+}
 
 export interface FlowState {
   catalog: ProcessingCatalog | null;
@@ -39,6 +77,8 @@ export interface FlowState {
   selectedId: string | null;
   measured: Readonly<Record<string, Size>>;
   dragged: Readonly<Record<string, XY>>;
+  /** The wire being dragged, or null. */
+  drag: WireDrag | null;
 }
 
 export function aggregateStatus(statuses: NodeStatus[]): NodeStatus {
@@ -84,6 +124,7 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
     isSource: instance.block === "raw_data",
     isSink: meta?.sink ?? false,
     inGroup,
+    drop: null,
   };
 }
 
@@ -104,12 +145,13 @@ export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[
         ...common,
         type: "block",
         deletable: node.id !== SOURCE_ID,
-        data: blockData(node.instance, node.id, false, state),
+        data: { ...blockData(node.instance, node.id, false, state), drop: dropState(graph, state.catalog, state.drag, node.id) },
       });
       continue;
     }
     const inner = node.blocks.map((b, i) => blockData(b, childId(node.id, i), true, state));
     const failed = inner.find((d) => d.status === "error");
+    const drop = dropState(graph, state.catalog, state.drag, node.id);
     nodes.push({
       ...common,
       type: "algorithm",
@@ -121,6 +163,7 @@ export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[
         status: aggregateStatus(inner.map((d) => d.status)),
         thumbnail: inner[inner.length - 1].thumbnail,
         caption: failed ? `${failed.title}: ${failed.caption}` : `${node.blocks.length} blocks`,
+        drop,
       },
     });
     if (!node.expanded) continue;
@@ -139,19 +182,29 @@ export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[
         draggable: false,
         deletable: false,
         connectable: false,
-        data: inner[i],
+        style: state.drag ? { pointerEvents: "none" } : undefined,
+        data: { ...inner[i], drop: drop && { hint: drop.hint, as: null } },
       });
     });
   }
   return nodes;
 }
 
-export function toFlowEdges(graph: ProcessingGraph, selectedEdgeId: string | null): Edge[] {
+export function toFlowEdges(graph: ProcessingGraph, selectedEdgeId: string | null, locked: boolean): Edge[] {
   const edges: Edge[] = [];
   for (const node of graph.nodes) {
     if (node.input !== null) {
       const id = `e:${node.input}:${node.id}`;
-      edges.push({ id, source: node.input, target: node.id, selected: id === selectedEdgeId });
+      const selected = id === selectedEdgeId;
+      edges.push({
+        id,
+        source: node.input,
+        target: node.id,
+        sourceHandle: "out",
+        targetHandle: "in",
+        selected,
+        reconnectable: selected && !locked,
+      });
     }
   }
   for (const node of graph.nodes) {
@@ -163,6 +216,9 @@ export function toFlowEdges(graph: ProcessingGraph, selectedEdgeId: string | nul
         id: `e:${source}:${target}`,
         source,
         target,
+        sourceHandle: "out",
+        targetHandle: "in",
+        reconnectable: false,
         deletable: false,
         selectable: false,
         focusable: false,

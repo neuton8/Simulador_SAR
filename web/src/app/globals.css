@@ -16,3 +16,102 @@ body {
   background: #05070d;
   color: var(--color-ink);
 }
+
+/*
+ * Processing canvas (ProcessingCanvas sets className="processing-flow").
+ * The xyflow sheet is unlayered, so these are plain rules with a higher specificity than its own.
+ */
+
+/*
+ * Ports: the handle is a 16 px strip along the card edge, full height, centred on the edge
+ * (8 px inside = the card padding, 8 px outside); xyflow's handle-left/right rules keep it centred.
+ * A 14 px round port (.sar-port-dot) marks its middle. Hovering the strip shows a faint sky band
+ * and lights the port; the port dims when not connectable.
+ */
+.react-flow.processing-flow .react-flow__handle.sar-port {
+  width: 16px;
+  height: 100%;
+  min-width: 16px;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  transition: background-color 120ms;
+}
+.react-flow.processing-flow .react-flow__handle.sar-port .sar-port-dot {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 9999px;
+  background: #101622;
+  color: rgba(255, 255, 255, 0.75);
+  pointer-events: none; /* elementFromPoint must hit the handle, not this span */
+  transition: border-color 120ms, box-shadow 120ms, color 120ms;
+}
+.react-flow.processing-flow .react-flow__handle.sar-port.connectionindicator:hover,
+.react-flow.processing-flow .react-flow__handle.sar-port.connectingfrom {
+  background: rgba(56, 189, 248, 0.15);
+}
+.react-flow.processing-flow .react-flow__handle.sar-port.connectionindicator:hover .sar-port-dot,
+.react-flow.processing-flow .react-flow__handle.sar-port.connectingfrom .sar-port-dot {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+}
+.react-flow.processing-flow .react-flow__handle.sar-port:not(.connectable) .sar-port-dot {
+  opacity: 0.4;
+}
+.react-flow.processing-flow .react-flow__handle.sar-port-muted {
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: #101622;
+}
+
+/* While a wire is dragged, the whole card is a handle (DropZone). */
+.react-flow.processing-flow .react-flow__handle.sar-drop-zone {
+  top: 0;
+  left: 0;
+  right: auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: none;
+  border-radius: 0.75rem;
+  background: transparent;
+  z-index: 10;
+}
+.react-flow.processing-flow .react-flow__handle.sar-drop-zone.connectingto.valid {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+/* Wires: lighter on hover; the selected one sky, wider, with a grab dot at each end. */
+.react-flow.processing-flow .react-flow__edge .react-flow__edge-path,
+.react-flow.processing-flow .react-flow__edge.selectable:focus .react-flow__edge-path,
+.react-flow.processing-flow .react-flow__edge.selectable:focus-visible .react-flow__edge-path {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 1.5;
+}
+.react-flow.processing-flow .react-flow__edge.selectable:hover .react-flow__edge-path {
+  stroke: rgba(255, 255, 255, 0.8);
+}
+.react-flow.processing-flow .react-flow__edge.selected .react-flow__edge-path {
+  stroke: #38bdf8;
+  stroke-width: 2.5;
+}
+.react-flow.processing-flow .react-flow__edge.selected .react-flow__edgeupdater {
+  fill: #38bdf8;
+  stroke: #0b0f17;
+  stroke-width: 2;
+}

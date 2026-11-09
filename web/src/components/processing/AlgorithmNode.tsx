@@ -1,16 +1,17 @@
 "use client";
 
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 import { SaveButton } from "@/components/plots/SaveButton";
 import { childId } from "@/lib/processing/graph";
 import { CanvasActions } from "./CanvasActions";
 import { Thumbnail } from "./BlockNode";
-import type { AlgorithmFlowNode } from "./flow";
+import { dropClass, type AlgorithmFlowNode } from "./flow";
+import { DropZone, InPort, OutPort } from "./Ports";
 import { StatusDot } from "./StatusDot";
 
 /** A group of blocks (an algorithm): a card when collapsed, a frame around its blocks when expanded. */
-export function AlgorithmNode({ id, data, selected }: NodeProps<AlgorithmFlowNode>) {
+export function AlgorithmNode({ id, data, selected, isConnectable }: NodeProps<AlgorithmFlowNode>) {
   const actions = useContext(CanvasActions);
   const toggle = (
     <button
@@ -31,9 +32,9 @@ export function AlgorithmNode({ id, data, selected }: NodeProps<AlgorithmFlowNod
     <div
       className={`flex h-full w-full flex-col rounded-2xl border border-dashed ${
         data.expanded ? "bg-white/[0.03]" : "bg-[#101622] p-2"
-      } ${selected ? "border-sky-400" : "border-white/25"} text-xs`}
+      } ${selected ? "border-sky-400" : "border-white/25"} text-xs transition-opacity ${dropClass(data.drop)}`}
     >
-      <Handle type="target" position={Position.Left} />
+      <InPort connectable={isConnectable} muted={false} />
       {data.expanded ? (
         <div className="flex h-[44px] items-center justify-between gap-2 px-4">
           <span className="flex min-w-0 items-center gap-2">
@@ -73,7 +74,8 @@ export function AlgorithmNode({ id, data, selected }: NodeProps<AlgorithmFlowNod
           </div>
         </>
       )}
-      <Handle type="source" position={Position.Right} />
+      <OutPort connectable={isConnectable} muted={false} />
+      <DropZone nodeId={id} drop={data.drop} connectable={isConnectable} />
     </div>
   );
 }
