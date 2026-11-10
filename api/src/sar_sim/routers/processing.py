@@ -1,6 +1,5 @@
 """Endpoints that run a processing graph on the raw data of a scenario, live or in a job."""
 
-import math
 import threading
 from collections.abc import Mapping
 from typing import Any
@@ -32,7 +31,12 @@ from sar_sim.schemas.processing import (
     request_key,
 )
 from sar_sim.schemas.raw_data import RawDataParams, scenario_groups, simulated_targets
-from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_data_grid, raw_output_rows
+from sar_sim.stages.raw_data import (
+    MAX_PRESUM_INPUT_SAMPLES,
+    RawDataGrid,
+    raw_data_grid,
+    raw_output_rows,
+)
 
 router = APIRouter(prefix="/processing", tags=["processing"])
 
@@ -50,13 +54,14 @@ def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, 
     return start, min(stop, size)
 
 
-def _raw_samples(grid: Mapping[str, Any], presum: int) -> int:
+def _raw_samples(grid: RawDataGrid, presum: int) -> int:
     """Samples of the Raw data output: the presummed pulses times the range samples."""
-    num_pulses = int(grid["num_pulses"])
     count = (
-        presum_window(int(grid["first_pulse"]), num_pulses, presum)[1] if presum > 1 else num_pulses
+        presum_window(grid.first_pulse, grid.num_pulses, presum)[1]
+        if presum > 1
+        else grid.num_pulses
     )
-    return max(count, 0) * int(grid["num_samples"])
+    return max(count, 0) * grid.num_samples
 
 
 def _source(request: ProcessingRequest) -> RawDataNode:
@@ -73,14 +78,12 @@ def _live_scenario(params: RawDataParams, limits: Limits) -> dict[str, Any]:
     }
 
 
-def _check_background_cap(
-    request: ProcessingRequest, grid: Mapping[str, Any], limits: Limits
-) -> None:
+def _check_background_cap(request: ProcessingRequest, grid: RawDataGrid, limits: Limits) -> None:
     """Raise ValueError when the Raw data output is over the background cap."""
     raw_output_rows(
-        int(grid["first_pulse"]),
-        int(grid["num_pulses"]),
-        int(grid["num_samples"]),
+        grid.first_pulse,
+        grid.num_pulses,
+        grid.num_samples,
         _source(request).presum,
         request.scenario.flight is not None,
         limits.background_samples,
@@ -91,7 +94,7 @@ def _check_background_cap(
 def _stored_results(
     order: list[NodeSpec],
     keys: Mapping[str, str],
-    grid: Mapping[str, Any],
+    grid: RawDataGrid,
     request: ProcessingRequest,
     limits: Limits,
 ) -> dict[str, NodeResultOut]:
@@ -169,17 +172,17 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
                 else:
                     results[spec.id] = NodeResultOut(id=spec.id, status="done", analysis=cached)
 
-    simulated = simulated_targets(scenario, grid)
+    simulated = simulated_targets(grid)
     return ProcessingOut(
         nodes=[results[n.id] for n in request.nodes],
         targets=simulated,
-        num_pulses=int(grid["num_pulses"]),
-        num_samples=int(grid["num_samples"]),
-        first_pulse=int(grid["first_pulse"]),
-        first_sample=int(grid["first_sample"]),
+        num_pulses=grid.num_pulses,
+        num_samples=grid.num_samples,
+        first_pulse=grid.first_pulse,
+        first_sample=grid.first_sample,
         prf=scenario.platform.prf,
         sampling_rate=scenario.chirp.sampling_rate,
-        noise_power=None if math.isnan(grid["noise_power"]) else float(grid["noise_power"]),
+        noise_power=grid.noise_power,
         mode=mode,
         request_key=request_key(request),
         raw_samples=raw_samples,

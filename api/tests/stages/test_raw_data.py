@@ -15,7 +15,13 @@ from sar_sim.primitives.processing.presum import presum_filter, presum_window
 from sar_sim.stages.azimuth_compression import azimuth_compression
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
 from sar_sim.stages.range_compression import range_compression
-from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source, raw_output_rows
+from sar_sim.stages.raw_data import (
+    RawDataGrid,
+    raw_data,
+    raw_data_grid,
+    raw_data_source,
+    raw_output_rows,
+)
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
 from scenes import ANTENNA, CENTRE, CHIRP, PLATFORM, SCENE, TAYLOR, UNIFORM
@@ -27,23 +33,23 @@ FAR_APART = (PointTarget(-2000.0, 0.0), PointTarget(2000.0, 0.0))
 class TestRawDataGrid:
     def test_single_target(self):
         g = raw_data_grid(**SCENE, targets=CENTRE)
-        assert g["first_pulse"] == -3551
-        assert g["num_pulses"] == 4591
-        assert g["first_sample"] == 23382
-        assert g["num_samples"] == 1231
-        assert "data" not in g
-        assert g["target_num_pulses"][0] == 4591
-        assert g["target_first_pulse"][0] == -3551
-        assert g["auto_flight_start"] == g["flight_start"] == pytest.approx(-1479.4843, abs=1e-3)
-        assert g["auto_flight_stop"] == g["flight_stop"] == pytest.approx(432.6012, abs=1e-3)
-        assert g["target_aperture_fraction"][0] == 1.0
-        assert g["target_illumination_start"][0] == pytest.approx(-1479.4843, abs=1e-3)
+        assert g.first_pulse == -3551
+        assert g.num_pulses == 4591
+        assert g.first_sample == 23382
+        assert g.num_samples == 1231
+        assert isinstance(g, RawDataGrid)
+        assert g.targets[0].num_pulses == 4591
+        assert g.targets[0].first_pulse == -3551
+        assert g.auto_flight_start == g.flight_start == pytest.approx(-1479.4843, abs=1e-3)
+        assert g.auto_flight_stop == g.flight_stop == pytest.approx(432.6012, abs=1e-3)
+        assert g.targets[0].aperture_fraction == 1.0
+        assert g.targets[0].illumination_start == pytest.approx(-1479.4843, abs=1e-3)
 
     def test_far_apart_targets_need_no_matrix(self):
         # eta_ca = -8 s and +8 s: 16 s x 600 Hz = 9600 more pulses than one target
         g = raw_data_grid(**SCENE, targets=FAR_APART)
-        assert g["num_pulses"] > 4591 + 9000
-        assert g["num_pulses"] * g["num_samples"] > 2**24
+        assert g.num_pulses > 4591 + 9000
+        assert g.num_pulses * g.num_samples > 2**24
 
 
 class TestPhasedArrayGrid:
@@ -53,10 +59,10 @@ class TestPhasedArrayGrid:
             **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=UNIFORM)},
             targets=CENTRE,
         )
-        assert abs(int(arr["num_pulses"]) - int(ideal["num_pulses"])) <= 2
-        assert arr["first_sample"] == ideal["first_sample"]
-        assert arr["target_elevation_weight"][0] == pytest.approx(
-            ideal["target_elevation_weight"][0], rel=1e-3
+        assert abs(int(arr.num_pulses) - int(ideal.num_pulses)) <= 2
+        assert arr.first_sample == ideal.first_sample
+        assert arr.targets[0].elevation_weight == pytest.approx(
+            ideal.targets[0].elevation_weight, rel=1e-3
         )
 
     def test_taylor_main_lobe_is_longer(self):
@@ -69,7 +75,7 @@ class TestPhasedArrayGrid:
             targets=CENTRE,
         )
         # The main lobe ends at theta_s = 0.048148 rad against 0.031898 rad.
-        assert 1.4 < taylor["num_pulses"] / uniform["num_pulses"] < 1.6
+        assert 1.4 < taylor.num_pulses / uniform.num_pulses < 1.6
 
     def test_source_has_the_grid_rows(self):
         grid = raw_data_grid(
@@ -80,7 +86,7 @@ class TestPhasedArrayGrid:
             **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=TAYLOR)},
             targets=CENTRE,
         )
-        assert data.data.shape[0] == grid["num_pulses"]
+        assert data.data.shape[0] == grid.num_pulses
         assert np.abs(data.data).max() > 0
 
 
@@ -88,27 +94,27 @@ class TestFlight:
     @pytest.mark.slow
     def test_covering_flight_matches_auto(self):
         r = raw_data(**SCENE, targets=CENTRE, flight=Flight(-1479.6, 433.0))
-        assert r["first_pulse"] == -3551
-        assert r["num_pulses"] == 4591
-        assert r["num_samples"] == 1231
-        assert np.array_equal(r["data"], raw_data(**SCENE, targets=CENTRE)["data"])
+        assert r.grid.first_pulse == -3551
+        assert r.grid.num_pulses == 4591
+        assert r.grid.num_samples == 1231
+        assert np.array_equal(r.data, raw_data(**SCENE, targets=CENTRE).data)
 
     def test_partial_flight_grid(self):
         g = raw_data_grid(**SCENE, targets=CENTRE, flight=Flight(-1000.0, 433.0))
-        assert g["first_pulse"] == -2400
-        assert g["num_pulses"] == 3440
-        assert g["first_sample"] == 23382
-        assert g["num_samples"] == 1215
-        assert g["target_aperture_fraction"][0] == pytest.approx(3439 / 4589)
-        assert g["flight_start"] == -1000.0
-        assert g["auto_flight_start"] == pytest.approx(-1479.4843, abs=1e-3)
+        assert g.first_pulse == -2400
+        assert g.num_pulses == 3440
+        assert g.first_sample == 23382
+        assert g.num_samples == 1215
+        assert g.targets[0].aperture_fraction == pytest.approx(3439 / 4589)
+        assert g.flight_start == -1000.0
+        assert g.auto_flight_start == pytest.approx(-1479.4843, abs=1e-3)
 
     def test_wide_flight_adds_empty_pulses(self):
         r = raw_data(**SCENE, targets=CENTRE, flight=Flight(-1500.0, 500.0))
-        assert r["num_pulses"] == 4801
-        assert r["target_aperture_fraction"][0] == 1.0
+        assert r.grid.num_pulses == 4801
+        assert r.grid.targets[0].aperture_fraction == 1.0
         # pulses -3600 .. -3552 come before the first lit one (-3551)
-        assert not np.any(r["data"][: -3551 - r["first_pulse"]])
+        assert not np.any(r.data[: -3551 - r.grid.first_pulse])
 
     @pytest.mark.slow
     def test_cut_outside_the_3db_band_keeps_the_resolution(self):
@@ -118,7 +124,7 @@ class TestFlight:
     @pytest.mark.slow
     def test_half_aperture_coarsens_the_azimuth_resolution(self):
         g = raw_data_grid(**SCENE, targets=CENTRE, flight=Flight(-523.0, 433.0))
-        assert g["target_aperture_fraction"][0] == pytest.approx(2294 / 4589)
+        assert g.targets[0].aperture_fraction == pytest.approx(2294 / 4589)
         data = raw_data_source(**SCENE, targets=CENTRE, flight=Flight(-523.0, 433.0))
         quality = _quality(data)
         assert quality.irw_azimuth == pytest.approx(1.1536, abs=0.01)
@@ -129,42 +135,42 @@ class TestFlight:
 class TestRawData:
     def test_single_target_grid(self):
         r = raw_data(**SCENE, targets=CENTRE)
-        assert r["first_pulse"] == -3551
-        assert r["num_pulses"] == 4591
-        assert r["first_sample"] == 23382
-        assert r["num_samples"] == 1231
-        assert r["max_samples"] == 198800
-        assert r["data"].shape == (4591, 1231)
-        assert r["data"].dtype == np.complex64
-        assert r["slow_time"].shape == (4591,)
-        assert r["fast_time"].shape == (1231,)
+        assert r.grid.first_pulse == -3551
+        assert r.grid.num_pulses == 4591
+        assert r.grid.first_sample == 23382
+        assert r.grid.num_samples == 1231
+        assert r.grid.max_samples == 198800
+        assert r.data.shape == (4591, 1231)
+        assert r.data.dtype == np.complex64
+        assert r.slow_time.shape == (4591,)
+        assert r.fast_time.shape == (1231,)
 
     def test_single_target_geometry(self):
         r = raw_data(**SCENE, targets=CENTRE)
-        assert r["target_closest_range"][0] == pytest.approx(29957.443, rel=1e-8)
-        assert r["target_beam_center_time"][0] == pytest.approx(-2.09164, rel=1e-5)
-        assert r["target_elevation_weight"][0] == pytest.approx(1.0, abs=1e-9)
-        assert r["scene_ground_range"] == pytest.approx(28239.13, rel=1e-6)
+        assert r.grid.targets[0].closest_range == pytest.approx(29957.443, rel=1e-8)
+        assert r.grid.targets[0].beam_center_time == pytest.approx(-2.09164, rel=1e-5)
+        assert r.grid.targets[0].elevation_weight == pytest.approx(1.0, abs=1e-9)
+        assert r.grid.scene_ground_range == pytest.approx(28239.13, rel=1e-6)
 
     def test_energy_peaks_at_the_beam_centre_crossing(self):
         r = raw_data(**SCENE, targets=CENTRE)
-        row = int(np.argmax(np.abs(r["data"]).sum(axis=1)))
+        row = int(np.argmax(np.abs(r.data).sum(axis=1)))
         # eta_c = -2.09164 s -> pulse -1255 -> row -1255 - first_pulse = 2296
         assert abs(row - 2296) <= 1
 
     def test_sample_matches_the_equation(self):
         r = raw_data(**SCENE, targets=CENTRE)
         row = 2296
-        eta = r["slow_time"][row]
+        eta = r.slow_time[row]
         # target at x = 0: eta = eta', R = sqrt(R0^2 + (V eta)^2)
-        r0 = r["target_closest_range"][0]
+        r0 = r.grid.targets[0].closest_range
         rng = math.hypot(r0, 250.0 * eta)
         delay = 2 * rng / C
-        col = int(np.argmax(np.abs(r["data"][row])))
-        tau = r["fast_time"][col]
+        col = int(np.argmax(np.abs(r.data[row])))
+        tau = r.fast_time[col]
         assert abs(tau - delay) < 5e-6
         # beam weight at this pulse: azimuth angle from the exact frame
-        theta_az = math.atan((0.0 - 250.0 * eta) / math.hypot(10e3, r["target_ground_range"][0]))
+        theta_az = math.atan((0.0 - 250.0 * eta) / math.hypot(10e3, r.grid.targets[0].ground_range))
         theta_az -= math.radians(1.0)
         u = 0.886 * theta_az / (0.886 * C / 9.4e9 / 1.0)
         weight = (np.sinc(u) ** 2) * 1.0
@@ -173,20 +179,20 @@ class TestRawData:
             * cmath.exp(-1j * 4 * math.pi * 9.4e9 * rng / C)
             * cmath.exp(1j * math.pi * 10e12 * (tau - delay) ** 2)
         )
-        assert r["data"][row, col] == pytest.approx(expected, rel=1e-4, abs=1e-5)
+        assert r.data[row, col] == pytest.approx(expected, rel=1e-4, abs=1e-5)
 
     @pytest.mark.slow
     def test_superposition(self):
-        one = raw_data(**SCENE, targets=CENTRE)["data"]
-        two = raw_data(**SCENE, targets=(PointTarget(0.0, 0.0), PointTarget(0.0, 0.0, 2.0)))["data"]
+        one = raw_data(**SCENE, targets=CENTRE).data
+        two = raw_data(**SCENE, targets=(PointTarget(0.0, 0.0), PointTarget(0.0, 0.0, 2.0))).data
         np.testing.assert_allclose(two, 3 * one, atol=1e-5)
 
     @pytest.mark.slow
     def test_two_targets_widen_the_gate(self):
         r = raw_data(**SCENE, targets=(PointTarget(0.0, 0.0), PointTarget(200.0, 1000.0)))
-        assert r["num_samples"] > 1231
-        assert r["target_zero_doppler_time"][1] == pytest.approx(0.8)
-        rows = np.abs(r["data"]).sum(axis=1)
+        assert r.grid.num_samples > 1231
+        assert r.grid.targets[1].zero_doppler_time == pytest.approx(0.8)
+        rows = np.abs(r.data).sum(axis=1)
         # two separate energy bumps in azimuth: the second target is 0.8 s later
         assert np.count_nonzero(rows) > 4591
 
@@ -198,14 +204,14 @@ class TestRawData:
         bw_el = 0.886 * C / 9.4e9 / 0.24
         expected = np.sinc(0.886 * theta_el / bw_el) ** 2
         assert expected == pytest.approx(0.978449, rel=1e-5)
-        assert r["target_elevation_weight"][0] == pytest.approx(expected, rel=1e-9)
-        assert np.abs(r["data"]).max() == pytest.approx(expected, rel=1e-3)
+        assert r.grid.targets[0].elevation_weight == pytest.approx(expected, rel=1e-9)
+        assert np.abs(r.data).max() == pytest.approx(expected, rel=1e-3)
 
     @pytest.mark.slow
     def test_footprint_edges_are_accepted(self):
         for dy in (-4534.0, 6345.0):
             r = raw_data(**SCENE, targets=(PointTarget(0.0, dy),))
-            assert r["target_elevation_weight"][0] == pytest.approx(0.5, abs=1e-3)
+            assert r.grid.targets[0].elevation_weight == pytest.approx(0.5, abs=1e-3)
 
 
 class TestSubGrid:
@@ -213,31 +219,29 @@ class TestSubGrid:
     def test_matches_the_subsampled_full_matrix(self):
         targets = (PointTarget(0.0, 0.0), PointTarget(0.0, 300.0, 0.5))
         full = raw_data(**SCENE, targets=targets)
-        rows = np.arange(100, full["data"].shape[0], 7)
+        rows = np.arange(100, full.data.shape[0], 7)
         sub = raw_data(**SCENE, targets=targets, pulse_rows=rows, sample_grid=(5, 3, 400))
-        np.testing.assert_allclose(
-            sub["data"], full["data"][100::7, 5 : 5 + 3 * 400 : 3], atol=1e-6
-        )
-        np.testing.assert_allclose(sub["slow_time"], full["slow_time"][100::7])
-        np.testing.assert_allclose(sub["fast_time"], full["fast_time"][5 : 5 + 3 * 400 : 3])
-        assert sub["sample_grid"] == (5, 3, 400)
+        np.testing.assert_allclose(sub.data, full.data[100::7, 5 : 5 + 3 * 400 : 3], atol=1e-6)
+        np.testing.assert_allclose(sub.slow_time, full.slow_time[100::7])
+        np.testing.assert_allclose(sub.fast_time, full.fast_time[5 : 5 + 3 * 400 : 3])
+        assert sub.sample_grid == (5, 3, 400)
 
     def test_far_apart_targets_render_on_a_coarse_grid(self):
         with pytest.raises(ValueError, match="the limit is 16777216"):
             raw_data(**SCENE, targets=FAR_APART)
         g = raw_data_grid(**SCENE, targets=FAR_APART)
-        count = math.ceil(g["num_samples"] / 2)
+        count = math.ceil(g.num_samples / 2)
         r = raw_data(
             **SCENE,
             targets=FAR_APART,
-            pulse_rows=np.arange(0, g["num_pulses"], 16),
+            pulse_rows=np.arange(0, g.num_pulses, 16),
             sample_grid=(0, 2, count),
         )
-        energy = np.abs(r["data"]).sum(axis=1)
+        energy = np.abs(r.data).sum(axis=1)
         for eta_ca in (-8.0, 8.0):
             # rows near each beam-centre crossing (eta_ca + eta_c) carry the echo
             crossing = eta_ca - 2.09164
-            row = int(np.argmin(np.abs(r["slow_time"] - crossing)))
+            row = int(np.argmin(np.abs(r.slow_time - crossing)))
             assert energy[row] > 0
 
 
@@ -428,7 +432,7 @@ class TestRawOutputRows:
         monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**16)
         chunked = raw_data_source(**SCENE, targets=CENTRE).data
         np.testing.assert_allclose(
-            chunked, raw_data(**SCENE, targets=CENTRE)["data"], rtol=1e-6, atol=1e-6
+            chunked, raw_data(**SCENE, targets=CENTRE).data, rtol=1e-6, atol=1e-6
         )
 
 
@@ -438,8 +442,8 @@ class TestRadarEquation:
     def test_amplitude_is_the_square_root_of_the_received_power(self):
         # Row 2296 is the beam-centre crossing, R(eta) = 29962.0066 m: sigma = 10 m^2 gives
         # P_r = 2.342298e-14 W, so the amplitude is sqrt(P_r) = 1.5304567e-7 sqrt(W)
-        normalized = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296])["data"]
-        radar = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **self.RADAR)["data"]
+        normalized = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296]).data
+        radar = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **self.RADAR).data
         inside = normalized != 0
         assert inside.any()
         np.testing.assert_allclose(
@@ -450,22 +454,24 @@ class TestRadarEquation:
     def test_grid_budget_of_the_centre_target(self):
         # Same budget as the link_budget stage with sigma = 10 m^2 (+10 dB)
         g = raw_data_grid(**SCENE, targets=CENTRE, **self.RADAR)
-        assert g["radiometry"] == "radar_equation"
-        assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
-        assert g["target_rcs"][0] == 10.0
-        assert g["target_received_power"][0] == pytest.approx(2.342298e-14, rel=1e-5)
-        assert g["target_snr_in"][0] == pytest.approx(-15.3284, abs=1e-3)
-        assert g["target_image_snr"][0] == pytest.approx(47.7530, abs=1e-3)
-        assert g["noise_power"] == pytest.approx(7.988795e-13, rel=1e-6)
+        assert g.radiometry == "radar_equation"
+        assert g.antenna_gain == pytest.approx(34.7204, abs=1e-4)
+        assert g.targets[0].rcs == 10.0
+        assert g.targets[0].received_power == pytest.approx(2.342298e-14, rel=1e-5)
+        assert g.targets[0].snr_in == pytest.approx(-15.3284, abs=1e-3)
+        assert g.targets[0].image_snr == pytest.approx(47.7530, abs=1e-3)
+        assert g.noise_power == pytest.approx(7.988795e-13, rel=1e-6)
 
     def test_normalized_grid_has_no_budget(self):
         g = raw_data_grid(**SCENE, targets=CENTRE)
-        assert g["radiometry"] == "normalized"
-        assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
-        assert g["target_rcs"][0] == 10.0
-        for key in ("target_received_power", "target_snr_in", "target_image_snr"):
-            assert np.isnan(g[key][0])
-        assert np.isnan(g["noise_power"])
+        assert g.radiometry == "normalized"
+        assert g.antenna_gain == pytest.approx(34.7204, abs=1e-4)
+        assert g.targets[0].rcs == 10.0
+        t = g.targets[0]
+        assert t.received_power is None
+        assert t.snr_in is None
+        assert t.image_snr is None
+        assert g.noise_power is None
 
     def test_off_centre_target_has_a_lower_snr(self):
         # 1000 m further in ground range: the elevation weight and R^-4 both drop
@@ -474,7 +480,7 @@ class TestRadarEquation:
             targets=(PointTarget(0.0, 0.0), PointTarget(0.0, 1000.0)),
             radiometry="radar_equation",
         )
-        assert g["target_snr_in"][1] < g["target_snr_in"][0]
+        assert g.targets[1].snr_in < g.targets[0].snr_in
 
     def test_source_rows_equal_the_whole_matrix(self):
         whole = raw_data_source(**SCENE, targets=CENTRE, **self.RADAR).data
@@ -498,7 +504,7 @@ class TestRadarEquation:
             radiometry="radar_equation",
             hardware=Hardware(transmit_power=2000.0),
         )
-        assert g["target_received_power"][0] == pytest.approx(4.684596e-14, rel=1e-5)
+        assert g.targets[0].received_power == pytest.approx(4.684596e-14, rel=1e-5)
 
 
 class TestSignatures:
@@ -532,12 +538,12 @@ N = 7.988795e-13
 
 @pytest.fixture(scope="module")
 def radar_clean():
-    return raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY)["data"]
+    return raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY).data
 
 
 @pytest.fixture(scope="module")
 def radar_noisy():
-    return raw_data(**SCENE, targets=CENTRE, **NOISY)["data"]
+    return raw_data(**SCENE, targets=CENTRE, **NOISY).data
 
 
 @pytest.mark.slow
@@ -560,26 +566,26 @@ class TestNoise:
 
     def test_none_is_noise_free(self, radar_clean):
         clean = raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY, noise="none", noise_seed=5)
-        assert np.array_equal(clean["data"], radar_clean)
+        assert np.array_equal(clean.data, radar_clean)
 
     def test_rows_get_the_same_noise_alone(self, radar_noisy):
         rows = [10, 2296, 4590]
-        part = raw_data(**SCENE, targets=CENTRE, pulse_rows=rows, **NOISY)["data"]
+        part = raw_data(**SCENE, targets=CENTRE, pulse_rows=rows, **NOISY).data
         np.testing.assert_allclose(part, radar_noisy[rows], rtol=0, atol=1e-12)
 
     def test_sub_grid_gets_the_same_noise(self, radar_noisy):
         rows = np.arange(0, 4591, 7)
-        part = raw_data(**SCENE, targets=CENTRE, pulse_rows=rows, sample_grid=(5, 3, 400), **NOISY)[
-            "data"
-        ]
+        part = raw_data(
+            **SCENE, targets=CENTRE, pulse_rows=rows, sample_grid=(5, 3, 400), **NOISY
+        ).data
         np.testing.assert_allclose(part, radar_noisy[rows][:, 5::3][:, :400], rtol=0, atol=1e-12)
 
     def test_seed_sets_the_realization(self, radar_noisy):
-        same = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **NOISY)["data"][0]
+        same = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **NOISY).data[0]
         np.testing.assert_allclose(same, radar_noisy[2296], rtol=0, atol=1e-12)
-        other = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **{**NOISY, "noise_seed": 2})[
-            "data"
-        ][0]
+        other = raw_data(
+            **SCENE, targets=CENTRE, pulse_rows=[2296], **{**NOISY, "noise_seed": 2}
+        ).data[0]
         assert not np.allclose(other, radar_noisy[2296], rtol=0, atol=1e-12)
 
     @pytest.mark.parametrize("presum", [1, 2])

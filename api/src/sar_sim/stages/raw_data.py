@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import scipy.fft
@@ -291,6 +292,74 @@ PRESUM_STEP = Step(
 )
 
 
+@dataclass(frozen=True)
+class TargetIllumination:
+    """One target of the raw data grid: its position, geometry, illumination and link budget.
+
+    Lengths in m, times in s, angles in rad. The link-budget fields are None in the
+    ``"normalized"`` radiometry.
+    """
+
+    along_track: float  # x, the input along-track offset (m)
+    cross_track: float  # input cross-track offset from the scene centre (m)
+    ground_range: float  # y = G + cross_track (m)
+    amplitude: float  # A_0, input
+    rcs: float  # sigma (m^2), input
+    closest_range: float  # R_0 (m)
+    zero_doppler_time: float  # eta_ca (s)
+    beam_center_time: float  # eta_c, relative to zero Doppler (s)
+    elevation_angle: float  # theta_el (rad)
+    elevation_weight: float  # p_el squared
+    elevation_pattern: float  # one-way p_el
+    first_pulse: int  # first pulse of its own window, clipped to the flight
+    num_pulses: int  # pulses of its own window, clipped to the flight
+    illumination_start: float  # platform x where it enters the azimuth main lobe (m)
+    illumination_end: float  # platform x where it leaves the main lobe (m)
+    aperture_fraction: float  # lit pulses inside the flight over lit pulses of the whole lobe
+    received_power: float | None  # P_r at its beam centre (W), radar_equation only
+    snr_in: float | None  # one pulse before compression (dB), radar_equation only
+    image_snr: float | None  # ideal, with the range and azimuth gains (dB), radar_equation only
+
+
+@dataclass(frozen=True)
+class RawDataGrid:
+    """Size of the raw data matrix of point targets, its flight and each target's illumination.
+
+    Rows are pulses n (slow time n / PRF), columns range samples m (fast time m / f_s).
+    Lengths in m, angles in rad.
+    """
+
+    first_pulse: int  # n of the first row
+    num_pulses: int  # rows
+    first_sample: int  # m of the first column
+    num_samples: int  # columns
+    max_samples: int  # range samples the receive window holds
+    wavelength: float  # lambda (m)
+    scene_ground_range: float  # G (m)
+    azimuth_beamwidth: float  # one-way half-power width (rad)
+    elevation_beamwidth: float  # one-way half-power width (rad)
+    flight_start: float  # recorded platform interval (m); the auto one when no flight is set
+    flight_stop: float
+    auto_flight_start: float  # union of the targets' azimuth main lobes (m)
+    auto_flight_stop: float
+    radiometry: str  # one of RADIOMETRIES
+    antenna_gain: float  # directivity G (dBi), both radiometries
+    noise_power: float | None  # N = k T_sys B (W), radar_equation only
+    targets: tuple[TargetIllumination, ...]  # in the order of the input targets
+
+
+@dataclass(frozen=True)
+class RawData:
+    """Sub-grid of the raw data of point targets and the grid it was cut from."""
+
+    grid: RawDataGrid
+    data: np.ndarray  # complex64 (len(pulse_rows), count): rows = pulses, columns = samples
+    slow_time: np.ndarray  # (len(pulse_rows),) s
+    fast_time: np.ndarray  # (count,) s
+    pulse_rows: np.ndarray  # int64, pulse indices into the grid
+    sample_grid: tuple[int, int, int]  # (start, stride, count) of the range columns
+
+
 @stage(
     name="raw_data_grid",
     title="Raw data grid",
@@ -345,7 +414,7 @@ def raw_data_grid(
     flight: Flight | None = None,
     radiometry: str = "normalized",
     hardware: Hardware = DEFAULT_HARDWARE,
-) -> dict[str, np.ndarray | str | float | int]:
+) -> RawDataGrid:
     """Size the raw data of point targets and check them, without computing any sample.
 
     Pulses are at ``n / PRF`` (absolute slow time eta', zero at x = 0) over the union of the
@@ -380,27 +449,10 @@ def raw_data_grid(
 
     Returns
     -------
-    dict
-        Integers ``first_pulse``, ``num_pulses``, ``first_sample``, ``num_samples``,
-        ``max_samples`` (samples that fit in the receive window); ``wavelength`` (m),
-        ``scene_ground_range`` (G, m), ``azimuth_beamwidth`` and ``elevation_beamwidth`` (rad);
-        per-target arrays of shape (n_targets,): ``target_along_track`` (x, m),
-        ``target_ground_range`` (y, m), ``target_amplitude``, ``target_closest_range`` (m),
-        ``target_zero_doppler_time`` (s), ``target_beam_center_time`` (eta_c relative to zero
-        Doppler, s), ``target_elevation_angle`` (rad), ``target_elevation_weight`` (p_el
-        squared), ``target_elevation_pattern`` (one-way p_el), the integers
-        ``target_first_pulse`` and ``target_num_pulses`` of each target's own pulse window
-        (clipped to the flight), ``target_illumination_start`` and ``target_illumination_end``
-        (platform x that sees the target in the azimuth main lobe, m) and
-        ``target_aperture_fraction`` (lit pulses inside the flight over those of the whole main
-        lobe); ``flight_start`` and ``flight_stop`` (the recorded interval, m) and
-        ``auto_flight_start`` and ``auto_flight_stop`` (the union of the main lobes, m);
-        ``radiometry`` (str) and ``antenna_gain`` (the directivity G in dBi, both radiometries);
-        ``noise_power`` (N = k T_sys B in W in ``"radar_equation"``, NaN otherwise);
-        per target ``target_rcs`` (m^2) and, in ``"radar_equation"`` only
-        (NaN otherwise), ``target_received_power`` (W, at the target's beam centre, with its
-        elevation weight), ``target_snr_in`` (dB, one pulse before compression) and
-        ``target_image_snr`` (dB, ideal, adding the range and azimuth gains).
+    RawDataGrid
+        The matrix size (pulses and range samples), the flight, the beam and the link budget
+        of the scene, with one ``TargetIllumination`` per target in input order; the
+        link-budget fields are None in ``"normalized"``.
 
     Raises
     ------
@@ -449,7 +501,9 @@ def raw_data_grid(
                 f"The flight from {flight.start:.1f} m to {flight.stop:.1f} m holds no pulse."
             )
 
-    rows = []
+    illuminations: list[TargetIllumination] = []
+    min_ranges: list[float] = []
+    max_ranges: list[float] = []
     for i, target in enumerate(targets, start=1):
         x, y = (float(v) for v in target_position(target.along_track, target.cross_track, g0)[:2])
         if not near_ground <= y <= far_ground:
@@ -484,11 +538,13 @@ def raw_data_grid(
             t_first = lo
         r = range_equation(r0, velocity, relative_slow_time(t_slow[lit], eta_ca))
         sigma = target.rcs
-        p_r = snr_in = snr_img = float("nan")
+        p_r: float | None = None
+        snr_in: float | None = None
+        snr_img: float | None = None
         if radar:
             r_c = beam_center_range(r0, squint)
             # The two-way elevation weight p_el^2 scales the amplitude, so the power p_el^4.
-            p_r = (
+            p_r = float(
                 received_power(
                     hardware.transmit_power,
                     10 ** (gain / 10),
@@ -500,46 +556,44 @@ def raw_data_grid(
                 )
                 * p_el**4
             )
-            snr_in = pulse_snr(p_r, noise)
+            snr_in = float(pulse_snr(p_r, noise))
             t_a = exposure_time(lam, r_c, az.equivalent_length, velocity, squint)
-            snr_img = image_snr(snr_in, tbp, azimuth_samples(t_a, prf))
-        rows.append(
-            {
-                "rcs": float(sigma),
-                "received_power": p_r,
-                "snr_in": snr_in,
-                "image_snr": snr_img,
-                "along_track": x,
-                "ground_range": y,
-                "amplitude": float(target.amplitude),
-                "closest_range": r0,
-                "zero_doppler_time": eta_ca,
-                "beam_center_time": eta_c,
-                "elevation_angle": float(theta_el),
-                "elevation_weight": p_el**2,
-                "elevation_pattern": p_el,
-                "first_pulse": t_first,
-                "num_pulses": t_count,
-                "illumination_start": float(platform_position(start, velocity, altitude)[0]),
-                "illumination_end": float(platform_position(end, velocity, altitude)[0]),
-                "aperture_fraction": int(np.count_nonzero(lit)) / lit_full,
-                "min_range": float(r.min()),
-                "max_range": float(r.max()),
-            }
+            snr_img = float(image_snr(snr_in, tbp, azimuth_samples(t_a, prf)))
+        min_ranges.append(float(r.min()))
+        max_ranges.append(float(r.max()))
+        illuminations.append(
+            TargetIllumination(
+                along_track=x,
+                cross_track=float(target.cross_track),
+                ground_range=y,
+                amplitude=float(target.amplitude),
+                rcs=float(sigma),
+                closest_range=float(r0),
+                zero_doppler_time=float(eta_ca),
+                beam_center_time=float(eta_c),
+                elevation_angle=float(theta_el),
+                elevation_weight=p_el**2,
+                elevation_pattern=p_el,
+                first_pulse=int(t_first),
+                num_pulses=int(t_count),
+                illumination_start=float(platform_position(start, velocity, altitude)[0]),
+                illumination_end=float(platform_position(end, velocity, altitude)[0]),
+                aperture_fraction=int(np.count_nonzero(lit)) / lit_full,
+                received_power=p_r,
+                snr_in=snr_in,
+                image_snr=snr_img,
+            )
         )
 
-    auto_start = min(row["illumination_start"] for row in rows)
-    auto_stop = max(row["illumination_end"] for row in rows)
+    auto_start = min(t.illumination_start for t in illuminations)
+    auto_stop = max(t.illumination_end for t in illuminations)
     if flight is not None:
         first_pulse, last_pulse = f_first, f_first + f_count
     else:
-        first_pulse = min(row["first_pulse"] for row in rows)
-        last_pulse = max(row["first_pulse"] + row["num_pulses"] for row in rows)
+        first_pulse = min(t.first_pulse for t in illuminations)
+        last_pulse = max(t.first_pulse + t.num_pulses for t in illuminations)
     first_sample, num_samples = range_gate(
-        min(row["min_range"] for row in rows),
-        max(row["max_range"] for row in rows),
-        pulse_duration,
-        sampling_rate,
+        min(min_ranges), max(max_ranges), pulse_duration, sampling_rate
     )
     if num_samples > max_samples:
         raise ValueError(
@@ -547,46 +601,25 @@ def raw_data_grid(
             f"{max_samples}."
         )
 
-    grid: dict[str, np.ndarray | float | int] = {
-        "first_pulse": first_pulse,
-        "num_pulses": last_pulse - first_pulse,
-        "first_sample": first_sample,
-        "num_samples": num_samples,
-        "max_samples": max_samples,
-        "wavelength": lam,
-        "scene_ground_range": g0,
-        "azimuth_beamwidth": az_bw,
-        "elevation_beamwidth": el_bw,
-        "flight_start": flight.start if flight is not None else auto_start,
-        "flight_stop": flight.stop if flight is not None else auto_stop,
-        "auto_flight_start": auto_start,
-        "auto_flight_stop": auto_stop,
-        "radiometry": radiometry,
-        "antenna_gain": gain,
-        "noise_power": noise if radar else float("nan"),
-    }
-    for key in (
-        "along_track",
-        "ground_range",
-        "amplitude",
-        "closest_range",
-        "zero_doppler_time",
-        "beam_center_time",
-        "elevation_angle",
-        "elevation_weight",
-        "elevation_pattern",
-        "first_pulse",
-        "num_pulses",
-        "illumination_start",
-        "illumination_end",
-        "aperture_fraction",
-        "rcs",
-        "received_power",
-        "snr_in",
-        "image_snr",
-    ):
-        grid[f"target_{key}"] = np.array([row[key] for row in rows])
-    return grid
+    return RawDataGrid(
+        first_pulse=int(first_pulse),
+        num_pulses=int(last_pulse - first_pulse),
+        first_sample=int(first_sample),
+        num_samples=int(num_samples),
+        max_samples=int(max_samples),
+        wavelength=float(lam),
+        scene_ground_range=float(g0),
+        azimuth_beamwidth=float(az_bw),
+        elevation_beamwidth=float(el_bw),
+        flight_start=flight.start if flight is not None else auto_start,
+        flight_stop=flight.stop if flight is not None else auto_stop,
+        auto_flight_start=auto_start,
+        auto_flight_stop=auto_stop,
+        radiometry=radiometry,
+        antenna_gain=float(gain),
+        noise_power=float(noise) if radar else None,
+        targets=tuple(illuminations),
+    )
 
 
 @stage(
@@ -655,7 +688,7 @@ def raw_data(
     hardware: Hardware = DEFAULT_HARDWARE,
     noise: str = "none",
     noise_seed: int = 0,
-) -> dict[str, np.ndarray | str | float | int | tuple[int, int, int]]:
+) -> RawData:
     """Simulate the demodulated raw data of point targets (stop-and-go, handout eq. 5.41).
 
     The raw data of the scene is the sum of the echoes of its targets. Only the requested
@@ -684,10 +717,11 @@ def raw_data(
 
     Returns
     -------
-    dict
-        Every key of ``raw_data_grid`` plus ``data`` complex64 (len(pulse_rows), count), rows =
-        pulses and columns = range samples; ``slow_time`` (rows,) and ``fast_time`` (count,) in
-        s; ``pulse_rows`` (int array) and ``sample_grid`` ``(start, stride, count)``.
+    RawData
+        The ``raw_data_grid`` result as ``grid``, plus ``data`` complex64 (len(pulse_rows),
+        count), rows = pulses and columns = range samples; ``slow_time`` (rows,) and
+        ``fast_time`` (count,) in s; ``pulse_rows`` (int array) and ``sample_grid``
+        ``(start, stride, count)``.
 
     Raises
     ------
@@ -710,10 +744,10 @@ def raw_data(
     grid = raw_data_grid(
         platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
     )
-    first_pulse = int(grid["first_pulse"])
-    num_pulses = int(grid["num_pulses"])
-    first_sample = int(grid["first_sample"])
-    num_samples = int(grid["num_samples"])
+    first_pulse = grid.first_pulse
+    num_pulses = grid.num_pulses
+    first_sample = grid.first_sample
+    num_samples = grid.num_samples
 
     rows = np.arange(num_pulses) if pulse_rows is None else np.asarray(pulse_rows, dtype=np.int64)
     if rows.ndim != 1 or rows.size < 1:
@@ -733,29 +767,27 @@ def raw_data(
             f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    az, _ = antenna_beams(antenna, float(grid["wavelength"]))
+    az, _ = antenna_beams(antenna, grid.wavelength)
     slow_time = sample_times(rows, first_pulse, prf)
     data = np.zeros((rows.size, count), dtype=np.complex64)
-    for i in range(len(targets)):
-        lo = int(grid["target_first_pulse"][i]) - first_pulse
-        hi = lo + int(grid["target_num_pulses"][i])
+    for t in grid.targets:
+        lo = t.first_pulse - first_pulse
+        hi = lo + t.num_pulses
         idx = np.flatnonzero((rows >= lo) & (rows < hi))
         if idx.size == 0:
             continue
-        x = float(grid["target_along_track"][i])
-        y = float(grid["target_ground_range"][i])
-        theta_az, _ = beam_angles(x, y, slow_time[idx], velocity, altitude, look_angle, squint)
-        weight = two_way_pattern(
-            evaluate_plane(az, theta_az), float(grid["target_elevation_pattern"][i])
+        theta_az, _ = beam_angles(
+            t.along_track, t.ground_range, slow_time[idx], velocity, altitude, look_angle, squint
         )
+        weight = two_way_pattern(evaluate_plane(az, theta_az), t.elevation_pattern)
         keep = weight > 0
         if not keep.any():
             continue
         idx, weight = idx[keep], weight[keep]
         r = range_equation(
-            float(grid["target_closest_range"][i]),
+            t.closest_range,
             velocity,
-            relative_slow_time(slow_time[idx], float(grid["target_zero_doppler_time"][i])),
+            relative_slow_time(slow_time[idx], t.zero_doppler_time),
         )
         columns = pulse_support(
             r, first_sample, pulse_duration, sampling_rate, grid_start=start, grid_stride=stride
@@ -767,16 +799,16 @@ def raw_data(
             amplitude = np.sqrt(
                 received_power(
                     hardware.transmit_power,
-                    10 ** (float(grid["antenna_gain"]) / 10),
-                    float(grid["wavelength"]),
-                    float(grid["target_rcs"][i]),
+                    10 ** (grid.antenna_gain / 10),
+                    grid.wavelength,
+                    t.rcs,
                     r,
                     10 ** (hardware.system_loss / 10),
                     two_way_atmospheric_loss(hardware.atmospheric_attenuation, r),
                 )
             )
         else:
-            amplitude = float(grid["target_amplitude"][i])
+            amplitude = t.amplitude
         echo = point_target_echo(
             fast,
             r,
@@ -809,14 +841,14 @@ def raw_data(
             lines = ideal_receiver_filter(white, b, sampling_rate)
             data[r0 : r0 + step, inside] += scale * lines[:, columns[inside]]
 
-    return {
-        **grid,
-        "data": data,
-        "slow_time": slow_time,
-        "fast_time": sample_times(start + stride * np.arange(count), first_sample, sampling_rate),
-        "pulse_rows": rows,
-        "sample_grid": (start, stride, count),
-    }
+    return RawData(
+        grid=grid,
+        data=data,
+        slow_time=slow_time,
+        fast_time=sample_times(start + stride * np.arange(count), first_sample, sampling_rate),
+        pulse_rows=rows,
+        sample_grid=(start, stride, count),
+    )
 
 
 def _min_presum(
@@ -1040,8 +1072,8 @@ def raw_data_source(
     grid = raw_data_grid(
         platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
     )
-    first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
-    first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
+    first_pulse, num_pulses = grid.first_pulse, grid.num_pulses
+    first_sample, num_samples = grid.first_sample, grid.num_samples
     prf = platform.prf
     sample_axis = AxisState("time", chirp.sampling_rate, first_sample, num_samples, num_samples)
     first_out, count = raw_output_rows(
@@ -1072,7 +1104,7 @@ def raw_data_source(
                 hardware=hardware,
                 noise=noise,
                 noise_seed=noise_seed,
-            )["data"]
+            ).data
         return ProcessingData(
             data=data,
             azimuth=AxisState("time", prf, first_pulse, num_pulses, num_pulses),
@@ -1105,7 +1137,7 @@ def raw_data_source(
                 hardware=hardware,
                 noise=noise,
                 noise_seed=noise_seed,
-            )["data"]
+            ).data
         data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(
         data=data,

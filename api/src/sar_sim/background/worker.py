@@ -19,7 +19,7 @@ from sar_sim.core.machine import Limits, disk_free
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
 from sar_sim.schemas.raw_data import scenario_groups
-from sar_sim.stages.raw_data import raw_data_grid, raw_output_rows
+from sar_sim.stages.raw_data import RawDataGrid, raw_data_grid, raw_output_rows
 
 PROGRESS_INTERVAL = 0.5  # seconds between two progress writes of the status file
 DISK_MARGIN = 1.1  # free disk wanted over the bytes a node writes
@@ -119,7 +119,7 @@ def _run_node(
     key: str,
     parent_key: str | None,
     kwargs: dict[str, Any],
-    grid: Mapping[str, Any],
+    grid: RawDataGrid,
     store: NodeStore,
     limits: Limits,
     reporter: _Reporter,
@@ -137,15 +137,15 @@ def _run_node(
         axis = meta.chunk
         if parent_key is None:
             first_out, count = raw_output_rows(
-                int(grid["first_pulse"]),
-                int(grid["num_pulses"]),
-                int(grid["num_samples"]),
+                grid.first_pulse,
+                grid.num_pulses,
+                grid.num_samples,
                 int(spec.params["presum"]),
                 kwargs["flight"] is not None,
                 kwargs["sample_limit"],
                 kwargs["presum_input_limit"],
             )
-            rows, cols = count, int(grid["num_samples"])
+            rows, cols = count, grid.num_samples
             _check_disk(
                 store.root, meta.title, *_output_shape_estimate(meta, spec.params, rows, cols)
             )

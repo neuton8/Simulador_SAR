@@ -41,7 +41,7 @@ if pulse_duration <= 0:
 ```
 
 - NumPy docstring: summary line, optional formula/rationale paragraph, `Parameters` (`name : type`, shape for arrays, unit, default for kwargs), `Returns` (shape, dtype), `Raises`.
-- Return the natural shape (ndarray / tuple / scalar). A dict only when a function genuinely produces several related named outputs; document every key.
+- Return the natural shape (ndarray / tuple / scalar). Several related named outputs: a frozen dataclass defined next to the function (one field per output, its unit in a trailing comment), never a dict. One entry per item (e.g. per target) is a tuple of a smaller frozen dataclass; a value that can be absent is `float | None`, not NaN. An API model that reports such a result reads it with `Model.model_validate(obj, from_attributes=True)`, with a test that the model's fields are fields of the dataclass. Example: `RawDataGrid`, `TargetIllumination` and `RawData` in `stages/raw_data.py`. The 7 stages that still return a dict are converted next (maintainability Plan 3); do not copy them.
 - Stages and pipelines are declarative compositions in `stages/` and `pipelines/`; they contain no math of their own.
 
 ## Test pattern

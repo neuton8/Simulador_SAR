@@ -253,17 +253,17 @@ def run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
 def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:
     grid = raw_data_grid(**scenario_groups(params))
     return RawDataGridOut(
-        first_pulse=int(grid["first_pulse"]),
-        num_pulses=int(grid["num_pulses"]),
-        first_sample=int(grid["first_sample"]),
-        num_samples=int(grid["num_samples"]),
+        first_pulse=grid.first_pulse,
+        num_pulses=grid.num_pulses,
+        first_sample=grid.first_sample,
+        num_samples=grid.num_samples,
         sample_limit=limits.live_samples,
         background_limit=limits.background_samples,
-        flight_start=float(grid["flight_start"]),
-        flight_stop=float(grid["flight_stop"]),
-        auto_flight_start=float(grid["auto_flight_start"]),
-        auto_flight_stop=float(grid["auto_flight_stop"]),
-        targets=simulated_targets(params, grid),
+        flight_start=grid.flight_start,
+        flight_stop=grid.flight_stop,
+        auto_flight_start=grid.auto_flight_start,
+        auto_flight_stop=grid.auto_flight_stop,
+        targets=simulated_targets(grid),
     )
 
 

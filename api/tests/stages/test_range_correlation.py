@@ -32,13 +32,13 @@ def sub(raw):
 def beam_centre_row():
     r = raw_data(**SCENE, targets=CENTRE, pulse_rows=[ROW])
     data = ProcessingData(
-        r["data"],
-        AxisState("time", 600.0, r["first_pulse"] + ROW, 1, 1),
-        AxisState("time", FS, r["first_sample"], 1231, 1231),
+        r.data,
+        AxisState("time", 600.0, r.grid.first_pulse + ROW, 1, 1),
+        AxisState("time", FS, r.grid.first_sample, 1231, 1231),
     )
-    eta = float(r["slow_time"][0])
-    r0 = float(r["target_closest_range"][0])
-    expected = 2 * math.hypot(r0, 250.0 * eta) * FS / C - r["first_sample"]
+    eta = float(r.slow_time[0])
+    r0 = float(r.grid.targets[0].closest_range)
+    expected = 2 * math.hypot(r0, 250.0 * eta) * FS / C - r.grid.first_sample
     return data, expected
 
 

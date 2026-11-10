@@ -1,5 +1,7 @@
 """RawDataParams: the nested processing scenario and its flattening into stage keywords."""
 
+import dataclasses
+
 import pytest
 from pydantic import ValidationError
 
@@ -7,8 +9,8 @@ from bodies import nest
 from sar_sim.core.blocks import list_blocks
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.scenario import Antenna, Chirp, Flight, Hardware, Platform, PointTarget
-from sar_sim.schemas.raw_data import RawDataParams, scenario_groups
-from sar_sim.stages.raw_data import raw_data_grid
+from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut, scenario_groups, simulated_targets
+from sar_sim.stages.raw_data import TargetIllumination, raw_data_grid
 
 SCENARIO = {
     "altitude": 10e3,
@@ -81,6 +83,32 @@ def test_rejected(body):
 
 def test_grid_of_the_default_body():
     grid = raw_data_grid(**scenario_groups(RawDataParams.model_validate(BODY)))
-    assert grid["num_pulses"] == 4591
-    assert grid["num_samples"] == 1231
-    assert grid["target_rcs"][0] == 5.0
+    assert grid.num_pulses == 4591
+    assert grid.num_samples == 1231
+    assert grid.targets[0].rcs == 5.0
+
+
+def test_api_target_fields_are_target_illumination_fields():
+    # simulated_targets reads RawTargetOut by attribute name, so each API field must exist there
+    names = {f.name for f in dataclasses.fields(TargetIllumination)}
+    assert set(RawTargetOut.model_fields) <= names
+
+
+def test_simulated_targets_read_the_grid():
+    grid = raw_data_grid(**scenario_groups(RawDataParams.model_validate(BODY)))
+    (out,) = simulated_targets(grid)
+    t = grid.targets[0]
+    assert out.rcs == 5.0
+    assert out.cross_track == 0.0
+    assert out.closest_range == t.closest_range
+    assert out.aperture_fraction == 1.0
+    assert out.received_power == t.received_power
+    assert out.received_power is not None and out.received_power > 0
+
+
+def test_simulated_targets_of_a_normalized_grid_have_no_budget():
+    params = RawDataParams.model_validate({**BODY, "radiometry": "normalized"})
+    (out,) = simulated_targets(raw_data_grid(**scenario_groups(params)))
+    assert out.received_power is None
+    assert out.snr_in is None
+    assert out.image_snr is None

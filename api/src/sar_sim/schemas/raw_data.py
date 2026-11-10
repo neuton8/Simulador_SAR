@@ -1,13 +1,12 @@
 """Scenario (raw data model) and simulated-target models of the processing graph."""
 
-import math
-from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from sar_sim.core.scenario import Antenna, Chirp, Flight, Hardware, Platform, PointTarget
 from sar_sim.schemas.link_budget import Radiometry
+from sar_sim.stages.raw_data import RawDataGrid
 
 
 class RawDataParams(BaseModel, frozen=True):
@@ -27,6 +26,8 @@ class RawDataParams(BaseModel, frozen=True):
     flight: Flight | None = None
 
 
+# simulated_targets reads every field below by name from a TargetIllumination of the grid; a field
+# added here must exist there (tests/schemas/test_raw_data.py checks it).
 class RawTargetOut(BaseModel):
     """A simulated target. Lengths in m, times in s, angle in rad."""
 
@@ -81,31 +82,6 @@ def scenario_groups(params: RawDataParams) -> dict[str, Any]:
     }
 
 
-def _optional(value: float) -> float | None:
-    """``value``, or None when it is NaN (a budget the normalized radiometry does not have)."""
-    return None if math.isnan(value) else float(value)
-
-
-def simulated_targets(params: RawDataParams, grid: Mapping[str, Any]) -> list[RawTargetOut]:
-    """Each target of `params` with its geometry and illumination from `raw_data_grid`."""
-    return [
-        RawTargetOut(
-            along_track=t.along_track,
-            cross_track=t.cross_track,
-            amplitude=t.amplitude,
-            rcs=t.rcs,
-            ground_range=float(grid["target_ground_range"][i]),
-            closest_range=float(grid["target_closest_range"][i]),
-            zero_doppler_time=float(grid["target_zero_doppler_time"][i]),
-            beam_center_time=float(grid["target_beam_center_time"][i]),
-            elevation_angle=float(grid["target_elevation_angle"][i]),
-            elevation_weight=float(grid["target_elevation_weight"][i]),
-            illumination_start=float(grid["target_illumination_start"][i]),
-            illumination_end=float(grid["target_illumination_end"][i]),
-            aperture_fraction=float(grid["target_aperture_fraction"][i]),
-            received_power=_optional(grid["target_received_power"][i]),
-            snr_in=_optional(grid["target_snr_in"][i]),
-            image_snr=_optional(grid["target_image_snr"][i]),
-        )
-        for i, t in enumerate(params.targets)
-    ]
+def simulated_targets(grid: RawDataGrid) -> list[RawTargetOut]:
+    """Each target of the grid as the API reports it, read field by field by name."""
+    return [RawTargetOut.model_validate(t, from_attributes=True) for t in grid.targets]
