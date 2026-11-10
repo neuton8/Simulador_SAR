@@ -8,6 +8,7 @@ import pytest
 
 import sar_sim.background.worker as worker_module
 import sar_sim.core.blocks as blocks_module
+from bodies import nest
 from sar_sim.background.store import NodeStore
 from sar_sim.background.worker import run_job
 from sar_sim.core.blocks import get_block
@@ -77,7 +78,7 @@ def _limits(**overrides):
 
 def _job(disk_tmp, nodes, store=None, limits=None, scenario=SCENARIO):
     """Run a job inline; returns its final status and the store."""
-    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
+    request = ProcessingRequest.model_validate({"scenario": nest(scenario), "nodes": nodes})
     store = store or NodeStore(disk_tmp / "store", None)
     status_path = disk_tmp / "status.json"
     limits_json = json.dumps(dataclasses.asdict(limits or _limits()))
@@ -86,13 +87,13 @@ def _job(disk_tmp, nodes, store=None, limits=None, scenario=SCENARIO):
 
 
 def _keys(nodes, scenario=SCENARIO):
-    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
+    request = ProcessingRequest.model_validate({"scenario": nest(scenario), "nodes": nodes})
     return graph_order(request)[1]
 
 
 def _live(nodes, scenario=SCENARIO):
     """Evaluate every node of the graph in memory, as the live mode does."""
-    request = ProcessingRequest.model_validate({"scenario": scenario, "nodes": nodes})
+    request = ProcessingRequest.model_validate({"scenario": nest(scenario), "nodes": nodes})
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
     fields = stage_fields(request.scenario) | {
@@ -117,7 +118,7 @@ class TestChain:
         assert status.started_at is not None
         assert status.finished_at is not None
         assert status.request_key == request_key(
-            ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": CHAIN})
+            ProcessingRequest.model_validate({"scenario": nest(SCENARIO), "nodes": CHAIN})
         )
         assert store.num_nodes() == 4
 

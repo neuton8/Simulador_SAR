@@ -1,14 +1,12 @@
 """Request and response models of the scene geometry stage."""
 
 import math
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from sar_sim.core.scenario import ArrayTaper, BeamPatternName
 from sar_sim.primitives.echo.array import MAX_ARRAY_ELEMENTS
-
-BeamPatternName = Literal["sinc2", "array"]
-ArrayTaper = Literal["uniform", "taylor", "chebyshev", "kaiser", "hamming", "hann", "custom"]
 
 
 class ArrayPlaneParams(BaseModel, frozen=True):

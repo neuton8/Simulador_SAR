@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import sar_sim.routers.processing as processing_module
+from bodies import nest
 from sar_sim.background.manager import JobManager
 from sar_sim.background.store import NodeStore
 from sar_sim.background.worker import run_job
@@ -69,7 +70,7 @@ def store(disk_tmp, monkeypatch):
 
 
 def _body(nodes, scenario=SCENARIO, **extra):
-    return {"scenario": scenario, "nodes": nodes, **extra}
+    return {"scenario": nest(scenario), "nodes": nodes, **extra}
 
 
 def _run(nodes, scenario=SCENARIO):
@@ -117,7 +118,7 @@ class TestLiveMode:
         assert all(n["status"] == "done" for n in data["nodes"])
 
     def test_raw_data_grid_reports_the_background_limit(self):
-        response = client.post("/stages/raw_data_grid", json=SCENARIO)
+        response = client.post("/stages/raw_data_grid", json=nest(SCENARIO))
         assert response.status_code == 200
         assert response.json()["sample_limit"] == 2**24
         assert response.json()["background_limit"] == 2**26

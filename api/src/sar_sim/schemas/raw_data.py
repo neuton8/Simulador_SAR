@@ -1,45 +1,31 @@
 """Scenario (raw data model) and simulated-target models of the processing graph."""
 
+import dataclasses
 import math
 from collections.abc import Mapping
-from typing import Any, Self
+from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
-from sar_sim.schemas.link_budget import HardwareParams, Radiometry
-from sar_sim.schemas.scene import AcquisitionParams
-
-
-class PointTarget(BaseModel, frozen=True):
-    """A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude."""
-
-    along_track: float = Field(ge=-1e5, le=1e5, allow_inf_nan=False)
-    cross_track: float = Field(ge=-1e5, le=1e5, allow_inf_nan=False)
-    amplitude: float = Field(1.0, gt=0, le=1e3, allow_inf_nan=False)
-    rcs: float = Field(10.0, gt=0, le=1e6, allow_inf_nan=False)  # m^2, radar_equation
+from sar_sim.core.scenario import Antenna, Chirp, Flight, Hardware, Platform, PointTarget
+from sar_sim.schemas.link_budget import Radiometry
 
 
-class RawDataParams(AcquisitionParams, HardwareParams, frozen=True):
-    """Parameters of the ``raw_data`` stage (SI units, angles in rad).
+class RawDataParams(BaseModel, frozen=True):
+    """Scenario of the raw data stages, grouped as the workspaces set it (SI units, angles in rad).
 
-    ``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses
-    are recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the
-    unitless amplitude (``normalized``) or the radar equation with the hardware parameters
-    (``radar_equation``).
+    ``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.
+    ``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with
+    ``hardware`` (``radar_equation``).
     """
 
+    platform: Platform
+    antenna: Antenna
+    chirp: Chirp
+    hardware: Hardware = Field(default_factory=Hardware)
     radiometry: Radiometry = "normalized"
     targets: list[PointTarget] = Field(min_length=1, max_length=16)
-    flight_start: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)
-    flight_stop: float | None = Field(None, ge=-1e6, le=1e6, allow_inf_nan=False)
-
-    @model_validator(mode="after")
-    def _check_flight(self) -> Self:
-        if (self.flight_start is None) != (self.flight_stop is None):
-            raise ValueError("Set both flight_start and flight_stop, or neither.")
-        if self.flight_start is not None and self.flight_stop <= self.flight_start:
-            raise ValueError("flight_stop must be > flight_start.")
-        return self
+    flight: Flight | None = None
 
 
 class RawTargetOut(BaseModel):
@@ -80,11 +66,22 @@ class RawDataGridOut(BaseModel):
 
 
 def stage_fields(params: RawDataParams) -> dict[str, Any]:
-    """Keyword arguments of the raw data stages, with targets as (x, y, amplitude) tuples."""
-    targets = [(t.along_track, t.cross_track, t.amplitude) for t in params.targets]
-    return params.model_dump(exclude={"targets"}) | {
-        "targets": targets,
+    """Keyword arguments of the raw data stages: the groups flattened, targets as tuples.
+
+    Targets become ``(along_track, cross_track, amplitude)`` tuples plus ``target_rcs``; the
+    flight becomes ``flight_start`` / ``flight_stop`` (both None for Auto).
+    """
+    flight = params.flight
+    return {
+        **dataclasses.asdict(params.platform),
+        **dataclasses.asdict(params.antenna),
+        **dataclasses.asdict(params.chirp),
+        **dataclasses.asdict(params.hardware),
+        "radiometry": params.radiometry,
+        "targets": [(t.along_track, t.cross_track, t.amplitude) for t in params.targets],
         "target_rcs": [t.rcs for t in params.targets],
+        "flight_start": None if flight is None else flight.start,
+        "flight_stop": None if flight is None else flight.stop,
     }
 
 

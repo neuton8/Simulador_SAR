@@ -1,6 +1,55 @@
 {
   "components": {
     "schemas": {
+      "Antenna": {
+        "description": "Carrier and antenna: an ideal aperture L_a x W_a, or a phased array of that size.",
+        "properties": {
+          "antenna_height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Height",
+            "type": "number"
+          },
+          "antenna_length": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Antenna Length",
+            "type": "number"
+          },
+          "array": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArrayAntenna"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "beam_pattern": {
+            "default": "sinc2",
+            "enum": [
+              "sinc2",
+              "array"
+            ],
+            "title": "Beam Pattern",
+            "type": "string"
+          },
+          "carrier_frequency": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Carrier Frequency",
+            "type": "number"
+          }
+        },
+        "required": [
+          "carrier_frequency",
+          "antenna_length",
+          "antenna_height"
+        ],
+        "title": "Antenna",
+        "type": "object"
+      },
       "AntennaDesignOut": {
         "description": "Antenna design report; directivity in dBi (aperture formula, information only).",
         "properties": {
@@ -451,6 +500,23 @@
         "title": "ArgumentOut",
         "type": "object"
       },
+      "ArrayAntenna": {
+        "description": "Separable planar phased array: its azimuth and elevation planes.",
+        "properties": {
+          "azimuth": {
+            "$ref": "#/components/schemas/ArrayPlane"
+          },
+          "elevation": {
+            "$ref": "#/components/schemas/ArrayPlane"
+          }
+        },
+        "required": [
+          "azimuth",
+          "elevation"
+        ],
+        "title": "ArrayAntenna",
+        "type": "object"
+      },
       "ArrayAntennaParams": {
         "description": "Separable planar phased array: its azimuth and elevation planes.",
         "properties": {
@@ -466,6 +532,81 @@
           "elevation"
         ],
         "title": "ArrayAntennaParams",
+        "type": "object"
+      },
+      "ArrayPlane": {
+        "description": "One plane of a phased array: N elements spaced d (m), weighted by a taper.",
+        "properties": {
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "num_elements": {
+            "ge": 1,
+            "le": 1024,
+            "title": "Num Elements",
+            "type": "integer"
+          },
+          "sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Sidelobe Level",
+            "type": "number"
+          },
+          "spacing": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Spacing",
+            "type": "number"
+          },
+          "taper": {
+            "default": "uniform",
+            "enum": [
+              "uniform",
+              "taylor",
+              "chebyshev",
+              "kaiser",
+              "hamming",
+              "hann",
+              "custom"
+            ],
+            "title": "Taper",
+            "type": "string"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "ge": 1,
+            "le": 20,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1000.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "maxItems": 1024,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          }
+        },
+        "required": [
+          "num_elements",
+          "spacing"
+        ],
+        "title": "ArrayPlane",
         "type": "object"
       },
       "ArrayPlaneParams": {
@@ -908,6 +1049,34 @@
         "title": "ChipAxisOut",
         "type": "object"
       },
+      "Chirp": {
+        "description": "The transmitted chirp and its sampling: the Signal workspace.",
+        "properties": {
+          "chirp_rate": {
+            "title": "Chirp Rate",
+            "type": "number"
+          },
+          "pulse_duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.001,
+            "title": "Pulse Duration",
+            "type": "number"
+          },
+          "sampling_rate": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
+            "title": "Sampling Rate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pulse_duration",
+          "chirp_rate",
+          "sampling_rate"
+        ],
+        "title": "Chirp",
+        "type": "object"
+      },
       "DomainsOut": {
         "description": "Domain of each axis of a processing matrix (None: any or unchanged).",
         "properties": {
@@ -1052,6 +1221,29 @@
         "title": "EvaluatedValueOut",
         "type": "object"
       },
+      "Flight": {
+        "description": "Platform along-track interval recorded, x_a to x_b (m); a missing flight is Auto.",
+        "properties": {
+          "start": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Start",
+            "type": "number"
+          },
+          "stop": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Stop",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "stop"
+        ],
+        "title": "Flight",
+        "type": "object"
+      },
       "GpuOut": {
         "description": "One GPU; memory in bytes and utilization in [0, 1], None when the driver does not say.",
         "properties": {
@@ -1133,6 +1325,48 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Hardware": {
+        "description": "Transmitter, receiver and propagation of the link budget (losses and noise in dB).",
+        "properties": {
+          "antenna_temperature": {
+            "default": 290.0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Antenna Temperature",
+            "type": "number"
+          },
+          "atmospheric_attenuation": {
+            "default": 1.3e-05,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Atmospheric Attenuation",
+            "type": "number"
+          },
+          "noise_figure": {
+            "default": 3.0,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Noise Figure",
+            "type": "number"
+          },
+          "system_loss": {
+            "default": 3.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "System Loss",
+            "type": "number"
+          },
+          "transmit_power": {
+            "default": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Transmit Power",
+            "type": "number"
+          }
+        },
+        "title": "Hardware",
         "type": "object"
       },
       "ImageOut": {
@@ -2644,8 +2878,52 @@
         "title": "PipelineOut",
         "type": "object"
       },
+      "Platform": {
+        "description": "Platform, pointing and pulse rate: the Scene workspace.",
+        "properties": {
+          "altitude": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Altitude",
+            "type": "number"
+          },
+          "look_angle": {
+            "exclusiveMaximum": 1.5707963267948966,
+            "exclusiveMinimum": 0.0,
+            "title": "Look Angle",
+            "type": "number"
+          },
+          "prf": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Prf",
+            "type": "number"
+          },
+          "squint": {
+            "maximum": 0.7853981633974483,
+            "minimum": -0.7853981633974483,
+            "title": "Squint",
+            "type": "number"
+          },
+          "velocity": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Velocity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "altitude",
+          "look_angle",
+          "squint",
+          "velocity",
+          "prf"
+        ],
+        "title": "Platform",
+        "type": "object"
+      },
       "PointTarget": {
-        "description": "A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude.",
+        "description": "A point target as offsets (m) from the scene centre (0, G), its amplitude and its RCS.",
         "properties": {
           "along_track": {
             "maximum": 100000.0,
@@ -3543,119 +3821,29 @@
         "type": "object"
       },
       "RawDataParams": {
-        "description": "Parameters of the ``raw_data`` stage (SI units, angles in rad).\n\n``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses\nare recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the\nunitless amplitude (``normalized``) or the radar equation with the hardware parameters\n(``radar_equation``).",
+        "description": "Scenario of the raw data stages, grouped as the workspaces set it (SI units, angles in rad).\n\n``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.\n``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with\n``hardware`` (``radar_equation``).",
         "properties": {
-          "altitude": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 1000000.0,
-            "title": "Altitude",
-            "type": "number"
+          "antenna": {
+            "$ref": "#/components/schemas/Antenna"
           },
-          "antenna_height": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 100.0,
-            "title": "Antenna Height",
-            "type": "number"
+          "chirp": {
+            "$ref": "#/components/schemas/Chirp"
           },
-          "antenna_length": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 100.0,
-            "title": "Antenna Length",
-            "type": "number"
-          },
-          "antenna_temperature": {
-            "default": 290.0,
-            "maximum": 10000.0,
-            "minimum": 0.0,
-            "title": "Antenna Temperature",
-            "type": "number"
-          },
-          "array": {
+          "flight": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ArrayAntennaParams"
+                "$ref": "#/components/schemas/Flight"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "atmospheric_attenuation": {
-            "default": 1.3e-05,
-            "maximum": 0.01,
-            "minimum": 0.0,
-            "title": "Atmospheric Attenuation",
-            "type": "number"
+          "hardware": {
+            "$ref": "#/components/schemas/Hardware"
           },
-          "beam_pattern": {
-            "default": "sinc2",
-            "enum": [
-              "sinc2",
-              "array"
-            ],
-            "title": "Beam Pattern",
-            "type": "string"
-          },
-          "carrier_frequency": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 100000000000.0,
-            "title": "Carrier Frequency",
-            "type": "number"
-          },
-          "chirp_rate": {
-            "title": "Chirp Rate",
-            "type": "number"
-          },
-          "flight_start": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": -1000000.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flight Start"
-          },
-          "flight_stop": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": -1000000.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flight Stop"
-          },
-          "look_angle": {
-            "exclusiveMaximum": 1.5707963267948966,
-            "exclusiveMinimum": 0.0,
-            "title": "Look Angle",
-            "type": "number"
-          },
-          "noise_figure": {
-            "default": 3.0,
-            "maximum": 30.0,
-            "minimum": 0.0,
-            "title": "Noise Figure",
-            "type": "number"
-          },
-          "prf": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 100000.0,
-            "title": "Prf",
-            "type": "number"
-          },
-          "pulse_duration": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 0.001,
-            "title": "Pulse Duration",
-            "type": "number"
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
           },
           "radiometry": {
             "default": "normalized",
@@ -3666,25 +3854,6 @@
             "title": "Radiometry",
             "type": "string"
           },
-          "sampling_rate": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000000.0,
-            "title": "Sampling Rate",
-            "type": "number"
-          },
-          "squint": {
-            "maximum": 0.7853981633974483,
-            "minimum": -0.7853981633974483,
-            "title": "Squint",
-            "type": "number"
-          },
-          "system_loss": {
-            "default": 3.0,
-            "maximum": 60.0,
-            "minimum": 0.0,
-            "title": "System Loss",
-            "type": "number"
-          },
           "targets": {
             "items": {
               "$ref": "#/components/schemas/PointTarget"
@@ -3693,33 +3862,12 @@
             "minItems": 1,
             "title": "Targets",
             "type": "array"
-          },
-          "transmit_power": {
-            "default": 1000.0,
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000.0,
-            "title": "Transmit Power",
-            "type": "number"
-          },
-          "velocity": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000.0,
-            "title": "Velocity",
-            "type": "number"
           }
         },
         "required": [
-          "carrier_frequency",
-          "antenna_length",
-          "antenna_height",
-          "altitude",
-          "look_angle",
-          "squint",
-          "velocity",
-          "prf",
-          "pulse_duration",
-          "chirp_rate",
-          "sampling_rate",
+          "platform",
+          "antenna",
+          "chirp",
           "targets"
         ],
         "title": "RawDataParams",

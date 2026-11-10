@@ -398,6 +398,25 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Antenna
+         * @description Carrier and antenna: an ideal aperture L_a x W_a, or a phased array of that size.
+         */
+        Antenna: {
+            /** Antenna Height */
+            antenna_height: number;
+            /** Antenna Length */
+            antenna_length: number;
+            array?: components["schemas"]["ArrayAntenna"] | null;
+            /**
+             * Beam Pattern
+             * @default sinc2
+             * @enum {string}
+             */
+            beam_pattern: "sinc2" | "array";
+            /** Carrier Frequency */
+            carrier_frequency: number;
+        };
+        /**
          * AntennaDesignOut
          * @description Antenna design report; directivity in dBi (aperture formula, information only).
          */
@@ -541,12 +560,53 @@ export interface components {
             unit: string | null;
         };
         /**
+         * ArrayAntenna
+         * @description Separable planar phased array: its azimuth and elevation planes.
+         */
+        ArrayAntenna: {
+            azimuth: components["schemas"]["ArrayPlane"];
+            elevation: components["schemas"]["ArrayPlane"];
+        };
+        /**
          * ArrayAntennaParams
          * @description Separable planar phased array: its azimuth and elevation planes.
          */
         ArrayAntennaParams: {
             azimuth: components["schemas"]["ArrayPlaneParams"];
             elevation: components["schemas"]["ArrayPlaneParams"];
+        };
+        /**
+         * ArrayPlane
+         * @description One plane of a phased array: N elements spaced d (m), weighted by a taper.
+         */
+        ArrayPlane: {
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /** Num Elements */
+            num_elements: number;
+            /**
+             * Sidelobe Level
+             * @default 30
+             */
+            sidelobe_level: number;
+            /** Spacing */
+            spacing: number;
+            /**
+             * Taper
+             * @default uniform
+             * @enum {string}
+             */
+            taper: "uniform" | "taylor" | "chebyshev" | "kaiser" | "hamming" | "hann" | "custom";
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /** Weights */
+            weights?: number[] | null;
         };
         /**
          * ArrayPlaneParams
@@ -771,6 +831,18 @@ export interface components {
             step: number;
         };
         /**
+         * Chirp
+         * @description The transmitted chirp and its sampling: the Signal workspace.
+         */
+        Chirp: {
+            /** Chirp Rate */
+            chirp_rate: number;
+            /** Pulse Duration */
+            pulse_duration: number;
+            /** Sampling Rate */
+            sampling_rate: number;
+        };
+        /**
          * DomainsOut
          * @description Domain of each axis of a processing matrix (None: any or unchanged).
          */
@@ -820,6 +892,16 @@ export interface components {
             value: number | null;
         };
         /**
+         * Flight
+         * @description Platform along-track interval recorded, x_a to x_b (m); a missing flight is Auto.
+         */
+        Flight: {
+            /** Start */
+            start: number;
+            /** Stop */
+            stop: number;
+        };
+        /**
          * GpuOut
          * @description One GPU; memory in bytes and utilization in [0, 1], None when the driver does not say.
          */
@@ -846,6 +928,37 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Hardware
+         * @description Transmitter, receiver and propagation of the link budget (losses and noise in dB).
+         */
+        Hardware: {
+            /**
+             * Antenna Temperature
+             * @default 290
+             */
+            antenna_temperature: number;
+            /**
+             * Atmospheric Attenuation
+             * @default 0.000013
+             */
+            atmospheric_attenuation: number;
+            /**
+             * Noise Figure
+             * @default 3
+             */
+            noise_figure: number;
+            /**
+             * System Loss
+             * @default 3
+             */
+            system_loss: number;
+            /**
+             * Transmit Power
+             * @default 1000
+             */
+            transmit_power: number;
         };
         /**
          * ImageOut
@@ -1420,8 +1533,24 @@ export interface components {
             title: string;
         };
         /**
+         * Platform
+         * @description Platform, pointing and pulse rate: the Scene workspace.
+         */
+        Platform: {
+            /** Altitude */
+            altitude: number;
+            /** Look Angle */
+            look_angle: number;
+            /** Prf */
+            prf: number;
+            /** Squint */
+            squint: number;
+            /** Velocity */
+            velocity: number;
+        };
+        /**
          * PointTarget
-         * @description A point target as offsets (m) from the scene centre ``(0, G)`` and its amplitude.
+         * @description A point target as offsets (m) from the scene centre (0, G), its amplitude and its RCS.
          */
         PointTarget: {
             /** Along Track */
@@ -1838,80 +1967,26 @@ export interface components {
         };
         /**
          * RawDataParams
-         * @description Parameters of the ``raw_data`` stage (SI units, angles in rad).
+         * @description Scenario of the raw data stages, grouped as the workspaces set it (SI units, angles in rad).
          *
-         *     ``flight_start``/``flight_stop``: platform along-track positions (m) between which pulses
-         *     are recorded; both None (Auto) covers every target's main lobe. ``radiometry`` picks the
-         *     unitless amplitude (``normalized``) or the radar equation with the hardware parameters
-         *     (``radar_equation``).
+         *     ``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.
+         *     ``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with
+         *     ``hardware`` (``radar_equation``).
          */
         RawDataParams: {
-            /** Altitude */
-            altitude: number;
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            /**
-             * Antenna Temperature
-             * @default 290
-             */
-            antenna_temperature: number;
-            array?: components["schemas"]["ArrayAntennaParams"] | null;
-            /**
-             * Atmospheric Attenuation
-             * @default 0.000013
-             */
-            atmospheric_attenuation: number;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @enum {string}
-             */
-            beam_pattern: "sinc2" | "array";
-            /** Carrier Frequency */
-            carrier_frequency: number;
-            /** Chirp Rate */
-            chirp_rate: number;
-            /** Flight Start */
-            flight_start?: number | null;
-            /** Flight Stop */
-            flight_stop?: number | null;
-            /** Look Angle */
-            look_angle: number;
-            /**
-             * Noise Figure
-             * @default 3
-             */
-            noise_figure: number;
-            /** Prf */
-            prf: number;
-            /** Pulse Duration */
-            pulse_duration: number;
+            antenna: components["schemas"]["Antenna"];
+            chirp: components["schemas"]["Chirp"];
+            flight?: components["schemas"]["Flight"] | null;
+            hardware?: components["schemas"]["Hardware"];
+            platform: components["schemas"]["Platform"];
             /**
              * Radiometry
              * @default normalized
              * @enum {string}
              */
             radiometry: "normalized" | "radar_equation";
-            /** Sampling Rate */
-            sampling_rate: number;
-            /** Squint */
-            squint: number;
-            /**
-             * System Loss
-             * @default 3
-             */
-            system_loss: number;
             /** Targets */
             targets: components["schemas"]["PointTarget"][];
-            /**
-             * Transmit Power
-             * @default 1000
-             */
-            transmit_power: number;
-            /** Velocity */
-            velocity: number;
         };
         /**
          * RawTargetOut

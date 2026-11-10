@@ -1,4 +1,5 @@
 import type {
+  Chirp,
   FilterDesign,
   PhaseErrorParams,
   PointTargetParams,
@@ -49,11 +50,18 @@ export const FILTER_DESIGNS: readonly FilterDesign[] = ["replica", "analytic"];
 export const CHIP_SIZES: readonly number[] = [16, 32, 64, 128];
 export const UPSAMPLE_FACTORS: readonly number[] = [8, 16, 32];
 
-export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {
+/** The chirp group: pulse duration, chirp rate and sampling rate (SI). */
+export function toChirpBody(ui: SignalUiParams): Chirp {
   return {
     pulse_duration: toSI("pulse_duration", ui.pulseDurationUs),
     chirp_rate: toSI("chirp_rate", ui.chirpRateMHzPerUs),
     sampling_rate: toSI("sampling_rate", ui.samplingRateMHz),
+  };
+}
+
+export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {
+  return {
+    ...toChirpBody(ui),
     window: ui.window,
     kaiser_beta: ui.kaiserBeta,
     taylor_nbar: ui.taylorNbar,

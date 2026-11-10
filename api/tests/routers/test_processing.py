@@ -7,6 +7,7 @@ import typing
 import pytest
 from fastapi.testclient import TestClient
 
+from bodies import nest
 from sar_sim.core.blocks import list_blocks
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
@@ -94,7 +95,7 @@ def clear_caches():
 
 
 def _run(nodes, scenario=SCENARIO):
-    return client.post("/processing/run", json={"scenario": scenario, "nodes": nodes})
+    return client.post("/processing/run", json={"scenario": nest(scenario), "nodes": nodes})
 
 
 def _by_id(response):
@@ -104,7 +105,7 @@ def _by_id(response):
 def _image(node, nodes=CHAIN, scenario=SCENARIO, **extra):
     return client.post(
         "/processing/image",
-        json={"scenario": scenario, "nodes": nodes, "node": node, **extra},
+        json={"scenario": nest(scenario), "nodes": nodes, "node": node, **extra},
     )
 
 
@@ -561,7 +562,7 @@ class TestNoise:
         response = _run([NOISY])
         assert response.status_code == 422
         assert "radar_equation" in response.text
-        jobs = client.post("/processing/jobs", json={"scenario": SCENARIO, "nodes": [NOISY]})
+        jobs = client.post("/processing/jobs", json={"scenario": nest(SCENARIO), "nodes": [NOISY]})
         assert jobs.status_code == 422
 
     def test_noise_power(self):

@@ -5,6 +5,7 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
+from bodies import nest
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
@@ -170,13 +171,15 @@ def _targets(targets):
 
 def _body(name):
     scene, targets, _, _ = PRESETS[name]
-    return {
-        "beam_pattern": "sinc2",
-        **scene,
-        **HARDWARE[name],
-        "radiometry": "radar_equation",
-        "targets": _targets(targets),
-    }
+    return nest(
+        {
+            "beam_pattern": "sinc2",
+            **scene,
+            **HARDWARE[name],
+            "radiometry": "radar_equation",
+            "targets": _targets(targets),
+        }
+    )
 
 
 @pytest.fixture(autouse=True)

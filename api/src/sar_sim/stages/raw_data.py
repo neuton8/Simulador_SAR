@@ -8,7 +8,21 @@ import numpy as np
 import scipy.fft
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, block
+from sar_sim.core.quantity import field_param, params_of
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import (
+    DEFAULT_ANTENNA_TEMPERATURE,
+    DEFAULT_ATMOSPHERIC_ATTENUATION,
+    DEFAULT_NOISE_FIGURE,
+    DEFAULT_SYSTEM_LOSS,
+    DEFAULT_TRANSMIT_POWER,
+    Antenna,
+    Chirp,
+    Flight,
+    Hardware,
+    Platform,
+    PointTarget,
+)
 from sar_sim.primitives.echo.antenna import (
     antenna_directivity,
     antenna_planes,
@@ -63,14 +77,7 @@ from sar_sim.primitives.geometry.targets import (
 from sar_sim.primitives.processing.presum import presum_filter, presum_lines, presum_window
 from sar_sim.primitives.signal.chirp import chirp
 from sar_sim.primitives.signal.parameters import bandwidth, time_bandwidth_product
-from sar_sim.stages.link_budget import (
-    DEFAULT_ANTENNA_TEMPERATURE,
-    DEFAULT_ATMOSPHERIC_ATTENUATION,
-    DEFAULT_NOISE_FIGURE,
-    DEFAULT_SYSTEM_LOSS,
-    DEFAULT_TRANSMIT_POWER,
-    RADIOMETRIES,
-)
+from sar_sim.stages.link_budget import RADIOMETRIES
 
 MAX_TARGETS = 16
 MAX_RAW_SAMPLES = 2**24
@@ -81,24 +88,16 @@ PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
 MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
 NOISE_CHUNK_SAMPLES = 2**20  # noise samples drawn and filtered at once
 
+SCENE_PARAMS: tuple[Param, ...] = (
+    *params_of(Platform, Antenna, Chirp),
+    Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
+    *params_of(Flight),
+)
+
 RADIOMETRY_PARAMS: tuple[Param, ...] = (
     Param("radiometry", unit="", description="normalized (unitless A_0) or radar_equation"),
-    Param("target_rcs", unit="m^2", symbol="\\sigma", description="RCS of each target"),
-    Param("transmit_power", unit="W", symbol="P_t", description="peak transmit power"),
-    Param("system_loss", unit="dB", symbol="L_s", description="system loss"),
-    Param(
-        "atmospheric_attenuation",
-        unit="dB/m",
-        symbol="\\alpha",
-        description="one-way specific attenuation of the medium",
-    ),
-    Param("noise_figure", unit="dB", symbol="F", description="receiver noise figure"),
-    Param(
-        "antenna_temperature",
-        unit="K",
-        symbol="T_{ant}",
-        description="antenna noise temperature",
-    ),
+    field_param(PointTarget, "rcs"),
+    *params_of(Hardware),
 )
 
 NOISE_PARAMS: tuple[Param, ...] = (
@@ -301,36 +300,7 @@ PRESUM_STEP = Step(
     name="raw_data_grid",
     title="Raw data grid",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
-        Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
-        Param(
-            "flight_start",
-            unit="m",
-            symbol="x_a",
-            description="platform x where recording starts (None = auto)",
-        ),
-        Param(
-            "flight_stop",
-            unit="m",
-            symbol="x_b",
-            description="platform x where recording stops (None = auto)",
-        ),
+        *SCENE_PARAMS,
         *RADIOMETRY_PARAMS,
     ],
     primitives=[
@@ -679,36 +649,7 @@ def raw_data_grid(
     name="raw_data",
     title="Raw data",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
-        Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
-        Param(
-            "flight_start",
-            unit="m",
-            symbol="x_a",
-            description="platform x where recording starts (None = auto)",
-        ),
-        Param(
-            "flight_stop",
-            unit="m",
-            symbol="x_b",
-            description="platform x where recording stops (None = auto)",
-        ),
+        *SCENE_PARAMS,
         Param("pulse_rows", unit="", description="rows (pulse indices into the grid) to compute"),
         Param(
             "sample_grid",
@@ -1135,36 +1076,7 @@ def raw_output_rows(
     name="raw_data_source",
     title="Raw data",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
-        Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
-        Param(
-            "flight_start",
-            unit="m",
-            symbol="x_a",
-            description="platform x where recording starts (None = auto)",
-        ),
-        Param(
-            "flight_stop",
-            unit="m",
-            symbol="x_b",
-            description="platform x where recording stops (None = auto)",
-        ),
+        *SCENE_PARAMS,
         Param("presum", unit="", symbol="k", description="azimuth presum factor (1 = none)"),
         *RADIOMETRY_PARAMS,
         *NOISE_PARAMS,

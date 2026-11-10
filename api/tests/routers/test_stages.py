@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from bodies import nest
 from sar_sim.core.cache import STAGE_CACHE
 from sar_sim.main import app
 
@@ -366,25 +367,29 @@ RAW = {
 }
 
 
+def _grid(body):
+    return client.post("/stages/raw_data_grid", json=nest(body))
+
+
 class TestRawDataGrid:
     def test_radar_targets(self):
         body = {**RAW, "radiometry": "radar_equation"}
         body["targets"] = [{**RAW["targets"][0], "rcs": 10.0}]
-        target = client.post("/stages/raw_data_grid", json=body).json()["targets"][0]
+        target = _grid(body).json()["targets"][0]
         assert target["rcs"] == 10.0
         assert target["snr_in"] == pytest.approx(-15.33, abs=1e-2)
         assert target["image_snr"] == pytest.approx(47.75, abs=1e-2)
         assert target["received_power"] == pytest.approx(2.3423e-14, rel=1e-3)
 
     def test_normalized_targets_have_no_budget(self):
-        target = client.post("/stages/raw_data_grid", json=RAW).json()["targets"][0]
+        target = _grid(RAW).json()["targets"][0]
         assert target["rcs"] == 10.0
         assert target["snr_in"] is None
         assert target["received_power"] is None
         assert target["image_snr"] is None
 
     def test_auto(self):
-        response = client.post("/stages/raw_data_grid", json=RAW)
+        response = _grid(RAW)
         assert response.status_code == 200
         data = response.json()
         assert data["num_pulses"] == 4591
@@ -396,26 +401,26 @@ class TestRawDataGrid:
 
     def test_partial_flight(self):
         body = {**RAW, "flight_start": -1000.0, "flight_stop": 433.0}
-        data = client.post("/stages/raw_data_grid", json=body).json()
+        data = _grid(body).json()
         assert data["num_pulses"] == 3440
         assert data["flight_start"] == -1000.0
         assert data["targets"][0]["aperture_fraction"] == pytest.approx(0.7494, abs=1e-3)
 
     def test_flight_without_a_lit_pulse(self):
         body = {**RAW, "flight_start": 1000.0, "flight_stop": 2000.0}
-        response = client.post("/stages/raw_data_grid", json=body)
+        response = _grid(body)
         assert response.status_code == 422
         assert "not illuminated during the flight" in response.json()["detail"]
 
     def test_one_flight_bound(self):
-        response = client.post("/stages/raw_data_grid", json={**RAW, "flight_start": 0.0})
+        response = _grid({**RAW, "flight_start": 0.0})
         assert response.status_code == 422
-        assert "Set both" in response.text
+        assert any(e["loc"][-1] == "stop" for e in response.json()["detail"])
 
     def test_flight_order(self):
         body = {**RAW, "flight_start": 100.0, "flight_stop": 100.0}
-        assert client.post("/stages/raw_data_grid", json=body).status_code == 422
+        assert _grid(body).status_code == 422
 
     def test_target_outside_the_footprint(self):
         body = {**RAW, "targets": [{"along_track": 0.0, "cross_track": 7000.0, "amplitude": 1.0}]}
-        assert client.post("/stages/raw_data_grid", json=body).status_code == 422
+        assert _grid(body).status_code == 422

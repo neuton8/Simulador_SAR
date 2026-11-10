@@ -5,6 +5,7 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
+from bodies import nest
 from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_SQUINT_BLOCKS
@@ -50,7 +51,7 @@ PLAIN_RDA = _chain(RDA_BLOCKS)
 
 
 def _target(scenario, nodes=SQUINT_RDA):
-    response = client.post("/processing/run", json={"scenario": scenario, "nodes": nodes})
+    response = client.post("/processing/run", json={"scenario": nest(scenario), "nodes": nodes})
     assert response.status_code == 200
     by_id = {n["id"]: n for n in response.json()["nodes"]}
     assert {n["status"] for n in by_id.values()} == {"done"}, by_id
@@ -109,7 +110,7 @@ def test_four_targets():
 @pytest.mark.slow
 def test_squint_3_degrees():
     scenario = {**DEFAULT, "squint": math.radians(3.0)}
-    plain = client.post("/processing/run", json={"scenario": scenario, "nodes": PLAIN_RDA})
+    plain = client.post("/processing/run", json={"scenario": nest(scenario), "nodes": PLAIN_RDA})
     plain_pta = {n["id"]: n for n in plain.json()["nodes"]}["pta"]
     assert plain_pta["analysis"]["targets"][0]["error"] == OUTSIDE
     (t,) = _target(scenario)
@@ -183,7 +184,7 @@ def test_two_corrections():
         {"id": "sq1", "block": "squint_correction", "input": "rc"},
         {"id": "sq2", "block": "squint_correction", "input": "sq1"},
     ]
-    response = client.post("/processing/run", json={"scenario": DEFAULT, "nodes": nodes})
+    response = client.post("/processing/run", json={"scenario": nest(DEFAULT), "nodes": nodes})
     assert response.status_code == 200
     by_id = {n["id"]: n for n in response.json()["nodes"]}
     assert by_id["sq1"]["status"] == "done"

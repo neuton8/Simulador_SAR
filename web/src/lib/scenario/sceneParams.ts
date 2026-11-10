@@ -1,4 +1,4 @@
-import type { AntennaPatternParams, SceneGeometryParams } from "@/lib/api/client";
+import type { AntennaPatternParams, Platform, SceneGeometryParams } from "@/lib/api/client";
 import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import { toSI } from "@/lib/units";
@@ -23,6 +23,17 @@ export const DEFAULT_SCENE_PARAMS: SceneUiParams = {
   lookAngleDeg: 70.5,
   squintDeg: 1,
 };
+
+/** The platform group of the raw data request: altitude, pointing, velocity and PRF (SI). */
+export function toPlatformBody(scene: SceneUiParams): Platform {
+  return {
+    altitude: toSI("altitude", scene.altitudeKm),
+    look_angle: toSI("angle", scene.lookAngleDeg),
+    squint: toSI("angle", scene.squintDeg),
+    velocity: scene.velocityMps,
+    prf: scene.prfHz,
+  };
+}
 
 /** Platform, pointing and antenna fields shared by the Scene and antenna pattern stages. */
 export function toPlatformAntennaBody(scene: SceneUiParams, antenna: AntennaUiParams) {

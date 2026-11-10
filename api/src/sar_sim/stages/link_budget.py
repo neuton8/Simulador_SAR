@@ -5,6 +5,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import (
+    DEFAULT_ANTENNA_TEMPERATURE,
+    DEFAULT_ATMOSPHERIC_ATTENUATION,
+    DEFAULT_NOISE_FIGURE,
+    DEFAULT_SYSTEM_LOSS,
+    DEFAULT_TRANSMIT_POWER,
+)
 from sar_sim.primitives.echo.antenna import antenna_directivity, antenna_planes
 from sar_sim.primitives.echo.array import aperture_directivity
 from sar_sim.primitives.echo.radiometry import (
@@ -24,11 +31,6 @@ from sar_sim.primitives.geometry.azimuth import azimuth_samples, exposure_time
 from sar_sim.primitives.signal.parameters import bandwidth, time_bandwidth_product
 
 RADIOMETRIES: tuple[str, ...] = ("normalized", "radar_equation")
-DEFAULT_TRANSMIT_POWER = 1000.0  # W, peak
-DEFAULT_SYSTEM_LOSS = 3.0  # dB
-DEFAULT_ATMOSPHERIC_ATTENUATION = 1.3e-5  # dB/m one-way (0.013 dB/km, X-band clear air)
-DEFAULT_NOISE_FIGURE = 3.0  # dB
-DEFAULT_ANTENNA_TEMPERATURE = 290.0  # K
 
 LINK_BUDGET_STEPS: tuple[Step, ...] = (
     Step(

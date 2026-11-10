@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from bodies import nest
 from sar_sim.background.manager import RESTART_MESSAGE, JobManager, JobRunningError
 from sar_sim.background.store import NodeStore
 from sar_sim.core.machine import compute_limits, read_machine
@@ -42,7 +43,7 @@ TIMEOUT = 120.0
 
 
 def _request(nodes):
-    return ProcessingRequest.model_validate({"scenario": SCENARIO, "nodes": nodes})
+    return ProcessingRequest.model_validate({"scenario": nest(SCENARIO), "nodes": nodes})
 
 
 def _limits():

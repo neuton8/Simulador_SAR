@@ -4,14 +4,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from sar_sim.schemas.scene import PlatformAntennaParams
-from sar_sim.stages.link_budget import (
+from sar_sim.core.scenario import (
     DEFAULT_ANTENNA_TEMPERATURE,
     DEFAULT_ATMOSPHERIC_ATTENUATION,
     DEFAULT_NOISE_FIGURE,
     DEFAULT_SYSTEM_LOSS,
     DEFAULT_TRANSMIT_POWER,
 )
+from sar_sim.schemas.scene import PlatformAntennaParams
 
 Radiometry = Literal["normalized", "radar_equation"]
 
