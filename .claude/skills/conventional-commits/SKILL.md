@@ -1,6 +1,6 @@
 ---
 name: conventional-commits
-description: Use when a task is finished (to post the git add and git commit commands for the user), when asked to write a commit message, or when reviewing a diff to propose commits. Applies Conventional Commits v1.0.0 rules (feat, fix, docs, chore, refactor, perf, test, build, ci, style, revert; scopes; BREAKING CHANGE) based on what the diff actually changes. Never runs git add, git commit or git push; the user runs them.
+description: Use when the user has checked a finished plan or minor change (to post the git add and git commit commands for the user), when asked to write a commit message, or when reviewing a diff to propose commits. Applies Conventional Commits v1.0.0 rules (feat, fix, docs, chore, refactor, perf, test, build, ci, style, revert; scopes; BREAKING CHANGE) based on what the diff actually changes. Never runs git add, git commit or git push; the user runs them.
 ---
 
 # Conventional Commits
@@ -152,7 +152,7 @@ Refs: #123
 
 ## When invoked
 
-When a whole plan is finished (never after each edit), or when the user says "commit this" / "write a commit message":
+When a whole plan or minor change is finished and the user has checked the result (never after each edit), or when the user says "commit this" / "write a commit message":
 
 1. The plan's changes are one commit: code, tests and docs together, with the paths and message of the plan's `## Commit` section when there is one. Never split a plan into several commits, never one commit per edit.
 2. Read the diff (Workflow step 1).
