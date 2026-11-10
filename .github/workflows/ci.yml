@@ -31,7 +31,7 @@ jobs:
       - run: uv run --locked pytest
 
   web:
-    name: Web (lint, typecheck, build, API types)
+    name: Web (lint, typecheck, test, build, API types)
     runs-on: ubuntu-latest
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -54,6 +54,8 @@ jobs:
       - run: pnpm lint
         working-directory: web
       - run: pnpm typecheck
+        working-directory: web
+      - run: pnpm test
         working-directory: web
       - run: pnpm build
         working-directory: web

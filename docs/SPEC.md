@@ -7,7 +7,7 @@ A SAR (Synthetic Aperture Radar) simulator app. The user builds the signal, defi
 
 ## Stack
 - Backend: Python 3.14 (`api/.python-version`), FastAPI, NumPy/SciPy. Tooling: `uv`, `ruff`, `pytest`.
-- Frontend: Next.js (App Router), TypeScript strict, pnpm, Tailwind.
+- Frontend: Next.js (App Router), TypeScript strict, pnpm, Tailwind. Tooling: ESLint, `tsc`, Vitest.
 - Language: English for UI text, code, identifiers, comments and docs.
 
 ## Look and feel
@@ -264,7 +264,8 @@ Design (grilling 2026-10-31 for T1, 2026-11-01 for T2; see DECISIONS.md). A grap
 
 ## Testing
 - `pytest` validates code behavior (tests mirror `primitives/` and `stages/`). Tests of 1 s or more, or using a fixture that is, carry the `slow` marker; `uv run pytest -m "not slow"` is the quick loop, and a plain `uv run pytest` (CI) runs them all.
-- CI (`.github/workflows/ci.yml`, GitHub Actions) runs on pushes to `master` and on pull requests: the `api` job (ruff check, ruff format --check, pytest on Python 3.14) and the `web` job (pnpm lint, typecheck, build, and a check that `openapi.json` and `schema.d.ts` match the API).
+- Vitest (`web/vitest.config.mts`, Node environment, no globals) tests the pure modules of `web/src/lib/`: each `<module>.test.ts` sits beside its module, and `web/src/test/` holds the shared fixtures (`testScenario`, the store's default scenario; `testCatalog`, the API's block domains). `pnpm test` runs them once.
+- CI (`.github/workflows/ci.yml`, GitHub Actions) runs on pushes to `master` and on pull requests: the `api` job (ruff check, ruff format --check, pytest on Python 3.14) and the `web` job (pnpm lint, typecheck, test, build, and a check that `openapi.json` and `schema.d.ts` match the API).
 - The user validates the app visually.
 - Use the `primitive-function` skill to write primitives and their tests; the `docstring-test-generator` agent audits docstrings and fills missing tests.
 
@@ -283,7 +284,7 @@ Simulador_SAR/
 ├── LICENSE                    # MIT
 ├── CITATION.cff               # citation metadata (GitHub "Cite this repository")
 ├── .editorconfig
-├── .github/workflows/ci.yml   # CI: ruff, pytest, eslint, tsc, next build, API types drift
+├── .github/workflows/ci.yml   # CI: ruff, pytest, eslint, tsc, vitest, next build, API types drift
 ├── .claude/                   # skills/, agents/, agent-memory/, settings.json
 ├── .agents/skills             # symlink to .claude/skills (Codex, Gemini CLI)
 ├── .gemini/settings.json      # makes Gemini CLI read AGENTS.md
@@ -310,9 +311,11 @@ Simulador_SAR/
 │   └── tests/                 # mirrors primitives/ and stages/
 └── web/                       # Next.js (pnpm)
     ├── Dockerfile             # node:24-slim, Next standalone server
+    ├── vitest.config.mts      # Vitest: Node environment, @ -> src alias
     └── src/
         ├── app/               # signal/ antenna/ scene/ processing/ model/
         ├── components/        # glass/ params/ plots/ equation/ presets/ signal/ antenna/ scene/ processing/ model/ stepper/
-        ├── lib/               # api/ (generated types + client), scenario/, processing/ (graph model, domains, request), model/ (layout, lighting, branches, URL state of the Model page)
-        └── styles/            # Tailwind tokens, ambient background
+        ├── lib/               # api/ (generated types + client), scenario/, processing/ (graph model, domains, request), model/ (layout, lighting, branches, URL state of the Model page); <module>.test.ts (Vitest) beside each pure module
+        ├── styles/            # Tailwind tokens, ambient background
+        └── test/              # Vitest fixtures: testScenario, testCatalog
 ```

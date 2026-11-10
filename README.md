@@ -54,10 +54,12 @@ The same checks run in CI on every push to `master` and every pull request.
 
 ```bash
 (cd api && uv run pytest && uv run ruff check src tests && uv run ruff format --check src tests)
-(cd web && pnpm lint && pnpm typecheck)
+(cd web && pnpm lint && pnpm typecheck && pnpm test)
 ```
 
 While you work, `cd api && uv run pytest -m "not slow"` skips the tests marked `slow` (1 s or more, or a fixture that is) and runs in about a minute. The commands above and CI run every test.
+
+`cd web && pnpm test` runs the Vitest tests of the pure modules in `web/src/lib/` (each `<module>.test.ts` sits beside its module); `pnpm vitest` reruns them on every save.
 
 After changing an API schema, regenerate the frontend types:
 
@@ -70,7 +72,7 @@ After changing an API schema, regenerate the frontend types:
 
 ```
 api/            FastAPI backend: primitives -> stages -> pipelines (src/sar_sim/), pytest suite (tests/)
-web/            Next.js app: Signal, Antenna, Scene and Processing workspaces and the Model page (src/app/), components, API client
+web/            Next.js app: Signal, Antenna, Scene and Processing workspaces and the Model page (src/app/), components, API client, Vitest tests beside the modules of src/lib/
 docs/           specification, decision log, README images
 compose.yaml    production images of the API and the web app
 dev.sh          starts both for development

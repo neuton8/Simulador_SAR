@@ -32,7 +32,7 @@ LaTeX string and symbol legend that the primitive declares in its metadata.
 Existing registry/decorator patterns or helpers to use, by path.
 
 ## Tests to write
-pytest file path and the exact behaviors/assertions (inputs, expected outputs, tolerances).
+pytest or Vitest file path and the exact behaviors/assertions (inputs, expected outputs, tolerances).
 
 ## Done when
 Commands to run (e.g. `cd api && uv run pytest tests/...`, `uv run ruff check`) and their expected result.
