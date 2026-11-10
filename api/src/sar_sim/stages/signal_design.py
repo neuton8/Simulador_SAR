@@ -1,5 +1,7 @@
 """Signal design stage: chirp, window, spectrum and derived parameters."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from sar_sim.core.quantity import params_of
@@ -23,6 +25,28 @@ from sar_sim.primitives.signal.window import (
     rectangular_window,
     taylor_window,
 )
+
+
+@dataclass(frozen=True)
+class SignalDesign:
+    """The transmitted chirp on its time and frequency axes, and its derived parameters.
+
+    Arrays have length N_p (``num_samples``), float64 unless noted.
+    """
+
+    time: np.ndarray  # fast time t (s)
+    chirp: np.ndarray  # complex s(t)
+    phase: np.ndarray  # phi(t) (rad)
+    instantaneous_frequency: np.ndarray  # f_i(t) (Hz)
+    window: np.ndarray  # w(t), on the time axis
+    frequency: np.ndarray  # f (Hz)
+    spectrum: np.ndarray  # complex DFT of the chirp
+    posp_spectrum: np.ndarray  # complex stationary-phase spectrum
+    bandwidth: float  # B = |K| T (Hz)
+    time_bandwidth_product: float  # |K| T^2
+    oversampling_ratio: float  # f_s / B
+    num_samples: int  # N_p
+    resolution_3db: float  # rectangular window, gamma_w = 1 (s)
 
 
 @stage(
@@ -63,7 +87,7 @@ def signal_design(
     kaiser_beta: float = 2.5,
     taylor_nbar: int = 4,
     taylor_sidelobe_level: float = 30.0,
-) -> dict[str, np.ndarray | float | int]:
+) -> SignalDesign:
     """Design the transmitted chirp and report its time/frequency behavior.
 
     Parameters
@@ -85,12 +109,8 @@ def signal_design(
 
     Returns
     -------
-    dict
-        Arrays (length N_p, float64 unless noted): ``time`` (s), ``chirp`` (complex),
-        ``phase`` (rad), ``instantaneous_frequency`` (Hz), ``window`` (on the time axis),
-        ``frequency`` (Hz), ``spectrum`` (complex DFT), ``posp_spectrum`` (complex).
-        Scalars: ``bandwidth`` (Hz), ``time_bandwidth_product``, ``oversampling_ratio``,
-        ``num_samples`` (int) and ``resolution_3db`` (s, rectangular window, gamma_w = 1).
+    SignalDesign
+        The chirp, its window and spectra (arrays of length N_p) and its scalar parameters.
 
     Raises
     ------
@@ -101,12 +121,12 @@ def signal_design(
     t = time_axis(n, sampling_rate)
     f = frequency_axis(n, sampling_rate)
     s = chirp(t, pulse_duration, chirp_rate)
-    return {
-        "time": t,
-        "chirp": s,
-        "phase": chirp_phase(t, chirp_rate),
-        "instantaneous_frequency": instantaneous_frequency(t, chirp_rate),
-        "window": evaluate_window(
+    return SignalDesign(
+        time=t,
+        chirp=s,
+        phase=chirp_phase(t, chirp_rate),
+        instantaneous_frequency=instantaneous_frequency(t, chirp_rate),
+        window=evaluate_window(
             window,
             t,
             pulse_duration,
@@ -114,12 +134,12 @@ def signal_design(
             taylor_nbar=taylor_nbar,
             taylor_sidelobe_level=taylor_sidelobe_level,
         ),
-        "frequency": f,
-        "spectrum": fourier_transform(s, sampling_rate),
-        "posp_spectrum": posp_spectrum(f, pulse_duration, chirp_rate),
-        "bandwidth": bandwidth(pulse_duration, chirp_rate),
-        "time_bandwidth_product": time_bandwidth_product(pulse_duration, chirp_rate),
-        "oversampling_ratio": oversampling_ratio(sampling_rate, pulse_duration, chirp_rate),
-        "num_samples": n,
-        "resolution_3db": resolution_3db(pulse_duration, chirp_rate),
-    }
+        frequency=f,
+        spectrum=fourier_transform(s, sampling_rate),
+        posp_spectrum=posp_spectrum(f, pulse_duration, chirp_rate),
+        bandwidth=bandwidth(pulse_duration, chirp_rate),
+        time_bandwidth_product=time_bandwidth_product(pulse_duration, chirp_rate),
+        oversampling_ratio=oversampling_ratio(sampling_rate, pulse_duration, chirp_rate),
+        num_samples=n,
+        resolution_3db=resolution_3db(pulse_duration, chirp_rate),
+    )

@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -32,6 +33,38 @@ from sar_sim.primitives.geometry.acquisition import wavelength
 from sar_sim.primitives.geometry.beam import beamwidth, equivalent_length
 
 
+@dataclass(frozen=True)
+class AntennaPlane:
+    """Metrics and cuts of one antenna plane; the patterns are one-way amplitudes."""
+
+    length: float  # aperture length (m)
+    equivalent_length: float  # (m)
+    beamwidth: float  # one-way half-power width (rad)
+    support: float  # first-null angle theta_s (rad)
+    spacing: float | None  # element spacing (m), array only
+    spacing_wavelengths: float | None  # spacing / lambda, array only
+    positions: np.ndarray | None  # element positions (m), array only
+    weights: np.ndarray | None  # element weights, maximum 1, array only
+    taper_efficiency: float  # 1 for sinc2
+    grating_lobes: np.ndarray  # (rad), empty when none
+    pslr: float | None  # on the full one-way pattern (dB), None without a sidelobe
+    islr: float | None  # (dB)
+    angles: np.ndarray  # +/-90 deg (rad)
+    pattern: np.ndarray  # amplitude on angles
+    main_angles: np.ndarray  # +/-min(3 theta_s, 90 deg), 401 points (rad)
+    main_pattern: np.ndarray  # amplitude on main_angles
+
+
+@dataclass(frozen=True)
+class AntennaDesign:
+    """The measured beam of both antenna planes and the aperture directivity."""
+
+    wavelength: float  # lambda (m)
+    directivity: float  # aperture formula, information only (dBi)
+    azimuth: AntennaPlane
+    elevation: AntennaPlane
+
+
 @stage(
     name="antenna_design",
     title="Antenna design",
@@ -60,7 +93,7 @@ def antenna_design(
     antenna_height: float,
     beam_pattern: str = "sinc2",
     array: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
+) -> AntennaDesign:
     """Measure the antenna beam in both planes and report its cuts and metrics.
 
     Parameters
@@ -79,14 +112,9 @@ def antenna_design(
 
     Returns
     -------
-    dict
-        ``wavelength`` (m), ``directivity`` (dBi, aperture formula, information only) and the
-        reports ``azimuth`` and ``elevation``. Each report holds ``length``,
-        ``equivalent_length`` (m), ``beamwidth``, ``support`` (rad), ``spacing`` (m),
-        ``spacing_wavelengths``, ``positions`` (m), ``weights`` (maximum 1; None for sinc2),
-        ``taper_efficiency`` (1 for sinc2), ``grating_lobes`` (rad), ``pslr`` and ``islr`` (dB,
-        on the full one-way pattern), ``angles`` (+/-90 deg) with ``pattern`` (amplitude) and
-        ``main_angles`` (+/-3 theta_s, 401 points) with ``main_pattern``.
+    AntennaDesign
+        The wavelength, the aperture directivity (dBi, information only) and one
+        ``AntennaPlane`` per plane with its metrics and its +/-90 deg and main-lobe cuts.
 
     Raises
     ------
@@ -97,17 +125,17 @@ def antenna_design(
     lam = wavelength(carrier_frequency)
     az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
     a, e = _plane_report(az), _plane_report(el)
-    return {
-        "wavelength": lam,
-        "directivity": aperture_directivity(
-            antenna_length, antenna_height, lam, a["taper_efficiency"] * e["taper_efficiency"]
+    return AntennaDesign(
+        wavelength=lam,
+        directivity=aperture_directivity(
+            antenna_length, antenna_height, lam, a.taper_efficiency * e.taper_efficiency
         ),
-        "azimuth": a,
-        "elevation": e,
-    }
+        azimuth=a,
+        elevation=e,
+    )
 
 
-def _plane_report(beam: PlaneBeam) -> dict[str, Any]:
+def _plane_report(beam: PlaneBeam) -> AntennaPlane:
     """Metrics and cuts of one plane; the pattern arrays are amplitudes (the router makes dB)."""
     display = min(8193, max(1025, 2 * math.ceil(4 * math.pi / beam.support) + 1))
     angles = np.linspace(-math.pi / 2, math.pi / 2, display)
@@ -120,32 +148,32 @@ def _plane_report(beam: PlaneBeam) -> dict[str, Any]:
         pslr, islr = pattern_sidelobe_ratios(fine, full_plane_pattern(beam, fine), beam.support)
     else:  # the first null is beyond the visible space: no sidelobe
         pslr = islr = None
-    report: dict[str, Any] = {
-        "length": beam.length,
-        "equivalent_length": beam.equivalent_length,
-        "beamwidth": beam.beamwidth,
-        "support": beam.support,
-        "spacing": None,
-        "spacing_wavelengths": None,
-        "positions": None,
-        "weights": None,
-        "taper_efficiency": 1.0,
-        "grating_lobes": np.array([]),
-        "pslr": pslr,
-        "islr": islr,
-        "angles": angles,
-        "pattern": full_plane_pattern(beam, angles),
-        "main_angles": main_angles,
-        "main_pattern": full_plane_pattern(beam, main_angles),
-    }
     if beam.pattern == "array":
+        spacing = beam.spacing
+        spacing_wavelengths = beam.spacing / beam.wavelength
+        positions = np.array(beam.positions)
         weights = np.array(beam.weights)
-        report.update(
-            spacing=beam.spacing,
-            spacing_wavelengths=beam.spacing / beam.wavelength,
-            positions=np.array(beam.positions),
-            weights=weights,
-            taper_efficiency=taper_efficiency(weights),
-            grating_lobes=grating_lobe_angles(beam.spacing, beam.wavelength),
-        )
-    return report
+        efficiency = taper_efficiency(weights)
+        grating_lobes = grating_lobe_angles(beam.spacing, beam.wavelength)
+    else:
+        spacing = spacing_wavelengths = positions = weights = None
+        efficiency = 1.0
+        grating_lobes = np.array([])
+    return AntennaPlane(
+        length=beam.length,
+        equivalent_length=beam.equivalent_length,
+        beamwidth=beam.beamwidth,
+        support=beam.support,
+        spacing=spacing,
+        spacing_wavelengths=spacing_wavelengths,
+        positions=positions,
+        weights=weights,
+        taper_efficiency=efficiency,
+        grating_lobes=grating_lobes,
+        pslr=pslr,
+        islr=islr,
+        angles=angles,
+        pattern=full_plane_pattern(beam, angles),
+        main_angles=main_angles,
+        main_pattern=full_plane_pattern(beam, main_angles),
+    )

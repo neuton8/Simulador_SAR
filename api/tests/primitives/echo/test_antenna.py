@@ -309,7 +309,7 @@ class TestAntennaDirectivity:
         az, el = antenna_planes("sinc2", LAM, 1.0, 0.24)
         assert antenna_directivity(az, el) == pytest.approx(34.7204, abs=1e-4)
         design = antenna_design(carrier_frequency=9.4e9, antenna_length=1.0, antenna_height=0.24)
-        assert antenna_directivity(az, el) == pytest.approx(design["directivity"], abs=1e-12)
+        assert antenna_directivity(az, el) == pytest.approx(design.directivity, abs=1e-12)
 
     def test_taylor_array_matches_the_antenna_design(self):
         az, el = antenna_planes("array", LAM, 1.0, 0.24, TAYLOR)
@@ -320,7 +320,7 @@ class TestAntennaDirectivity:
             beam_pattern="array",
             array=TAYLOR,
         )
-        assert antenna_directivity(az, el) == pytest.approx(design["directivity"], abs=1e-12)
+        assert antenna_directivity(az, el) == pytest.approx(design.directivity, abs=1e-12)
         sinc_az, sinc_el = antenna_planes("sinc2", LAM, 1.0, 0.24)
         assert antenna_directivity(az, el) < antenna_directivity(sinc_az, sinc_el)
 

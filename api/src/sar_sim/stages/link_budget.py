@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sar_sim.core.quantity import field_param, params_of
@@ -98,6 +99,30 @@ LINK_BUDGET_STEPS: tuple[Step, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class LinkBudget:
+    """Link budget of the reference target at the scene centre, at its beam-centre crossing."""
+
+    wavelength: float  # lambda (m)
+    gain: float  # directivity G, transmit and receive (dBi)
+    closest_range: float  # R_0 (m)
+    beam_center_range: float  # R(eta_c) = R_0 / cos(squint) (m)
+    system_loss_factor: float  # linear L_s
+    atmospheric_loss_factor: float  # linear two-way L_atm
+    received_power: float  # P_r (W)
+    noise_factor: float  # linear F
+    system_temperature: float  # T_sys (K)
+    bandwidth: float  # B = |K| T (Hz)
+    noise_power: float  # N = k T_sys B (W)
+    snr_in: float  # one pulse before compression (dB)
+    time_bandwidth_product: float  # |K| T^2
+    range_gain: float  # (dB)
+    exposure_time: float  # T_a (s)
+    azimuth_samples: int  # N_a
+    azimuth_gain: float  # (dB)
+    image_snr: float  # ideal, after both compressions (dB)
+
+
 @stage(
     name="link_budget",
     title="Link budget",
@@ -145,7 +170,7 @@ def link_budget(
     rcs: float = 1.0,
     beam_pattern: str = "sinc2",
     array: Mapping[str, Any] | None = None,
-) -> dict[str, float | int]:
+) -> LinkBudget:
     """Link budget of a reference target at the scene centre, at its beam-centre crossing.
 
     The target sits at the closest-approach range ``R_0`` of the look angle and is seen at the
@@ -196,13 +221,9 @@ def link_budget(
 
     Returns
     -------
-    dict
-        ``wavelength`` (m), ``gain`` (dBi), ``closest_range`` and ``beam_center_range`` (m),
-        ``system_loss_factor`` and ``atmospheric_loss_factor`` (linear), ``received_power``
-        (W), ``noise_factor`` (linear F), ``system_temperature`` (K), ``bandwidth`` (Hz),
-        ``noise_power`` (W), ``snr_in`` (dB, one pulse before compression),
-        ``time_bandwidth_product``, ``range_gain`` (dB), ``exposure_time`` (s),
-        ``azimuth_samples`` (int), ``azimuth_gain`` (dB) and ``image_snr`` (dB, ideal).
+    LinkBudget
+        The gain, ranges, losses, received power, noise, the SNR of one pulse and the
+        ideal image SNR with its range and azimuth gains.
 
     Raises
     ------
@@ -224,23 +245,23 @@ def link_budget(
     tbp = time_bandwidth_product(pulse_duration, chirp_rate)
     t_a = exposure_time(lam, rc, az.equivalent_length, velocity, squint)
     n_a = azimuth_samples(t_a, prf)
-    return {
-        "wavelength": lam,
-        "gain": gain,
-        "closest_range": r0,
-        "beam_center_range": rc,
-        "system_loss_factor": l_s,
-        "atmospheric_loss_factor": l_atm,
-        "received_power": p_r,
-        "noise_factor": 10 ** (noise_figure / 10),
-        "system_temperature": t_sys,
-        "bandwidth": b,
-        "noise_power": n,
-        "snr_in": snr,
-        "time_bandwidth_product": tbp,
-        "range_gain": 10 * math.log10(tbp),
-        "exposure_time": t_a,
-        "azimuth_samples": n_a,
-        "azimuth_gain": 10 * math.log10(n_a),
-        "image_snr": image_snr(snr, tbp, n_a),
-    }
+    return LinkBudget(
+        wavelength=lam,
+        gain=gain,
+        closest_range=r0,
+        beam_center_range=rc,
+        system_loss_factor=l_s,
+        atmospheric_loss_factor=l_atm,
+        received_power=p_r,
+        noise_factor=10 ** (noise_figure / 10),
+        system_temperature=t_sys,
+        bandwidth=b,
+        noise_power=n,
+        snr_in=snr,
+        time_bandwidth_product=tbp,
+        range_gain=10 * math.log10(tbp),
+        exposure_time=t_a,
+        azimuth_samples=n_a,
+        azimuth_gain=10 * math.log10(n_a),
+        image_snr=image_snr(snr, tbp, n_a),
+    )

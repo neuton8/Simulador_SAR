@@ -1,5 +1,7 @@
 """Point-target analysis stage: range compression and image quality parameters."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from sar_sim.core.quantity import params_of
@@ -39,6 +41,35 @@ from sar_sim.primitives.signal.window import (
     rectangular_window,
     taylor_window,
 )
+
+
+@dataclass(frozen=True)
+class PointTargetAnalysis:
+    """The compressed echo of a point target, its interpolated chip and quality parameters.
+
+    ``time`` to ``compressed`` have length N_FFT; ``chip_time`` and ``chip`` length M * U.
+    """
+
+    time: np.ndarray  # fast time (s)
+    frequency: np.ndarray  # (Hz)
+    echo: np.ndarray  # complex, the chirp delayed by t_0
+    matched_filter: np.ndarray  # complex, frequency domain
+    compressed: np.ndarray  # complex, after pulse compression
+    chip_time: np.ndarray  # (s)
+    chip: np.ndarray  # complex, upsampled around the peak
+    peak_position: float  # (s)
+    peak_magnitude: float
+    peak_phase: float  # (rad)
+    irw: float  # impulse response width (s)
+    irw_samples: float  # IRW in samples of f_s
+    irw_broadening: float  # IRW over the unweighted 0.886 / B
+    pslr: float  # (dB)
+    islr: float  # (dB)
+    resolution_3db_rect: float  # rectangular window (s)
+    bandwidth: float  # (Hz)
+    oversampling_ratio: float  # f_s / B
+    time_bandwidth_product: float  # |K| T^2
+    fft_length: int  # N_FFT
 
 
 @stage(
@@ -100,7 +131,7 @@ def point_target_analysis(
     chip_size: int = 32,
     upsample_factor: int = 16,
     main_lobe_factor: float = 2.8,
-) -> dict[str, np.ndarray | float | int]:
+) -> PointTargetAnalysis:
     """Compress the echo of a point target and measure its quality parameters.
 
     Parameters
@@ -132,13 +163,9 @@ def point_target_analysis(
 
     Returns
     -------
-    dict
-        Arrays: ``time`` (s), ``frequency`` (Hz), ``echo``, ``matched_filter``, ``compressed``
-        (complex, length N_FFT), ``chip_time`` (s) and ``chip`` (complex, length M * U).
-        Scalars: ``peak_position`` (s), ``peak_magnitude``, ``peak_phase`` (rad), ``irw`` (s),
-        ``irw_samples``, ``irw_broadening``, ``pslr`` (dB), ``islr`` (dB),
-        ``resolution_3db_rect`` (s), ``bandwidth`` (Hz), ``oversampling_ratio``,
-        ``time_bandwidth_product`` and ``fft_length`` (int).
+    PointTargetAnalysis
+        The echo, matched filter and compressed signal (length N_FFT), the chip (length
+        M * U) and the quality parameters.
 
     Raises
     ------
@@ -173,25 +200,25 @@ def point_target_analysis(
     (n0,) = peak_index(compressed)
     chip_time, chip = interpolated_chip(t, compressed, n0, chip_size, upsample_factor)
     irw = impulse_response_width(chip_time, chip)
-    return {
-        "time": t,
-        "frequency": f,
-        "echo": echo,
-        "matched_filter": matched,
-        "compressed": compressed,
-        "chip_time": chip_time,
-        "chip": chip,
-        "peak_position": peak_position(chip_time, chip),
-        "peak_magnitude": peak_magnitude(chip),
-        "peak_phase": peak_phase(chip),
-        "irw": irw,
-        "irw_samples": samples_per_resolution(irw, sampling_rate),
-        "irw_broadening": irw_broadening(irw, pulse_duration, chirp_rate),
-        "pslr": peak_sidelobe_ratio(chip),
-        "islr": integrated_sidelobe_ratio(chip_time, chip, irw, main_lobe_factor),
-        "resolution_3db_rect": resolution_3db(pulse_duration, chirp_rate),
-        "bandwidth": bandwidth(pulse_duration, chirp_rate),
-        "oversampling_ratio": oversampling_ratio(sampling_rate, pulse_duration, chirp_rate),
-        "time_bandwidth_product": time_bandwidth_product(pulse_duration, chirp_rate),
-        "fft_length": n_fft,
-    }
+    return PointTargetAnalysis(
+        time=t,
+        frequency=f,
+        echo=echo,
+        matched_filter=matched,
+        compressed=compressed,
+        chip_time=chip_time,
+        chip=chip,
+        peak_position=peak_position(chip_time, chip),
+        peak_magnitude=peak_magnitude(chip),
+        peak_phase=peak_phase(chip),
+        irw=irw,
+        irw_samples=samples_per_resolution(irw, sampling_rate),
+        irw_broadening=irw_broadening(irw, pulse_duration, chirp_rate),
+        pslr=peak_sidelobe_ratio(chip),
+        islr=integrated_sidelobe_ratio(chip_time, chip, irw, main_lobe_factor),
+        resolution_3db_rect=resolution_3db(pulse_duration, chirp_rate),
+        bandwidth=bandwidth(pulse_duration, chirp_rate),
+        oversampling_ratio=oversampling_ratio(sampling_rate, pulse_duration, chirp_rate),
+        time_bandwidth_product=time_bandwidth_product(pulse_duration, chirp_rate),
+        fft_length=n_fft,
+    )

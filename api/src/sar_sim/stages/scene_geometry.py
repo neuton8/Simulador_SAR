@@ -1,6 +1,7 @@
 """Scene geometry stage: platform, beam footprint, swath, sampling and resolutions."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -50,6 +51,61 @@ from sar_sim.primitives.geometry.swath import (
     window_slant_extent,
 )
 from sar_sim.primitives.signal.parameters import resolution_3db
+
+
+@dataclass(frozen=True)
+class SceneGeometry:
+    """Flat-Earth acquisition geometry, swath, range sampling and resolutions of the scene.
+
+    Positions are arrays of shape (3,) in the frame x azimuth, y ground range, z up (m).
+    """
+
+    wavelength: float  # lambda (m)
+    azimuth_beamwidth: float  # (rad)
+    elevation_beamwidth: float  # (rad)
+    near_angle: float  # look angle of the near beam edge (rad)
+    far_angle: float  # look angle of the far beam edge (rad)
+    closest_range: float  # R_0 (m)
+    ground_range: float  # G_0 (m)
+    beam_center_range: float  # R(eta_c) (m)
+    beam_center_time: float  # eta_c (s)
+    p1: np.ndarray  # platform at the beam-centre crossing (m)
+    p2: np.ndarray  # platform at closest approach (m)
+    nadir_p1: np.ndarray  # (m)
+    nadir_p2: np.ndarray  # (m)
+    target: np.ndarray  # (0, G_0, 0) (m)
+    footprint_x: np.ndarray  # (64,) beam footprint boundary (m)
+    footprint_y: np.ndarray  # (64,) (m)
+    near_closest_range: float  # (m)
+    far_closest_range: float  # (m)
+    near_ground_range: float  # (m)
+    far_ground_range: float  # (m)
+    near_beam_center_range: float  # (m)
+    far_beam_center_range: float  # (m)
+    slant_swath: float  # (m)
+    ground_swath: float  # (m)
+    receive_window: float  # (s)
+    window_slant_extent: float  # (m)
+    echo_duration: float  # (s)
+    max_samples: int  # range samples the receive window holds
+    swath_samples: int  # range samples of the echo
+    pulses_in_flight: int
+    time_resolution: float  # (s)
+    slant_resolution: float  # (m)
+    ground_resolution_near: float  # (m)
+    ground_resolution_center: float  # (m)
+    ground_resolution_far: float  # (m)
+    doppler_centroid: float  # (Hz)
+    doppler_bandwidth: float  # (Hz)
+    azimuth_oversampling: float  # PRF over the Doppler bandwidth
+    exposure_time: float  # T_a (s)
+    azimuth_fm_rate: float  # K_a (Hz/s)
+    synthetic_aperture: float  # (m)
+    aperture_start: np.ndarray  # platform where the synthetic aperture starts (m)
+    aperture_end: np.ndarray  # (m)
+    azimuth_resolution: float  # (m)
+    azimuth_samples: int  # N_a, pulses in the exposure time
+    real_aperture_resolution: float  # (m)
 
 
 @stage(
@@ -111,7 +167,7 @@ def scene_geometry(
     broadening_factor: float = 1.0,
     beam_pattern: str = "sinc2",
     array: Mapping[str, Any] | None = None,
-) -> dict[str, np.ndarray | float | int]:
+) -> SceneGeometry:
     """Compose the flat-Earth acquisition geometry of a side-looking airborne SAR.
 
     Frame: x azimuth, y ground range, z up, ground at z = 0, target at ``(0, G_0, 0)``.
@@ -151,22 +207,9 @@ def scene_geometry(
 
     Returns
     -------
-    dict
-        Positions are arrays of shape (3,) in meters: ``p1`` (beam-centre crossing), ``p2``
-        (closest approach), ``nadir_p1``, ``nadir_p2``, ``target``, ``aperture_start``,
-        ``aperture_end``. ``footprint_x`` and ``footprint_y`` are arrays of shape (64,)
-        in meters. Angles in rad: ``azimuth_beamwidth``, ``elevation_beamwidth``,
-        ``near_angle``, ``far_angle``. Lengths in m: ``wavelength``, ``closest_range``,
-        ``ground_range``, ``beam_center_range``, ``near_closest_range``,
-        ``far_closest_range``, ``near_ground_range``, ``far_ground_range``,
-        ``near_beam_center_range``, ``far_beam_center_range``, ``slant_swath``,
-        ``ground_swath``, ``window_slant_extent``, ``slant_resolution``,
-        ``ground_resolution_near``, ``ground_resolution_center``, ``ground_resolution_far``,
-        ``synthetic_aperture``, ``azimuth_resolution``, ``real_aperture_resolution``. Times in s:
-        ``beam_center_time``, ``receive_window``, ``echo_duration``, ``time_resolution``,
-        ``exposure_time``. Frequencies in Hz: ``doppler_centroid``, ``doppler_bandwidth``;
-        ``azimuth_fm_rate`` in Hz/s; ``azimuth_oversampling`` is a ratio. Integer counts:
-        ``max_samples``, ``swath_samples``, ``pulses_in_flight``, ``azimuth_samples``.
+    SceneGeometry
+        Positions (3,) and the footprint (64,) in m; angles in rad, lengths in m, times in
+        s, frequencies in Hz, and the integer sample and pulse counts.
 
     Raises
     ------
@@ -210,51 +253,51 @@ def scene_geometry(
     t_a = exposure_time(lam, r_center, az.equivalent_length, velocity, squint)
     aperture_start, aperture_end = synthetic_aperture_endpoints(eta_c, t_a, velocity, altitude)
 
-    return {
-        "wavelength": lam,
-        "azimuth_beamwidth": azimuth_bw,
-        "elevation_beamwidth": elevation_bw,
-        "near_angle": near_angle,
-        "far_angle": far_angle,
-        "closest_range": r0,
-        "ground_range": g0,
-        "beam_center_range": r_center,
-        "beam_center_time": eta_c,
-        "p1": p1,
-        "p2": p2,
-        "nadir_p1": nadir_point(p1),
-        "nadir_p2": nadir_point(p2),
-        "target": target,
-        "footprint_x": footprint_x,
-        "footprint_y": footprint_y,
-        "near_closest_range": near_r0,
-        "far_closest_range": far_r0,
-        "near_ground_range": near_ground,
-        "far_ground_range": far_ground,
-        "near_beam_center_range": near_range,
-        "far_beam_center_range": far_range,
-        "slant_swath": swath_width(near_range, far_range),
-        "ground_swath": swath_width(near_ground, far_ground),
-        "receive_window": window,
-        "window_slant_extent": window_slant_extent(window),
-        "echo_duration": echo,
-        "max_samples": samples_in_window(window, sampling_rate),
-        "swath_samples": swath_samples(echo, sampling_rate),
-        "pulses_in_flight": pulses_in_flight(near_range, prf),
-        "time_resolution": time_resolution,
-        "slant_resolution": slant_resolution,
-        "ground_resolution_near": ground_range_resolution(slant_resolution, near_angle),
-        "ground_resolution_center": ground_range_resolution(slant_resolution, look_angle),
-        "ground_resolution_far": ground_range_resolution(slant_resolution, far_angle),
-        "doppler_centroid": doppler_centroid(velocity, squint, lam),
-        "doppler_bandwidth": doppler_bw,
-        "azimuth_oversampling": azimuth_oversampling(prf, doppler_bw),
-        "exposure_time": t_a,
-        "azimuth_fm_rate": azimuth_fm_rate(velocity, squint, lam, r0),
-        "synthetic_aperture": synthetic_aperture_length(r0, azimuth_bw, squint),
-        "aperture_start": aperture_start,
-        "aperture_end": aperture_end,
-        "azimuth_resolution": azimuth_resolution(az.equivalent_length),
-        "azimuth_samples": azimuth_samples(t_a, prf),
-        "real_aperture_resolution": real_aperture_resolution(r_center, azimuth_bw),
-    }
+    return SceneGeometry(
+        wavelength=lam,
+        azimuth_beamwidth=azimuth_bw,
+        elevation_beamwidth=elevation_bw,
+        near_angle=near_angle,
+        far_angle=far_angle,
+        closest_range=r0,
+        ground_range=g0,
+        beam_center_range=r_center,
+        beam_center_time=eta_c,
+        p1=p1,
+        p2=p2,
+        nadir_p1=nadir_point(p1),
+        nadir_p2=nadir_point(p2),
+        target=target,
+        footprint_x=footprint_x,
+        footprint_y=footprint_y,
+        near_closest_range=near_r0,
+        far_closest_range=far_r0,
+        near_ground_range=near_ground,
+        far_ground_range=far_ground,
+        near_beam_center_range=near_range,
+        far_beam_center_range=far_range,
+        slant_swath=swath_width(near_range, far_range),
+        ground_swath=swath_width(near_ground, far_ground),
+        receive_window=window,
+        window_slant_extent=window_slant_extent(window),
+        echo_duration=echo,
+        max_samples=samples_in_window(window, sampling_rate),
+        swath_samples=swath_samples(echo, sampling_rate),
+        pulses_in_flight=pulses_in_flight(near_range, prf),
+        time_resolution=time_resolution,
+        slant_resolution=slant_resolution,
+        ground_resolution_near=ground_range_resolution(slant_resolution, near_angle),
+        ground_resolution_center=ground_range_resolution(slant_resolution, look_angle),
+        ground_resolution_far=ground_range_resolution(slant_resolution, far_angle),
+        doppler_centroid=doppler_centroid(velocity, squint, lam),
+        doppler_bandwidth=doppler_bw,
+        azimuth_oversampling=azimuth_oversampling(prf, doppler_bw),
+        exposure_time=t_a,
+        azimuth_fm_rate=azimuth_fm_rate(velocity, squint, lam, r0),
+        synthetic_aperture=synthetic_aperture_length(r0, azimuth_bw, squint),
+        aperture_start=aperture_start,
+        aperture_end=aperture_end,
+        azimuth_resolution=azimuth_resolution(az.equivalent_length),
+        azimuth_samples=azimuth_samples(t_a, prf),
+        real_aperture_resolution=real_aperture_resolution(r_center, azimuth_bw),
+    )

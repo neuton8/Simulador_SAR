@@ -1,6 +1,7 @@
 """Antenna pattern stage: the two-way beam pattern in angle and projected on the ground."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -25,6 +26,26 @@ from sar_sim.primitives.geometry.acquisition import (
     wavelength,
 )
 from sar_sim.primitives.geometry.beam import beamwidth, equivalent_length
+
+
+@dataclass(frozen=True)
+class AntennaPattern:
+    """The two-way beam pattern in angle and projected on the ground seen from P1.
+
+    The grids are (num_points, num_points): ``pattern`` has rows = elevation and columns =
+    azimuth, ``ground_pattern`` rows = y and columns = x.
+    """
+
+    azimuth_angles: np.ndarray  # (num_points,) -1.5 to +1.5 first-null angles (rad)
+    elevation_angles: np.ndarray  # (num_points,) (rad)
+    pattern: np.ndarray  # two-way weight in angle
+    ground_x: np.ndarray  # (num_points,) (m)
+    ground_y: np.ndarray  # (num_points,) (m)
+    ground_pattern: np.ndarray  # two-way weight on the ground
+    azimuth_beamwidth: float  # (rad)
+    elevation_beamwidth: float  # (rad)
+    azimuth_support: float  # first-null angle (rad)
+    elevation_support: float  # (rad)
 
 
 @stage(
@@ -61,7 +82,7 @@ def antenna_pattern(
     beam_pattern: str = "sinc2",
     num_points: int = 101,
     array: Mapping[str, Any] | None = None,
-) -> dict[str, np.ndarray | float]:
+) -> AntennaPattern:
     """Evaluate the two-way beam pattern versus angle and projected on the ground at P1.
 
     Parameters
@@ -90,14 +111,9 @@ def antenna_pattern(
 
     Returns
     -------
-    dict
-        ``azimuth_angles`` and ``elevation_angles`` (num_points,) in rad, from -1.5 to +1.5
-        times the first-null angle; ``pattern`` (num_points, num_points) two-way weight with
-        rows = elevation and columns = azimuth; ``ground_x`` and ``ground_y`` (num_points,)
-        in m; ``ground_pattern`` (num_points, num_points) two-way weight on the ground seen
-        from P1 (the beam-centre crossing), rows = y, columns = x; scalars in rad:
-        ``azimuth_beamwidth``, ``elevation_beamwidth``, ``azimuth_support``,
-        ``elevation_support``.
+    AntennaPattern
+        The angle and ground axes (num_points,), the two-way pattern on each grid
+        (num_points, num_points), and the beamwidths and first-null angles in rad.
 
     Raises
     ------
@@ -126,15 +142,15 @@ def antenna_pattern(
         evaluate_plane(az, theta_az),
         evaluate_plane(el, theta_el),
     )
-    return {
-        "azimuth_angles": azimuth_angles,
-        "elevation_angles": elevation_angles,
-        "pattern": pattern,
-        "ground_x": ground_x,
-        "ground_y": ground_y,
-        "ground_pattern": ground_pattern,
-        "azimuth_beamwidth": az_bw,
-        "elevation_beamwidth": el_bw,
-        "azimuth_support": az_s,
-        "elevation_support": el_s,
-    }
+    return AntennaPattern(
+        azimuth_angles=azimuth_angles,
+        elevation_angles=elevation_angles,
+        pattern=pattern,
+        ground_x=ground_x,
+        ground_y=ground_y,
+        ground_pattern=ground_pattern,
+        azimuth_beamwidth=az_bw,
+        elevation_beamwidth=el_bw,
+        azimuth_support=az_s,
+        elevation_support=el_s,
+    )
