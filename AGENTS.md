@@ -8,9 +8,10 @@ Read `docs/SPEC.md` before adding any feature; open questions are in `docs/DECIS
 - English only (UI, code, identifiers, comments, docs).
 - Backend in `api/` (Python, FastAPI, NumPy/SciPy, `uv`, `ruff`, `pytest`); frontend in `web/` (Next.js App Router, TypeScript strict, pnpm, Tailwind, Vitest).
 - Atomic design: primitives (one pure function, one equation) -> stages -> pipelines. Each primitive declares its LaTeX equation + symbol legend in metadata next to the function; the frontend shows it behind a "?" button (KaTeX).
+- Imports go down the layers: the contracts in `[tool.importlinter]` of `api/pyproject.toml` (checked by `uv run lint-imports`) and the `no-restricted-imports` rules in `web/eslint.config.mjs` define them. A new package in `api/src/sar_sim/` gets its place in the layer list. When a check flags an import, move the shared fact down a layer or pass it in as an argument.
 - Stateless API cached by params hash; SI units; API returns colormapped PNGs + small JSON, not raw arrays; frontend API types are generated from OpenAPI.
 - Dark theme only. Glass (`@avenra/liquid-glass`, wrapped by `GlassPanel`) for chrome; opaque dark canvases for plots (Canvas + D3).
-- pytest validates backend behavior and Vitest (`cd web && pnpm test`) the pure modules of `web/src/lib/`; the user validates the app visually. A new or changed pure module in `web/src/lib/` (no React, no fetch) comes with Vitest tests in a `<module>.test.ts` beside it that import `describe`, `it` and `expect` from `vitest`; shared fixtures live in `web/src/test/`. Quick loop while iterating: `cd api && uv run pytest -m "not slow"`; a test taking 1 s or more (itself or through a fixture) gets `@pytest.mark.slow`; a plan's done-when runs the full `uv run pytest`, and `pnpm test` when it touches `web/`.
+- pytest validates backend behavior and Vitest (`cd web && pnpm test`) the pure modules of `web/src/lib/`; the user validates the app visually. A new or changed pure module in `web/src/lib/` (no React, no fetch) comes with Vitest tests in a `<module>.test.ts` beside it that import `describe`, `it` and `expect` from `vitest`; shared fixtures live in `web/src/test/`. Quick loop while iterating: `cd api && uv run pytest -m "not slow"`; a test taking 1 s or more (itself or through a fixture) gets `@pytest.mark.slow`; a plan's done-when runs the full `uv run pytest` and `uv run lint-imports`, and `pnpm test` when it touches `web/`.
 - Project skills live in `.claude/skills/` (`.agents/skills` links to it). New primitives/stages: follow the `primitive-function` skill. Commits: follow the `conventional-commits` skill. Docstring/test audits: follow `.claude/agents/docstring-test-generator.md` (a Claude Code subagent; other tools follow its steps by hand).
 
 ## Planning
@@ -24,7 +25,7 @@ Read `docs/SPEC.md` before adding any feature; open questions are in `docs/DECIS
   4. No rules file touched: `AGENTS.md`, `CLAUDE.md`, `docs/PLANNING_TEMPLATE.md`, `.claude/skills/`, `.claude/agents/`.
   5. At most 3 files and about 30 changed lines, tests included.
 
-  Open with one line, `Minor change, no plan: <what> (<paths>).`, then edit without waiting. Run the quick checks of each side touched (api: `uv run ruff check`, `uv run ruff format --check`, `uv run pytest -m "not slow"`; web: `pnpm lint`, `pnpm typecheck`, `pnpm test`; docs only: none), then post the done report (see Git). The moment a criterion fails, stop, name it, and plan instead. "plan it" forces a plan; "no plan" forces the minor path, though criteria 1-4 still stop it.
+  Open with one line, `Minor change, no plan: <what> (<paths>).`, then edit without waiting. Run the quick checks of each side touched (api: `uv run ruff check`, `uv run ruff format --check`, `uv run lint-imports`, `uv run pytest -m "not slow"`; web: `pnpm lint`, `pnpm typecheck`, `pnpm test`; docs only: none), then post the done report (see Git). The moment a criterion fails, stop, name it, and plan instead. "plan it" forces a plan; "no plan" forces the minor path, though criteria 1-4 still stop it.
 
 ## Git
 - Agents never run `git add`, `git commit` or `git push`, and stage nothing; the user runs them.

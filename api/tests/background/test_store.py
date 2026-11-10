@@ -6,7 +6,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sar_sim.background.limits import current_limits
 from sar_sim.background.store import NodeStore, data_dir
 from sar_sim.core.blocks import AxisState, ProcessingData
 
@@ -167,30 +166,6 @@ class TestWriter:
         assert NodeStore(disk_tmp, 2**30).scratch == disk_tmp / "scratch"
 
 
-class TestBudget:
-    def test_fixed_budget(self, tmp_path):
-        assert NodeStore(tmp_path, 12345).budget() == 12345
-
-    def test_machine_derived_budget(self, disk_tmp):
-        store = NodeStore(disk_tmp, None)
-        assert store.budget() == current_limits(store).store_bytes
-
-    def test_evict_uses_the_given_budget(self, tmp_path):
-        store = NodeStore(tmp_path, 2**30)  # roomy, so only the argument can evict
-        for i, key in enumerate("abc"):
-            _blob(store, key, mtime=1_000_000 + i)
-        store.evict(budget=int(2.5 * MIB))
-        assert [store.has(k) for k in "abc"] == [False, True, True]
-
-    def test_evict_follows_a_machine_derived_budget(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("SAR_SIM_STORE_BYTES", str(int(2.5 * MIB)))
-        store = NodeStore(tmp_path, None)
-        for i, key in enumerate("abc"):
-            _blob(store, key, mtime=1_000_000 + i)
-        store.evict()
-        assert [store.has(k) for k in "abc"] == [False, True, True]
-
-
 class TestSizes:
     def test_total_bytes_sums_file_sizes(self, store):
         store.save("a", {"view.json": "x" * 100}, _matrix())
@@ -206,18 +181,25 @@ class TestSizes:
 
 
 class TestEvict:
+    def test_evict_uses_the_given_budget(self, tmp_path):
+        store = NodeStore(tmp_path, 2**30)  # roomy, so only the argument can evict
+        for i, key in enumerate("abc"):
+            _blob(store, key, mtime=1_000_000 + i)
+        store.evict(budget=int(2.5 * MIB))
+        assert [store.has(k) for k in "abc"] == [False, True, True]
+
     def test_removes_the_least_recently_used(self, tmp_path):
         store = NodeStore(tmp_path, int(2.5 * MIB))
         for i, key in enumerate("abc"):
             _blob(store, key, mtime=1_000_000 + i)
-        store.evict()
+        store.evict(budget=int(2.5 * MIB))
         assert [store.has(k) for k in "abc"] == [False, True, True]
 
     def test_keep_protects_a_key(self, tmp_path):
         store = NodeStore(tmp_path, int(2.5 * MIB))
         for i, key in enumerate("bac"):
             _blob(store, key, mtime=1_000_000 + i)  # b is the oldest
-        store.evict(keep={"b"})
+        store.evict(budget=int(2.5 * MIB), keep={"b"})
         assert [store.has(k) for k in "abc"] == [False, True, True]
 
     def test_reading_refreshes_recency(self, tmp_path):
@@ -225,12 +207,12 @@ class TestEvict:
         for i, key in enumerate("abc"):
             _blob(store, key, mtime=1_000_000 + i)
         assert store.read_text("a", "blob.txt") is not None
-        store.evict()
+        store.evict(budget=int(2.5 * MIB))
         assert [store.has(k) for k in "abc"] == [True, False, True]
 
     def test_nothing_to_do_under_budget(self, store):
         _blob(store, "a")
-        store.evict()
+        store.evict(budget=2**30)
         assert store.has("a")
 
 

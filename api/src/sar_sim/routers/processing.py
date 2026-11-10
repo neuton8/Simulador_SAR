@@ -270,7 +270,7 @@ def _store_out() -> StoreOut:
         path=str(NODE_STORE.root),
         num_nodes=NODE_STORE.num_nodes(),
         total_bytes=NODE_STORE.total_bytes(),
-        max_bytes=NODE_STORE.budget(),
+        max_bytes=current_limits(NODE_STORE).store_bytes,
     )
 
 

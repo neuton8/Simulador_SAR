@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 import sar_sim.routers.processing as processing_module
 from bodies import nest
+from sar_sim.background.limits import current_limits
 from sar_sim.background.manager import JobManager
 from sar_sim.background.store import NodeStore
 from sar_sim.background.worker import run_job
@@ -244,7 +245,7 @@ class TestJobs:
         processing_module.JOBS._process.join(30)
         info = client.get("/processing/store").json()
         assert info["num_nodes"] == 4
-        assert info["max_bytes"] == store.budget()
+        assert info["max_bytes"] == current_limits(store).store_bytes
         assert info["total_bytes"] > 0
         assert info["path"] == str(store.root)
         cleared = client.post("/processing/store/clear")

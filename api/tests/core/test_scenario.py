@@ -2,7 +2,6 @@
 
 import dataclasses
 import math
-from typing import get_args
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -13,18 +12,15 @@ from sar_sim.core.scenario import (
     DEFAULT_NOISE_FIGURE,
     DEFAULT_SYSTEM_LOSS,
     DEFAULT_TRANSMIT_POWER,
+    MAX_ARRAY_ELEMENTS,
     Antenna,
     ArrayPlane,
-    ArrayTaper,
-    BeamPatternName,
     Chirp,
     Flight,
     Hardware,
     Platform,
     PointTarget,
 )
-from sar_sim.primitives.echo.antenna import BEAM_PATTERNS
-from sar_sim.primitives.echo.array import ARRAY_TAPERS, MAX_ARRAY_ELEMENTS
 
 PLATFORM = {
     "altitude": 10e3,
@@ -173,11 +169,6 @@ class TestPointTarget:
     def test_zero_amplitude(self):
         with pytest.raises(ValidationError):
             _validate(PointTarget, {"along_track": 0, "cross_track": 0, "amplitude": 0})
-
-
-def test_literals_match_the_primitives():
-    assert set(get_args(BeamPatternName)) == set(BEAM_PATTERNS)
-    assert set(get_args(ArrayTaper)) == set(ARRAY_TAPERS)
 
 
 def test_groups_are_frozen():

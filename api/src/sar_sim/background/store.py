@@ -89,7 +89,8 @@ class NodeStore:
     until the first write. ``<root>/scratch/`` holds the temporary corner-turned copies of a
     running job.
 
-    ``max_bytes`` fixes the budget; None follows the machine (see ``budget``).
+    ``max_bytes`` fixes the budget; None lets ``current_limits`` (``limits.py``) derive it from the
+    machine. The store never computes its budget: ``evict`` is given one.
     """
 
     def __init__(self, root: Path, max_bytes: int | None) -> None:
@@ -97,14 +98,6 @@ class NodeStore:
             raise ValueError(f"max_bytes must be >= 1, got {max_bytes}.")
         self.root = Path(root)
         self.max_bytes = max_bytes
-
-    def budget(self) -> int:
-        """``max_bytes`` when set, else ``current_limits(self).store_bytes``."""
-        if self.max_bytes is not None:
-            return self.max_bytes
-        from sar_sim.background.limits import current_limits  # limits.py imports this module
-
-        return current_limits(self).store_bytes
 
     @property
     def scratch(self) -> Path:
@@ -201,14 +194,14 @@ class NodeStore:
             return 0
         return sum(1 for p in self._nodes.iterdir() if p.is_dir() and not p.name.startswith("."))
 
-    def evict(self, keep: Collection[str] = (), budget: int | None = None) -> None:
+    def evict(self, *, budget: int, keep: Collection[str] = ()) -> None:
         """Delete the least recently used nodes until ``total_bytes() <= budget``.
 
-        ``budget`` defaults to ``self.budget()``. A key in ``keep`` is never deleted.
+        A key in ``keep`` is never deleted. Callers pass ``current_limits(store).store_bytes``
+        (``limits.py``), so the store never asks the machine for its budget.
         """
-        limit = self.budget() if budget is None else budget
         total = self.total_bytes()
-        if total <= limit or not self._nodes.is_dir():
+        if total <= budget or not self._nodes.is_dir():
             return
         folders = []
         for p in self._nodes.iterdir():
@@ -218,7 +211,7 @@ class NodeStore:
                 except FileNotFoundError:
                     continue
         for _, folder in sorted(folders, key=lambda item: item[0]):
-            if total <= limit:
+            if total <= budget:
                 break
             total -= _folder_bytes(folder)
             shutil.rmtree(folder, ignore_errors=True)

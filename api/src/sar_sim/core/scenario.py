@@ -12,12 +12,12 @@ from typing import Annotated, Literal
 import annotated_types as at
 
 from sar_sim.core.quantity import Option, Quantity
-from sar_sim.primitives.echo.array import MAX_ARRAY_ELEMENTS
 
-BeamPatternName = Literal["sinc2", "array"]  # BEAM_PATTERNS of primitives/echo/antenna.py
+MAX_ARRAY_ELEMENTS = 1024  # most elements per array plane
+BeamPatternName = Literal["sinc2", "array"]  # the one list; BEAM_PATTERNS derives from it
 ArrayTaper = Literal[
     "uniform", "taylor", "chebyshev", "kaiser", "hamming", "hann", "custom"
-]  # ARRAY_TAPERS of primitives/echo/array.py
+]  # the one list; ARRAY_TAPERS derives from it
 
 DEFAULT_TRANSMIT_POWER = 1000.0  # W, peak
 DEFAULT_SYSTEM_LOSS = 3.0  # dB

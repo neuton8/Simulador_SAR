@@ -53,7 +53,7 @@ It starts the API on :8000 (with reload) and the web app on :3000 (`API_PORT`/`W
 The same checks run in CI on every push to `master` and every pull request.
 
 ```bash
-(cd api && uv run pytest && uv run ruff check src tests && uv run ruff format --check src tests)
+(cd api && uv run pytest && uv run ruff check src tests && uv run ruff format --check src tests && uv run lint-imports)
 (cd web && pnpm lint && pnpm typecheck && pnpm test)
 ```
 

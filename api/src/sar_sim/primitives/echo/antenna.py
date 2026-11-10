@@ -5,12 +5,12 @@ import functools
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 
 from sar_sim.core.registry import Param, primitive
-from sar_sim.core.scenario import Antenna
+from sar_sim.core.scenario import Antenna, BeamPatternName
 from sar_sim.primitives.echo.array import (
     aperture_directivity,
     array_beam_pattern,
@@ -28,7 +28,7 @@ from sar_sim.primitives.geometry.acquisition import (
 from sar_sim.primitives.geometry.beam import beamwidth as sinc_beamwidth
 from sar_sim.primitives.geometry.beam import equivalent_length
 
-BEAM_PATTERNS: tuple[str, ...] = ("sinc2", "array")
+BEAM_PATTERNS: tuple[str, ...] = get_args(BeamPatternName)
 
 _ALTITUDE = Param("altitude", unit="m", symbol="H")
 _VELOCITY = Param("velocity", unit="m/s", symbol="V_r")

@@ -3,25 +3,18 @@
 import math
 import warnings
 from collections.abc import Sequence
+from typing import get_args
 
 import numpy as np
 from scipy.optimize import brentq, minimize_scalar
 from scipy.signal.windows import chebwin
 
 from sar_sim.core.registry import Param, primitive
+from sar_sim.core.scenario import MAX_ARRAY_ELEMENTS, ArrayTaper
 from sar_sim.primitives.geometry.acquisition import _check_positive
 from sar_sim.primitives.signal.window import evaluate_window
 
-MAX_ARRAY_ELEMENTS = 1024
-ARRAY_TAPERS: tuple[str, ...] = (
-    "uniform",
-    "taylor",
-    "chebyshev",
-    "kaiser",
-    "hamming",
-    "hann",
-    "custom",
-)
+ARRAY_TAPERS: tuple[str, ...] = get_args(ArrayTaper)
 _PATTERN_CHUNK = 2**22  # complex values per temporary in array_factor
 
 _WAVELENGTH = Param("wavelength", unit="m", symbol="\\lambda")
