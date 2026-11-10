@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIGNAL_PARAMS, toChirpBody, toSignalDesignBody } from "./signalParams";
+import {
+  DEFAULT_SIGNAL_PARAMS,
+  toChirpBody,
+  toPhaseErrorBody,
+  toPointTargetBody,
+  toSignalDesignBody,
+} from "./signalParams";
 
 describe("toChirpBody", () => {
   it("sends the chirp group in SI", () => {
@@ -12,14 +18,33 @@ describe("toChirpBody", () => {
 });
 
 describe("toSignalDesignBody", () => {
-  it("adds the window settings to the chirp", () => {
+  it("nests the chirp and adds the window settings", () => {
     const body = toSignalDesignBody(DEFAULT_SIGNAL_PARAMS);
-    expect({ pulse_duration: body.pulse_duration, chirp_rate: body.chirp_rate, sampling_rate: body.sampling_rate }).toEqual(
-      toChirpBody(DEFAULT_SIGNAL_PARAMS),
-    );
+    expect(Object.keys(body).sort()).toEqual(["chirp", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level", "window"]);
+    expect(body.chirp).toEqual(toChirpBody(DEFAULT_SIGNAL_PARAMS));
     expect(body.window).toBe("kaiser");
     expect(body.kaiser_beta).toBe(2.5);
     expect(body.taylor_nbar).toBe(4);
     expect(body.taylor_sidelobe_level).toBe(30);
+  });
+});
+
+describe("toPointTargetBody", () => {
+  it("adds the analysis settings to the signal body", () => {
+    const body = toPointTargetBody(DEFAULT_SIGNAL_PARAMS);
+    expect(body.chirp).toEqual(toChirpBody(DEFAULT_SIGNAL_PARAMS));
+    expect(body.filter_design).toBe("replica");
+    expect(body.target_delay).toBe(0);
+    expect(body.chip_size).toBe(32);
+    expect(body.upsample_factor).toBe(16);
+    expect(body.main_lobe_factor).toBe(2.8);
+  });
+});
+
+describe("toPhaseErrorBody", () => {
+  it("adds the chirp-rate error in Hz/s", () => {
+    const body = toPhaseErrorBody(DEFAULT_SIGNAL_PARAMS);
+    expect(body.chirp_rate_error).toBeCloseTo(2e10, 0);
+    expect(body.chirp).toEqual(toChirpBody(DEFAULT_SIGNAL_PARAMS));
   });
 });

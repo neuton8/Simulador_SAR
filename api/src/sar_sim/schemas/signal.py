@@ -5,6 +5,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from sar_sim.core.scenario import Chirp
 from sar_sim.primitives.processing.matched_filter import quadratic_phase_error
 
 WindowName = Literal["rectangular", "kaiser", "hamming", "hann", "taylor"]
@@ -15,11 +16,9 @@ MAX_QPE = 2 * math.pi
 
 
 class SignalDesignParams(BaseModel, frozen=True):
-    """Parameters of the ``signal_design`` stage (SI units)."""
+    """Parameters of the ``signal_design`` stage: the chirp and its window (SI)."""
 
-    pulse_duration: float = Field(gt=0, le=1e-3, allow_inf_nan=False)
-    chirp_rate: float = Field(allow_inf_nan=False)
-    sampling_rate: float = Field(gt=0, le=1e10, allow_inf_nan=False)
+    chirp: Chirp
     window: WindowName = "kaiser"
     kaiser_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
     taylor_nbar: int = Field(4, ge=1, le=20)
@@ -27,7 +26,7 @@ class SignalDesignParams(BaseModel, frozen=True):
 
     @model_validator(mode="after")
     def _limit_pulse_samples(self) -> Self:
-        n = round(self.pulse_duration * self.sampling_rate)
+        n = round(self.chirp.pulse_duration * self.chirp.sampling_rate)
         if n > MAX_PULSE_SAMPLES:
             raise ValueError(
                 f"pulse_duration * sampling_rate gives {n} samples; "
@@ -53,7 +52,7 @@ class PhaseErrorParams(PointTargetParams):
 
     @model_validator(mode="after")
     def _limit_qpe(self) -> Self:
-        qpe = abs(quadratic_phase_error(self.chirp_rate_error, self.pulse_duration))
+        qpe = abs(quadratic_phase_error(self.chirp_rate_error, self.chirp.pulse_duration))
         if qpe > MAX_QPE:
             raise ValueError(
                 f"chirp_rate_error gives |QPE| = {qpe / math.pi:.2f} pi rad; the limit is 2 pi rad."

@@ -190,7 +190,7 @@ def clear_caches():
 
 @pytest.mark.parametrize("name", NAMES)
 def test_scene_geometry(name):
-    response = client.post("/stages/scene_geometry", json=PRESETS[name][0])
+    response = client.post("/stages/scene_geometry", json=nest(PRESETS[name][0]))
     assert response.status_code == 200
 
 
@@ -208,7 +208,7 @@ def test_raw_data_grid(name):
 @pytest.mark.parametrize("name", NAMES)
 def test_link_budget(name):
     body = {**PRESETS[name][0], **HARDWARE[name], "rcs": 10.0}
-    response = client.post("/stages/link_budget", json=body)
+    response = client.post("/stages/link_budget", json=nest(body))
     assert response.status_code == 200
     assert response.json()["image_snr"] == pytest.approx(IMAGE_SNR[name], abs=1e-3)
 

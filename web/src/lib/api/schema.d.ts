@@ -430,22 +430,10 @@ export interface components {
         };
         /**
          * AntennaDesignParams
-         * @description Parameters of the ``antenna_design`` stage: carrier and antenna only (SI).
+         * @description Parameters of the ``antenna_design`` stage: the antenna group (SI).
          */
         AntennaDesignParams: {
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            array?: components["schemas"]["ArrayAntennaParams"] | null;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @enum {string}
-             */
-            beam_pattern: "sinc2" | "array";
-            /** Carrier Frequency */
-            carrier_frequency: number;
+            antenna: components["schemas"]["Antenna"];
         };
         /**
          * AntennaPatternOut
@@ -475,30 +463,11 @@ export interface components {
         };
         /**
          * AntennaPatternParams
-         * @description Parameters of the ``antenna_pattern`` stage (SI units, angles in rad).
+         * @description Parameters of the ``antenna_pattern`` stage: platform and antenna (SI, rad); PRF unused.
          */
         AntennaPatternParams: {
-            /** Altitude */
-            altitude: number;
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            array?: components["schemas"]["ArrayAntennaParams"] | null;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @enum {string}
-             */
-            beam_pattern: "sinc2" | "array";
-            /** Carrier Frequency */
-            carrier_frequency: number;
-            /** Look Angle */
-            look_angle: number;
-            /** Squint */
-            squint: number;
-            /** Velocity */
-            velocity: number;
+            antenna: components["schemas"]["Antenna"];
+            platform: components["schemas"]["Platform"];
         };
         /**
          * AntennaPlaneOut
@@ -568,51 +537,10 @@ export interface components {
             elevation: components["schemas"]["ArrayPlane"];
         };
         /**
-         * ArrayAntennaParams
-         * @description Separable planar phased array: its azimuth and elevation planes.
-         */
-        ArrayAntennaParams: {
-            azimuth: components["schemas"]["ArrayPlaneParams"];
-            elevation: components["schemas"]["ArrayPlaneParams"];
-        };
-        /**
          * ArrayPlane
          * @description One plane of a phased array: N elements spaced d (m), weighted by a taper.
          */
         ArrayPlane: {
-            /**
-             * Kaiser Beta
-             * @default 2.5
-             */
-            kaiser_beta: number;
-            /** Num Elements */
-            num_elements: number;
-            /**
-             * Sidelobe Level
-             * @default 30
-             */
-            sidelobe_level: number;
-            /** Spacing */
-            spacing: number;
-            /**
-             * Taper
-             * @default uniform
-             * @enum {string}
-             */
-            taper: "uniform" | "taylor" | "chebyshev" | "kaiser" | "hamming" | "hann" | "custom";
-            /**
-             * Taylor Nbar
-             * @default 4
-             */
-            taylor_nbar: number;
-            /** Weights */
-            weights?: number[] | null;
-        };
-        /**
-         * ArrayPlaneParams
-         * @description One plane of a phased array: N elements spaced d (m), weighted by a taper.
-         */
-        ArrayPlaneParams: {
             /**
              * Kaiser Beta
              * @default 2.5
@@ -1105,66 +1033,21 @@ export interface components {
         };
         /**
          * LinkBudgetParams
-         * @description Parameters of the ``link_budget`` stage (SI units, angles in rad).
+         * @description Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).
+         *
+         *     ``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;
+         *     ``chirp.sampling_rate`` is not used.
          */
         LinkBudgetParams: {
-            /** Altitude */
-            altitude: number;
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            /**
-             * Antenna Temperature
-             * @default 290
-             */
-            antenna_temperature: number;
-            array?: components["schemas"]["ArrayAntennaParams"] | null;
-            /**
-             * Atmospheric Attenuation
-             * @default 0.000013
-             */
-            atmospheric_attenuation: number;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @enum {string}
-             */
-            beam_pattern: "sinc2" | "array";
-            /** Carrier Frequency */
-            carrier_frequency: number;
-            /** Chirp Rate */
-            chirp_rate: number;
-            /** Look Angle */
-            look_angle: number;
-            /**
-             * Noise Figure
-             * @default 3
-             */
-            noise_figure: number;
-            /** Prf */
-            prf: number;
-            /** Pulse Duration */
-            pulse_duration: number;
+            antenna: components["schemas"]["Antenna"];
+            chirp: components["schemas"]["Chirp"];
+            hardware?: components["schemas"]["Hardware"];
+            platform: components["schemas"]["Platform"];
             /**
              * Rcs
              * @default 1
              */
             rcs: number;
-            /** Squint */
-            squint: number;
-            /**
-             * System Loss
-             * @default 3
-             */
-            system_loss: number;
-            /**
-             * Transmit Power
-             * @default 1000
-             */
-            transmit_power: number;
-            /** Velocity */
-            velocity: number;
         };
         /**
          * MachineOut
@@ -1462,8 +1345,7 @@ export interface components {
              * @default 32
              */
             chip_size: number;
-            /** Chirp Rate */
-            chirp_rate: number;
+            chirp: components["schemas"]["Chirp"];
             /**
              * Chirp Rate Error
              * @default 0
@@ -1485,10 +1367,6 @@ export interface components {
              * @default 2.8
              */
             main_lobe_factor: number;
-            /** Pulse Duration */
-            pulse_duration: number;
-            /** Sampling Rate */
-            sampling_rate: number;
             /**
              * Target Delay
              * @default 0
@@ -1670,8 +1548,7 @@ export interface components {
              * @default 32
              */
             chip_size: number;
-            /** Chirp Rate */
-            chirp_rate: number;
+            chirp: components["schemas"]["Chirp"];
             /**
              * Filter Design
              * @default replica
@@ -1688,10 +1565,6 @@ export interface components {
              * @default 2.8
              */
             main_lobe_factor: number;
-            /** Pulse Duration */
-            pulse_duration: number;
-            /** Sampling Rate */
-            sampling_rate: number;
             /**
              * Target Delay
              * @default 0
@@ -2147,43 +2020,17 @@ export interface components {
         };
         /**
          * SceneGeometryParams
-         * @description Parameters of the ``scene_geometry`` stage (SI units, angles in rad).
+         * @description Parameters of the ``scene_geometry`` stage: the groups and the broadening γ_w (SI, rad).
          */
         SceneGeometryParams: {
-            /** Altitude */
-            altitude: number;
-            /** Antenna Height */
-            antenna_height: number;
-            /** Antenna Length */
-            antenna_length: number;
-            array?: components["schemas"]["ArrayAntennaParams"] | null;
-            /**
-             * Beam Pattern
-             * @default sinc2
-             * @enum {string}
-             */
-            beam_pattern: "sinc2" | "array";
+            antenna: components["schemas"]["Antenna"];
             /**
              * Broadening Factor
              * @default 1
              */
             broadening_factor: number;
-            /** Carrier Frequency */
-            carrier_frequency: number;
-            /** Chirp Rate */
-            chirp_rate: number;
-            /** Look Angle */
-            look_angle: number;
-            /** Prf */
-            prf: number;
-            /** Pulse Duration */
-            pulse_duration: number;
-            /** Sampling Rate */
-            sampling_rate: number;
-            /** Squint */
-            squint: number;
-            /** Velocity */
-            velocity: number;
+            chirp: components["schemas"]["Chirp"];
+            platform: components["schemas"]["Platform"];
         };
         /**
          * SignalDesignOut
@@ -2225,20 +2072,15 @@ export interface components {
         };
         /**
          * SignalDesignParams
-         * @description Parameters of the ``signal_design`` stage (SI units).
+         * @description Parameters of the ``signal_design`` stage: the chirp and its window (SI).
          */
         SignalDesignParams: {
-            /** Chirp Rate */
-            chirp_rate: number;
+            chirp: components["schemas"]["Chirp"];
             /**
              * Kaiser Beta
              * @default 2.5
              */
             kaiser_beta: number;
-            /** Pulse Duration */
-            pulse_duration: number;
-            /** Sampling Rate */
-            sampling_rate: number;
             /**
              * Taylor Nbar
              * @default 4

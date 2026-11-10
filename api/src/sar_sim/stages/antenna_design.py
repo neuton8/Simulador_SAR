@@ -6,7 +6,9 @@ from typing import Any
 
 import numpy as np
 
-from sar_sim.core.registry import Param, stage
+from sar_sim.core.quantity import params_of
+from sar_sim.core.registry import stage
+from sar_sim.core.scenario import Antenna
 from sar_sim.primitives.echo.antenna import (
     PlaneBeam,
     antenna_planes,
@@ -33,17 +35,7 @@ from sar_sim.primitives.geometry.beam import beamwidth, equivalent_length
 @stage(
     name="antenna_design",
     title="Antenna design",
-    params=[
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
-    ],
+    params=params_of(Antenna),
     primitives=[
         wavelength,
         beamwidth,

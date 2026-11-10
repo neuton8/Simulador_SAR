@@ -2,15 +2,20 @@
 
 from pydantic import BaseModel
 
-from sar_sim.schemas.scene import AntennaParams, PlatformAntennaParams
+from sar_sim.core.scenario import Antenna, Platform
 
 
-class AntennaPatternParams(PlatformAntennaParams, frozen=True):
-    """Parameters of the ``antenna_pattern`` stage (SI units, angles in rad)."""
+class AntennaPatternParams(BaseModel, frozen=True):
+    """Parameters of the ``antenna_pattern`` stage: platform and antenna (SI, rad); PRF unused."""
+
+    platform: Platform
+    antenna: Antenna
 
 
-class AntennaDesignParams(AntennaParams, frozen=True):
-    """Parameters of the ``antenna_design`` stage: carrier and antenna only (SI)."""
+class AntennaDesignParams(BaseModel, frozen=True):
+    """Parameters of the ``antenna_design`` stage: the antenna group (SI)."""
+
+    antenna: Antenna
 
 
 class AntennaPatternOut(BaseModel):

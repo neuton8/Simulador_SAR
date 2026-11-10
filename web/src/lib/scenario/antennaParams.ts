@@ -1,4 +1,4 @@
-import type { AntennaDesignParams, ArrayPlaneParams, ArrayTaper } from "@/lib/api/client";
+import type { Antenna, AntennaDesignParams, ArrayPlane, ArrayTaper } from "@/lib/api/client";
 import { toSI } from "@/lib/units";
 import { isWeightList, resampleWeights, seedWeights } from "./customWeights";
 
@@ -137,7 +137,7 @@ export function matchIdealAperture(antenna: AntennaUiParams): AntennaUiParams {
 }
 
 /** API plane body (SI): every field, because the generated type requires the defaulted ones. */
-function toPlaneBody(plane: ArrayPlaneUi): ArrayPlaneParams {
+function toPlaneBody(plane: ArrayPlaneUi): ArrayPlane {
   return {
     num_elements: plane.numElements,
     spacing: toSI("spacing", plane.spacingMm),
@@ -149,8 +149,8 @@ function toPlaneBody(plane: ArrayPlaneUi): ArrayPlaneParams {
   };
 }
 
-/** Carrier and antenna fields shared by every antenna-bearing request. */
-export function toAntennaBody(antenna: AntennaUiParams): AntennaDesignParams {
+/** The antenna group (SI): the ideal aperture, or the phased array with L = N d. */
+export function toAntennaBody(antenna: AntennaUiParams): Antenna {
   const carrier_frequency = toSI("carrier_frequency", antenna.carrierFrequencyGHz);
   if (antenna.mode === "ideal") {
     return {
@@ -168,6 +168,11 @@ export function toAntennaBody(antenna: AntennaUiParams): AntennaDesignParams {
     beam_pattern: "array",
     array: { azimuth: toPlaneBody(antenna.azimuth), elevation: toPlaneBody(antenna.elevation) },
   };
+}
+
+/** The antenna_design request: the antenna group. */
+export function toAntennaDesignBody(antenna: AntennaUiParams): AntennaDesignParams {
+  return { antenna: toAntennaBody(antenna) };
 }
 
 /** A stored plane; each invalid field falls back to `fallback` (taper in ARRAY_TAPERS_UI, N integer 1..MAX, custom weights valid for N or the plane returns to resetTaper). */

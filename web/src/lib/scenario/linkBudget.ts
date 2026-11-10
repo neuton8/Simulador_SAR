@@ -1,7 +1,7 @@
-import type { LinkBudgetParams, RawDataParams } from "@/lib/api/client";
-import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
-import { toPlatformAntennaBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
-import type { SignalUiParams } from "@/lib/scenario/signalParams";
+import type { Hardware, LinkBudgetParams, RawDataParams } from "@/lib/api/client";
+import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
+import { toPlatformBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
+import { toChirpBody, type SignalUiParams } from "@/lib/scenario/signalParams";
 import { DEFAULT_RCS_DBSM, dbsmToSquareMeters, RCS_RANGE_DBSM } from "@/lib/scenario/targets";
 import { toSI } from "@/lib/units";
 
@@ -22,7 +22,7 @@ export interface LinkBudgetUi {
   referenceRcsDbsm: number;
 }
 
-/** The API defaults (HardwareParams) in the radar-equation radiometry; σ_ref matches the default target. */
+/** The API defaults (Hardware) in the radar-equation radiometry; σ_ref matches the default target. */
 export const DEFAULT_LINK_BUDGET: LinkBudgetUi = {
   radiometry: "radar_equation",
   transmitPowerW: 1000,
@@ -33,7 +33,7 @@ export const DEFAULT_LINK_BUDGET: LinkBudgetUi = {
   referenceRcsDbsm: DEFAULT_RCS_DBSM,
 };
 
-/** Accepted UI ranges, those of the API's HardwareParams in UI units. */
+/** Accepted UI ranges, those of the API's Hardware in UI units. */
 export const LINK_RANGES = {
   transmitPowerW: [1e-3, 1e7],
   systemLossDb: [0, 60],
@@ -65,12 +65,7 @@ export function parseLinkBudget(stored: unknown): LinkBudgetUi {
 }
 
 /** The five hardware fields of the raw data and link budget requests (SI). */
-export function toHardwareBody(
-  link: LinkBudgetUi,
-): Pick<
-  LinkBudgetParams,
-  "transmit_power" | "system_loss" | "atmospheric_attenuation" | "noise_figure" | "antenna_temperature"
-> {
+export function toHardwareBody(link: LinkBudgetUi): Hardware {
   return {
     transmit_power: link.transmitPowerW,
     system_loss: link.systemLossDb,
@@ -80,7 +75,7 @@ export function toHardwareBody(
   };
 }
 
-/** The link budget request: platform, antenna, PRF, chirp, hardware and the reference RCS (SI). */
+/** The link budget request: platform, antenna, chirp, hardware and the reference RCS (SI). */
 export function toLinkBudgetBody(
   scene: SceneUiParams,
   antenna: AntennaUiParams,
@@ -88,11 +83,10 @@ export function toLinkBudgetBody(
   link: LinkBudgetUi,
 ): LinkBudgetParams {
   return {
-    ...toPlatformAntennaBody(scene, antenna),
-    prf: scene.prfHz,
-    pulse_duration: toSI("pulse_duration", signal.pulseDurationUs),
-    chirp_rate: toSI("chirp_rate", signal.chirpRateMHzPerUs),
-    ...toHardwareBody(link),
+    platform: toPlatformBody(scene),
+    antenna: toAntennaBody(antenna),
+    chirp: toChirpBody(signal),
+    hardware: toHardwareBody(link),
     rcs: dbsmToSquareMeters(link.referenceRcsDbsm),
   };
 }

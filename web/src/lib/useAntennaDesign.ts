@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { runAntennaDesign, type AntennaDesignOut } from "@/lib/api/client";
-import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
+import { toAntennaDesignBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
 
 interface DesignState {
   key: string | null;
@@ -10,7 +10,7 @@ interface DesignState {
 
 /** Runs `antenna_design` for the antenna parameters; keeps the last good result when a request fails. */
 export function useAntennaDesign(antenna: AntennaUiParams) {
-  const body = toAntennaBody(antenna);
+  const body = toAntennaDesignBody(antenna);
   const key = JSON.stringify(body);
   const [state, setState] = useState<DesignState>({ key: null });
 

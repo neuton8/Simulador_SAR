@@ -46,9 +46,13 @@ def clear_cache():
     STAGE_CACHE.clear()
 
 
+def _stage(name, body):
+    return client.post(f"/stages/{name}", json=nest(body))
+
+
 class TestSignalDesign:
     def test_radarsat(self):
-        response = client.post("/stages/signal_design", json=RADARSAT)
+        response = _stage("signal_design", RADARSAT)
         assert response.status_code == 200
         data = response.json()
         assert (
@@ -63,7 +67,7 @@ class TestSignalDesign:
 
 class TestPointTargetAnalysis:
     def test_kaiser_quality(self):
-        response = client.post("/stages/point_target_analysis", json={**SMALL, "window": "kaiser"})
+        response = _stage("point_target_analysis", {**SMALL, "window": "kaiser"})
         assert response.status_code == 200
         data = response.json()
         assert data["pslr"] == pytest.approx(-20.8, abs=0.3)
@@ -77,7 +81,7 @@ class TestPointTargetAnalysis:
 class TestPhaseErrorAnalysis:
     def test_operating_point(self):
         body = {**SMALL, "window": "kaiser", "chirp_rate_error": 2e10}
-        response = client.post("/stages/phase_error_analysis", json=body)
+        response = _stage("phase_error_analysis", body)
         assert response.status_code == 200
         data = response.json()
         assert data["qpe"] == pytest.approx(0.5 * 3.141592653589793, rel=1e-9)
@@ -89,7 +93,7 @@ class TestPhaseErrorAnalysis:
 
     def test_qpe_limit(self):
         body = {**SMALL, "chirp_rate_error": 1e11}
-        response = client.post("/stages/phase_error_analysis", json=body)
+        response = _stage("phase_error_analysis", body)
         assert response.status_code == 422
         assert "limit is 2 pi" in str(response.json())
 
@@ -101,39 +105,39 @@ class TestPhaseErrorAnalysis:
             "chip_size": 16,
             "chirp_rate_error": 2e10,
         }
-        response = client.post("/stages/phase_error_analysis", json=body)
+        response = _stage("phase_error_analysis", body)
         assert response.status_code == 200
         assert response.json()["pslr"] is None
 
 
 class TestErrors:
     def test_zero_chirp_rate(self):
-        response = client.post("/stages/signal_design", json={**RADARSAT, "chirp_rate": 0})
+        response = _stage("signal_design", {**RADARSAT, "chirp_rate": 0})
         assert response.status_code == 422
         assert "chirp_rate" in response.json()["detail"]
 
     def test_pulse_too_long(self):
         body = {"pulse_duration": 1e-3, "chirp_rate": 1e9, "sampling_rate": 1e9}
-        response = client.post("/stages/signal_design", json=body)
+        response = _stage("signal_design", body)
         assert response.status_code == 422
         assert "limit is 16384" in str(response.json())
 
     def test_unknown_window(self):
-        response = client.post("/stages/signal_design", json={**RADARSAT, "window": "bogus"})
+        response = _stage("signal_design", {**RADARSAT, "window": "bogus"})
         assert response.status_code == 422
 
 
 class TestCache:
     def test_second_request_hits(self):
-        client.post("/stages/point_target_analysis", json=SMALL)
-        client.post("/stages/point_target_analysis", json=SMALL)
+        _stage("point_target_analysis", SMALL)
+        _stage("point_target_analysis", SMALL)
         assert STAGE_CACHE.hits == 1
         assert STAGE_CACHE.misses == 1
 
 
 class TestSceneGeometry:
     def test_aircraft(self):
-        response = client.post("/stages/scene_geometry", json=AIRCRAFT)
+        response = _stage("scene_geometry", AIRCRAFT)
         assert response.status_code == 200
         data = response.json()
         assert data["closest_range"] == pytest.approx(29957.4, rel=1e-4)
@@ -144,27 +148,22 @@ class TestSceneGeometry:
         assert len(data["footprint_x"]) == len(data["footprint_y"]) == 64
 
     def test_pulse_fills_the_period(self):
-        response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "prf": 1e5})
+        response = _stage("scene_geometry", {**AIRCRAFT, "prf": 1e5})
         assert response.status_code == 422
         assert "receive window" in response.json()["detail"]
 
     def test_far_edge_above_horizon(self):
-        response = client.post(
-            "/stages/scene_geometry",
-            json={**AIRCRAFT, "look_angle": 1.5359},  # 88 deg
-        )
+        response = _stage("scene_geometry", {**AIRCRAFT, "look_angle": 1.5359})  # 88 deg
         assert response.status_code == 422
         assert "horizon" in response.json()["detail"]
 
     def test_look_angle_out_of_schema_range(self):
-        response = client.post("/stages/scene_geometry", json={**AIRCRAFT, "look_angle": 1.6})
+        response = _stage("scene_geometry", {**AIRCRAFT, "look_angle": 1.6})
         assert response.status_code == 422
 
     def test_taylor_array_widens_the_beam(self):
-        ideal = client.post("/stages/scene_geometry", json=AIRCRAFT).json()
-        response = client.post(
-            "/stages/scene_geometry", json={**AIRCRAFT, "beam_pattern": "array", "array": TAYLOR}
-        )
+        ideal = _stage("scene_geometry", AIRCRAFT).json()
+        response = _stage("scene_geometry", {**AIRCRAFT, "beam_pattern": "array", "array": TAYLOR})
         assert response.status_code == 200
         data = response.json()
         assert data["azimuth_beamwidth"] > ideal["azimuth_beamwidth"]
@@ -179,6 +178,7 @@ PATTERN = {
         "look_angle",
         "squint",
         "velocity",
+        "prf",
         "carrier_frequency",
         "antenna_length",
         "antenna_height",
@@ -188,7 +188,7 @@ PATTERN = {
 
 class TestAntennaPattern:
     def test_aircraft(self):
-        response = client.post("/stages/antenna_pattern", json=PATTERN)
+        response = _stage("antenna_pattern", PATTERN)
         assert response.status_code == 200
         data = response.json()
         assert len(data["pattern"]) == 101
@@ -199,7 +199,7 @@ class TestAntennaPattern:
         assert data["elevation_support"] == pytest.approx(0.1328867, rel=1e-5)
 
     def test_unknown_pattern(self):
-        response = client.post("/stages/antenna_pattern", json={**PATTERN, "beam_pattern": "rect"})
+        response = _stage("antenna_pattern", {**PATTERN, "beam_pattern": "rect"})
         assert response.status_code == 422
 
 
@@ -208,7 +208,7 @@ ANT = {k: AIRCRAFT[k] for k in ("carrier_frequency", "antenna_length", "antenna_
 
 class TestAntennaDesign:
     def test_sinc2(self):
-        response = client.post("/stages/antenna_design", json=ANT)
+        response = _stage("antenna_design", ANT)
         assert response.status_code == 200
         data = response.json()
         az = data["azimuth"]
@@ -225,7 +225,7 @@ class TestAntennaDesign:
 
     def test_taylor_array(self):
         body = {**ANT, "beam_pattern": "array", "array": TAYLOR}
-        response = client.post("/stages/antenna_design", json=body)
+        response = _stage("antenna_design", body)
         assert response.status_code == 200
         az = response.json()["azimuth"]
         assert len(az["weights"]) == len(az["positions"]) == 64
@@ -235,11 +235,11 @@ class TestAntennaDesign:
     def _custom_azimuth(self, weights):
         plane = {**TAYLOR["azimuth"], "taper": "custom", "weights": weights}
         body = {**ANT, "beam_pattern": "array", "array": {**TAYLOR, "azimuth": plane}}
-        return client.post("/stages/antenna_design", json=body).json()["azimuth"]
+        return _stage("antenna_design", body).json()["azimuth"]
 
     def test_copied_weights_reproduce_the_taper(self):
         body = {**ANT, "beam_pattern": "array", "array": TAYLOR}
-        taylor = client.post("/stages/antenna_design", json=body).json()["azimuth"]
+        taylor = _stage("antenna_design", body).json()["azimuth"]
         az = self._custom_azimuth([round(w, 4) for w in taylor["weights"]])  # the web Copy format
         assert az["beamwidth"] == pytest.approx(taylor["beamwidth"], rel=1e-4)
         assert az["pslr"] == pytest.approx(taylor["pslr"], abs=0.01)
@@ -307,20 +307,20 @@ class TestAntennaDesign:
         ],
     )
     def test_invalid_design_is_rejected(self, body):
-        assert client.post("/stages/antenna_design", json=body).status_code == 422
+        assert _stage("antenna_design", body).status_code == 422
 
     def test_cached(self):
-        client.post("/stages/antenna_design", json=ANT)
-        client.post("/stages/antenna_design", json=ANT)
+        _stage("antenna_design", ANT)
+        _stage("antenna_design", ANT)
         assert STAGE_CACHE.hits == 1
 
 
-LINK_BUDGET = {k: v for k, v in AIRCRAFT.items() if k != "sampling_rate"}
+LINK_BUDGET = dict(AIRCRAFT)  # the stage does not use sampling_rate
 
 
 class TestLinkBudget:
     def test_aircraft(self):
-        response = client.post("/stages/link_budget", json=LINK_BUDGET)
+        response = _stage("link_budget", LINK_BUDGET)
         assert response.status_code == 200
         data = response.json()
         assert data["snr_in"] == pytest.approx(-25.33, abs=1e-2)
@@ -332,7 +332,7 @@ class TestLinkBudget:
 
     def test_hardware_changes_the_budget(self):
         body = {**LINK_BUDGET, "transmit_power": 10000.0, "rcs": 10.0}
-        data = client.post("/stages/link_budget", json=body).json()
+        data = _stage("link_budget", body).json()
         assert data["snr_in"] == pytest.approx(-25.33 + 20.0, abs=1e-2)
 
     @pytest.mark.parametrize(
@@ -347,16 +347,16 @@ class TestLinkBudget:
         ],
     )
     def test_invalid_is_rejected(self, change):
-        response = client.post("/stages/link_budget", json={**LINK_BUDGET, **change})
+        response = _stage("link_budget", {**LINK_BUDGET, **change})
         assert response.status_code == 422
 
     def test_domain_error_is_422(self):
         body = {**LINK_BUDGET, "chirp_rate": 0.0}
-        assert client.post("/stages/link_budget", json=body).status_code == 422
+        assert _stage("link_budget", body).status_code == 422
 
     def test_cached(self):
-        client.post("/stages/link_budget", json=LINK_BUDGET)
-        client.post("/stages/link_budget", json=LINK_BUDGET)
+        _stage("link_budget", LINK_BUDGET)
+        _stage("link_budget", LINK_BUDGET)
         assert STAGE_CACHE.hits == 1
 
 

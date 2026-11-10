@@ -5,7 +5,9 @@ from typing import Any
 
 import numpy as np
 
-from sar_sim.core.registry import Param, stage
+from sar_sim.core.quantity import field_param, params_of
+from sar_sim.core.registry import stage
+from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.echo.antenna import (
     antenna_planes,
     beam_angles,
@@ -29,19 +31,8 @@ from sar_sim.primitives.geometry.beam import beamwidth, equivalent_length
     name="antenna_pattern",
     title="Antenna beam pattern",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
+        *(field_param(Platform, name) for name in ("altitude", "look_angle", "squint", "velocity")),
+        *params_of(Antenna),
     ],
     primitives=[
         wavelength,

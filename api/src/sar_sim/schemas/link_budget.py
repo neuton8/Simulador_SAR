@@ -4,38 +4,22 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from sar_sim.core.scenario import (
-    DEFAULT_ANTENNA_TEMPERATURE,
-    DEFAULT_ATMOSPHERIC_ATTENUATION,
-    DEFAULT_NOISE_FIGURE,
-    DEFAULT_SYSTEM_LOSS,
-    DEFAULT_TRANSMIT_POWER,
-)
-from sar_sim.schemas.scene import PlatformAntennaParams
+from sar_sim.core.scenario import Antenna, Chirp, Hardware, Platform
 
 Radiometry = Literal["normalized", "radar_equation"]
 
 
-class HardwareParams(BaseModel, frozen=True):
-    """Transmitter, receiver and propagation of the link budget (SI; losses and noise in dB)."""
+class LinkBudgetParams(BaseModel, frozen=True):
+    """Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).
 
-    transmit_power: float = Field(DEFAULT_TRANSMIT_POWER, gt=0, le=1e7, allow_inf_nan=False)  # W
-    system_loss: float = Field(DEFAULT_SYSTEM_LOSS, ge=0, le=60, allow_inf_nan=False)  # dB
-    atmospheric_attenuation: float = Field(
-        DEFAULT_ATMOSPHERIC_ATTENUATION, ge=0, le=1e-2, allow_inf_nan=False
-    )  # one-way, dB/m
-    noise_figure: float = Field(DEFAULT_NOISE_FIGURE, ge=0, le=30, allow_inf_nan=False)  # dB
-    antenna_temperature: float = Field(
-        DEFAULT_ANTENNA_TEMPERATURE, ge=0, le=1e4, allow_inf_nan=False
-    )  # K
+    ``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;
+    ``chirp.sampling_rate`` is not used.
+    """
 
-
-class LinkBudgetParams(PlatformAntennaParams, HardwareParams, frozen=True):
-    """Parameters of the ``link_budget`` stage (SI units, angles in rad)."""
-
-    prf: float = Field(gt=0, le=1e5, allow_inf_nan=False)
-    pulse_duration: float = Field(gt=0, le=1e-3, allow_inf_nan=False)
-    chirp_rate: float = Field(allow_inf_nan=False)
+    platform: Platform
+    antenna: Antenna
+    chirp: Chirp
+    hardware: Hardware = Field(default_factory=Hardware)
     rcs: float = Field(1.0, gt=0, le=1e6, allow_inf_nan=False)  # reference target, m^2
 
 

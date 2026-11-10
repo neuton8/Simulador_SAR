@@ -1,12 +1,13 @@
 import pytest
 
+from bodies import nest
 from sar_sim.core.cache import LruCache, ParamsCache
 from sar_sim.schemas.signal import SignalDesignParams
 
 
 def _params(**kwargs):
     base = {"pulse_duration": 1e-5, "chirp_rate": 1e12, "sampling_rate": 1e7}
-    return SignalDesignParams(**{**base, **kwargs})
+    return SignalDesignParams.model_validate(nest({**base, **kwargs}))
 
 
 class TestParamsCache:

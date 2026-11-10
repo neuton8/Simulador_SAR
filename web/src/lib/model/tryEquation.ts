@@ -17,12 +17,22 @@ export function isTryable(primitive: PrimitiveOut): boolean {
   return arrayArguments(primitive).length === 0;
 }
 
-/** The scenario's SI request fields by name: finite numbers of
- *  { ...toPhaseErrorBody(s.signal), ...toLinkBudgetBody(s.scene, s.antenna, s.signal, s.link) }. */
+/** Fields of a request body with each group's fields spread in, one level deep (arrays kept). */
+function flatFields(body: object): Record<string, unknown> {
+  const flat: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(body)) {
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) Object.assign(flat, value);
+    else flat[name] = value;
+  }
+  return flat;
+}
+
+/** The scenario's SI request fields by name: finite numbers of the phase error and link budget
+ *  bodies, their groups spread in. */
 export function scenarioValues(scenario: Scenario): Record<string, number> {
   const body: Record<string, unknown> = {
-    ...toPhaseErrorBody(scenario.signal),
-    ...toLinkBudgetBody(scenario.scene, scenario.antenna, scenario.signal, scenario.link),
+    ...flatFields(toPhaseErrorBody(scenario.signal)),
+    ...flatFields(toLinkBudgetBody(scenario.scene, scenario.antenna, scenario.signal, scenario.link)),
   };
   const values: Record<string, number> = {};
   for (const [name, value] of Object.entries(body)) {

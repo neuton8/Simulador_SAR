@@ -4,6 +4,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from sar_sim.core.quantity import field_param, params_of
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.core.scenario import (
     DEFAULT_ANTENNA_TEMPERATURE,
@@ -11,6 +12,10 @@ from sar_sim.core.scenario import (
     DEFAULT_NOISE_FIGURE,
     DEFAULT_SYSTEM_LOSS,
     DEFAULT_TRANSMIT_POWER,
+    Antenna,
+    Chirp,
+    Hardware,
+    Platform,
 )
 from sar_sim.primitives.echo.antenna import antenna_directivity, antenna_planes
 from sar_sim.primitives.echo.array import aperture_directivity
@@ -97,38 +102,11 @@ LINK_BUDGET_STEPS: tuple[Step, ...] = (
     name="link_budget",
     title="Link budget",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("transmit_power", unit="W", symbol="P_t", description="peak transmit power"),
-        Param("system_loss", unit="dB", symbol="L_s", description="system loss"),
-        Param(
-            "atmospheric_attenuation",
-            unit="dB/m",
-            symbol="\\alpha",
-            description="one-way specific attenuation of the medium",
-        ),
-        Param("noise_figure", unit="dB", symbol="F", description="receiver noise figure"),
-        Param(
-            "antenna_temperature",
-            unit="K",
-            symbol="T_{ant}",
-            description="antenna noise temperature",
-        ),
+        *params_of(Platform, Antenna),
+        field_param(Chirp, "pulse_duration"),
+        field_param(Chirp, "chirp_rate"),
+        *params_of(Hardware),
         Param("rcs", unit="m^2", symbol="\\sigma", description="reference target RCS"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
     ],
     primitives=[
         wavelength,

@@ -21,6 +21,7 @@ from sar_sim.schemas.antenna import (
     AntennaPatternParams,
     AntennaPlaneOut,
 )
+from sar_sim.schemas.groups import flat_fields
 from sar_sim.schemas.link_budget import LinkBudgetLatexOut, LinkBudgetOut, LinkBudgetParams
 from sar_sim.schemas.raw_data import (
     RawDataGridOut,
@@ -50,7 +51,7 @@ router = APIRouter(prefix="/stages", tags=["stages"])
 
 
 def _run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
-    r = signal_design(**params.model_dump())
+    r = signal_design(**flat_fields(params))
     spectrum = r["spectrum"]
     posp = r["posp_spectrum"]
     band = np.abs(posp) > 0
@@ -75,7 +76,7 @@ def _run_signal_design(params: SignalDesignParams) -> SignalDesignOut:
 
 
 def _run_point_target(params: PointTargetParams) -> PointTargetOut:
-    r = point_target_analysis(**params.model_dump())
+    r = point_target_analysis(**flat_fields(params))
     return PointTargetOut(
         time=to_list(r["time"]),
         compressed_db=magnitude_db(r["compressed"]),
@@ -100,7 +101,7 @@ def _run_point_target(params: PointTargetParams) -> PointTargetOut:
 
 
 def _run_phase_error(params: PhaseErrorParams) -> PhaseErrorOut:
-    r = phase_error_analysis(**params.model_dump())
+    r = phase_error_analysis(**flat_fields(params))
     return PhaseErrorOut(
         chirp_rate_error=params.chirp_rate_error,
         qpe=r["qpe"],
@@ -120,14 +121,14 @@ def _run_phase_error(params: PhaseErrorParams) -> PhaseErrorOut:
 
 
 def _run_scene_geometry(params: SceneGeometryParams) -> SceneGeometryOut:
-    r = scene_geometry(**params.model_dump())
+    r = scene_geometry(**flat_fields(params))
     return SceneGeometryOut(
         **{k: to_list(v) if isinstance(v, np.ndarray) else v for k, v in r.items()}
     )
 
 
 def _run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:
-    r = antenna_pattern(**params.model_dump())
+    r = antenna_pattern(**flat_fields(params, drop=("prf",)))
     return AntennaPatternOut(
         azimuth_angles=to_list(r["azimuth_angles"]),
         elevation_angles=to_list(r["elevation_angles"]),
@@ -164,7 +165,7 @@ def _plane_out(r: dict) -> AntennaPlaneOut:
 
 
 def _run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
-    r = antenna_design(**params.model_dump())
+    r = antenna_design(**flat_fields(params))
     return AntennaDesignOut(
         wavelength=r["wavelength"],
         directivity=r["directivity"],
@@ -236,8 +237,10 @@ def run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
 
 
 def _run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
-    r = link_budget(**params.model_dump())
-    latex = link_budget_latex(r, params.transmit_power, params.rcs, params.antenna_temperature)
+    r = link_budget(**flat_fields(params, drop=("sampling_rate",)))
+    latex = link_budget_latex(
+        r, params.hardware.transmit_power, params.rcs, params.hardware.antenna_temperature
+    )
     return LinkBudgetOut(**r, latex=LinkBudgetLatexOut(**latex))
 
 

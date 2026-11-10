@@ -61,7 +61,7 @@ export function toChirpBody(ui: SignalUiParams): Chirp {
 
 export function toSignalDesignBody(ui: SignalUiParams): SignalDesignParams {
   return {
-    ...toChirpBody(ui),
+    chirp: toChirpBody(ui),
     window: ui.window,
     kaiser_beta: ui.kaiserBeta,
     taylor_nbar: ui.taylorNbar,

@@ -5,7 +5,9 @@ from typing import Any
 
 import numpy as np
 
+from sar_sim.core.quantity import params_of
 from sar_sim.core.registry import Param, stage
+from sar_sim.core.scenario import Antenna, Chirp, Platform
 from sar_sim.primitives.echo.antenna import antenna_planes
 from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.geometry.acquisition import (
@@ -54,24 +56,8 @@ from sar_sim.primitives.signal.parameters import resolution_3db
     name="scene_geometry",
     title="Scene geometry",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("antenna_height", unit="m", symbol="W_a"),
-        Param("prf", unit="Hz", symbol="\\mathrm{PRF}"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
+        *params_of(Platform, Antenna, Chirp),
         Param("broadening_factor", unit="", symbol="\\gamma_w"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
     ],
     primitives=[
         wavelength,

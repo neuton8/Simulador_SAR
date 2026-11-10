@@ -2,7 +2,9 @@
 
 import numpy as np
 
+from sar_sim.core.quantity import params_of
 from sar_sim.core.registry import Param, stage
+from sar_sim.core.scenario import Chirp
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
 from sar_sim.primitives.signal.chirp import chirp, chirp_phase, instantaneous_frequency
 from sar_sim.primitives.signal.parameters import (
@@ -27,9 +29,7 @@ from sar_sim.primitives.signal.window import (
     name="signal_design",
     title="Signal design",
     params=[
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
+        *params_of(Chirp),
         Param("window", unit="", description="rectangular, kaiser, hamming, hann or taylor"),
         Param("kaiser_beta", unit="", symbol="\\beta"),
         Param("taylor_nbar", unit="", symbol="\\bar{n}"),
