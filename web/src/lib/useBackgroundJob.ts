@@ -8,6 +8,7 @@ import {
   type ProcessingRequest,
   type StoreOut,
 } from "@/lib/api/client";
+import { errorMessage } from "@/lib/apiResult";
 import { cancelBackgroundJob, getJob, onJobChange, startBackgroundJob, useJob } from "@/lib/jobStore";
 
 export interface BackgroundJob {
@@ -26,10 +27,6 @@ export interface BackgroundJob {
 function refreshKey(job: JobOut): string {
   const done = Object.values(job.nodes ?? {}).filter((status) => status === "done").length;
   return `${job.id}:${job.state}:${done}`;
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : "Request failed.";
 }
 
 /**
@@ -81,12 +78,12 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
 
   const start = useCallback((request: ProcessingRequest) => {
     setError(undefined);
-    startBackgroundJob(request).catch((err: unknown) => setError(message(err)));
+    startBackgroundJob(request).catch((err: unknown) => setError(errorMessage(err)));
   }, []);
 
   const cancel = useCallback(() => {
     setError(undefined);
-    cancelBackgroundJob().catch((err: unknown) => setError(message(err)));
+    cancelBackgroundJob().catch((err: unknown) => setError(errorMessage(err)));
   }, []);
 
   const clear = useCallback(() => {
@@ -97,7 +94,7 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
         clears.current += 1;
         onRefresh(`clear:${clears.current}`);
       })
-      .catch((err: unknown) => setError(message(err)));
+      .catch((err: unknown) => setError(errorMessage(err)));
   }, [onRefresh]);
 
   return { job, store, machine, error, start, cancel, clear };

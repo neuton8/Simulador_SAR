@@ -6,6 +6,7 @@ import {
   type ProcessingOut,
   type ProcessingRequest,
 } from "@/lib/api/client";
+import { errorMessage } from "@/lib/apiResult";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
 export type NodeStatus = "idle" | "running" | "queued" | "pending" | "done" | "error" | "blocked";
@@ -47,7 +48,8 @@ export function useProcessingRun(request: ProcessingRequest | null, refresh = ""
     if (debounced === null) return;
     const controller = new AbortController();
     runProcessing(JSON.parse(debounced) as ProcessingRequest, controller.signal)
-      .then((out) =>
+      .then((out) => {
+        if (controller.signal.aborted) return;
         setState((previous) => ({
           key: debounced,
           outKey: debounced,
@@ -60,12 +62,11 @@ export function useProcessingRun(request: ProcessingRequest | null, refresh = ""
             ...previous.lastGoodKey,
             ...Object.fromEntries(out.nodes.filter((n) => n.status === "done").map((n) => [n.id, debounced])),
           },
-        })),
-      )
+        }));
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message = err instanceof Error ? err.message : "Request failed.";
-        setState((previous) => ({ ...previous, key: debounced, error: message }));
+        setState((previous) => ({ ...previous, key: debounced, error: errorMessage(err) }));
       });
     return () => controller.abort();
   }, [debounced, refresh]);

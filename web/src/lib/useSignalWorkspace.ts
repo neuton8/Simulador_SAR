@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   runPhaseError,
   runPointTarget,
@@ -13,45 +12,32 @@ import {
   toSignalDesignBody,
   type SignalUiParams,
 } from "@/lib/scenario/signalParams";
+import { useApiResult } from "@/lib/useApiResult";
 
-interface WorkspaceState {
-  key: string | null;
-  signal?: SignalDesignOut;
-  pointTarget?: PointTargetOut;
-  phaseError?: PhaseErrorOut;
-  error?: string;
+interface SignalWorkspaceResult {
+  signal: SignalDesignOut;
+  pointTarget: PointTargetOut;
+  phaseError: PhaseErrorOut;
+}
+
+/** The three Signal stages for `ui`, in parallel. */
+async function fetchSignalWorkspace(ui: SignalUiParams, signal: AbortSignal): Promise<SignalWorkspaceResult> {
+  const [design, pointTarget, phaseError] = await Promise.all([
+    runSignalDesign(toSignalDesignBody(ui), signal),
+    runPointTarget(toPointTargetBody(ui), signal),
+    runPhaseError(toPhaseErrorBody(ui), signal),
+  ]);
+  return { signal: design, pointTarget, phaseError };
 }
 
 /** Runs the three stages for the given parameters; keeps the last good result when a request fails. */
 export function useSignalWorkspace(ui: SignalUiParams) {
-  const key = JSON.stringify(ui);
-  const [state, setState] = useState<WorkspaceState>({ key: null });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([
-      runSignalDesign(toSignalDesignBody(ui), controller.signal),
-      runPointTarget(toPointTargetBody(ui), controller.signal),
-      runPhaseError(toPhaseErrorBody(ui), controller.signal),
-    ])
-      .then(([signal, pointTarget, phaseError]) =>
-        setState({ key, signal, pointTarget, phaseError }),
-      )
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = err instanceof Error ? err.message : "Request failed.";
-        setState((previous) => ({ ...previous, key, error: message }));
-      });
-    return () => controller.abort();
-    // `key` identifies `ui` by value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
+  const { data, error, loading } = useApiResult(ui, fetchSignalWorkspace);
   return {
-    signal: state.signal,
-    pointTarget: state.pointTarget,
-    phaseError: state.phaseError,
-    error: state.error,
-    loading: state.key !== key,
+    signal: data?.signal,
+    pointTarget: data?.pointTarget,
+    phaseError: data?.phaseError,
+    error,
+    loading,
   };
 }

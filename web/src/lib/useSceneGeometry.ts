@@ -1,19 +1,32 @@
-import { useEffect, useState } from "react";
 import { runPointTarget, runSceneGeometry, type SceneGeometryOut } from "@/lib/api/client";
 import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { toSceneGeometryBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import { toPointTargetBody, type SignalUiParams } from "@/lib/scenario/signalParams";
+import { useApiResult } from "@/lib/useApiResult";
 
-interface GeometryState {
-  key: string | null;
-  geometry?: SceneGeometryOut;
-  /** The scene parameters that produced `geometry`. */
-  scene?: SceneUiParams;
-  /** The antenna parameters that produced `geometry`. */
-  antenna?: AntennaUiParams;
+interface SceneGeometryInput {
+  signal: SignalUiParams;
+  scene: SceneUiParams;
+  antenna: AntennaUiParams;
+}
+
+interface SceneGeometryResult {
+  geometry: SceneGeometryOut;
   /** Range IRW broadening γ_w measured on the Signal workspace's point target. */
-  broadening?: number;
-  error?: string;
+  broadening: number;
+  /** The scene parameters that produced `geometry`. */
+  scene: SceneUiParams;
+}
+
+/** The point-target analysis (for γ_w), then `scene_geometry` with that broadening. */
+async function fetchSceneGeometry(
+  { signal, scene, antenna }: SceneGeometryInput,
+  abort: AbortSignal,
+): Promise<SceneGeometryResult> {
+  const pointTarget = await runPointTarget(toPointTargetBody(signal), abort);
+  const broadening = pointTarget.irw_broadening;
+  const geometry = await runSceneGeometry(toSceneGeometryBody(scene, antenna, signal, broadening), abort);
+  return { geometry, broadening, scene };
 }
 
 /**
@@ -22,35 +35,12 @@ interface GeometryState {
  * last good result when a request fails.
  */
 export function useSceneGeometry(signal: SignalUiParams, scene: SceneUiParams, antenna: AntennaUiParams) {
-  const key = JSON.stringify([toPointTargetBody(signal), scene, antenna]);
-  const [state, setState] = useState<GeometryState>({ key: null });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    runPointTarget(toPointTargetBody(signal), controller.signal)
-      .then(async (pointTarget) => {
-        const broadening = pointTarget.irw_broadening;
-        const geometry = await runSceneGeometry(
-          toSceneGeometryBody(scene, antenna, signal, broadening),
-          controller.signal,
-        );
-        setState({ key, geometry, broadening, scene, antenna });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = err instanceof Error ? err.message : "Request failed.";
-        setState((previous) => ({ ...previous, key, error: message }));
-      });
-    return () => controller.abort();
-    // `key` identifies `signal`, `scene` and `antenna` by value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
+  const { data, error, loading } = useApiResult({ signal, scene, antenna }, fetchSceneGeometry);
   return {
-    geometry: state.geometry,
-    broadening: state.broadening,
-    applied: state.scene,
-    error: state.error,
-    loading: state.key !== key,
+    geometry: data?.geometry,
+    broadening: data?.broadening,
+    applied: data?.scene,
+    error,
+    loading,
   };
 }

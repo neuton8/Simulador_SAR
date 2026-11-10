@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { errorMessage } from "@/lib/apiResult";
 import { fetchSystem, type SystemOut } from "@/lib/api/client";
 
 export interface SystemStatus {
@@ -24,8 +25,7 @@ export function useSystemStatus(intervalMs = 5000): SystemStatus {
         .then((system) => setStatus({ system, error: undefined }))
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
-          const message = err instanceof Error ? err.message : "Request failed.";
-          setStatus((previous) => ({ ...previous, error: message }));
+          setStatus((previous) => ({ ...previous, error: errorMessage(err) }));
         })
         .finally(() => {
           inFlight = false;

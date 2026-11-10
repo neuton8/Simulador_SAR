@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { runNodeImage, type ImageOut, type ImageRequest, type ProcessingRequest } from "@/lib/api/client";
+import { useApiResult } from "@/lib/useApiResult";
 
 export type ImageComponent = NonNullable<ImageRequest["component"]>;
 
@@ -18,11 +18,30 @@ export interface NodeImage {
   requestKey: string | undefined;
 }
 
-interface ImageState {
-  key: string | null;
-  image?: ImageOut;
-  runKey?: string;
-  error?: string;
+interface NodeImageInput {
+  /** Processing request (JSON) of the run. */
+  runKey: string;
+  nodeId: string;
+  component: ImageComponent;
+  window: SampleWindow | null;
+}
+
+interface FetchedImage {
+  image: ImageOut;
+  runKey: string;
+}
+
+/** One component of a window of a node's matrix, for the run's request. */
+async function fetchNodeImage(
+  { runKey, nodeId, component, window }: NodeImageInput,
+  signal: AbortSignal,
+): Promise<FetchedImage> {
+  const request = JSON.parse(runKey) as ProcessingRequest;
+  const image = await runNodeImage(
+    { ...request, node: nodeId, component, rows: window?.rows ?? null, cols: window?.cols ?? null },
+    signal,
+  );
+  return { image, runKey };
 }
 
 /** One component of a window of a node's matrix from the last run, fetched only while `enabled`; keeps the previous image while a new one loads. */
@@ -33,31 +52,9 @@ export function useNodeImage(
   window: SampleWindow | null,
   enabled: boolean,
 ): NodeImage {
-  const key = enabled && runKey !== undefined ? JSON.stringify([runKey, nodeId, component, window]) : null;
-  const [state, setState] = useState<ImageState>({ key: null });
-
-  useEffect(() => {
-    if (key === null || runKey === undefined) return;
-    const controller = new AbortController();
-    const request = JSON.parse(runKey) as ProcessingRequest;
-    runNodeImage(
-      { ...request, node: nodeId, component, rows: window?.rows ?? null, cols: window?.cols ?? null },
-      controller.signal,
-    )
-      .then((image) => setState({ key, runKey, image }))
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setState({ key, error: err instanceof Error ? err.message : "Request failed." });
-      });
-    return () => controller.abort();
-    // `key` already encodes runKey, nodeId, component and window.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
-  return {
-    image: state.image,
-    error: state.error,
-    loading: key !== null && state.key !== key,
-    requestKey: state.image ? state.runKey : undefined,
-  };
+  const input: NodeImageInput | null =
+    enabled && runKey !== undefined ? { runKey, nodeId, component, window } : null;
+  // A failed window shows its error, not the previous window's image.
+  const { data, error, loading } = useApiResult(input, fetchNodeImage, { keepOnError: false });
+  return { image: data?.image, error, loading, requestKey: data?.runKey };
 }
