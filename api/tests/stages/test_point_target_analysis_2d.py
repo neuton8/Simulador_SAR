@@ -5,18 +5,19 @@ import numpy as np
 import pytest
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
+from sar_sim.core.scenario import PointTarget
 from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import ground_range, two_way_delay, wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_bandwidth, doppler_centroid
 from sar_sim.primitives.geometry.targets import target_closest_range
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
+from scenes import CENTRE
 
 C = 299_792_458.0
 T = 10e-6
 K = 10e12
 FS = 120e6
-CENTRE = [(0.0, 0.0, 1.0)]
 GEOMETRY = dict(
     altitude=10e3,
     look_angle=math.radians(70.5),
@@ -113,7 +114,7 @@ class TestImageSnr:
     def test_bands_through_the_other_targets_are_left_out(self):
         # about 38 range samples apart: inside each other's floor box (64) but outside each
         # other's peak search (32), which at 30 samples could pick the neighbour's equal peak
-        targets = [(0.0, 0.0, 1.0), (0.0, 50.0, 1.0)]
+        targets = (PointTarget(0.0, 0.0), PointTarget(0.0, 50.0))
         report = point_target_analysis_2d(
             _noisy_image([(0, 0), (0, 50)], 1e-4, cross=0.1), **ANALYSIS, targets=targets
         )
@@ -204,7 +205,7 @@ class TestTargetErrors:
 
     def test_one_target_can_fail_while_another_works(self):
         report = point_target_analysis_2d(
-            _sinc_image(), **ANALYSIS, targets=[(0.0, 0.0, 1.0), (1000.0, 0.0, 1.0)]
+            _sinc_image(), **ANALYSIS, targets=(PointTarget(0.0, 0.0), PointTarget(1000.0, 0.0))
         )
         assert report.targets[0].error is None
         assert report.targets[1].error == "The expected position lies outside the image."
@@ -225,7 +226,7 @@ class TestValidation:
 
     def test_targets(self):
         with pytest.raises(ValueError, match="At least one target"):
-            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=[])
+            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=())
 
     def test_chip_size(self):
         with pytest.raises(ValueError, match="chip_size"):

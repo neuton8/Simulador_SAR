@@ -8,6 +8,7 @@ import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import PointTarget
 from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.primitives.echo.array import array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_index, sample_times
@@ -124,7 +125,7 @@ def _metric(fn: Callable[..., float], *args: Any) -> float | None:
 
 
 def _cell(
-    target: tuple[float, float, float],
+    target: PointTarget,
     data: ProcessingData,
     scene_ground_range: float,
     altitude: float,
@@ -133,8 +134,10 @@ def _cell(
     scene_closest_range: float,
 ) -> tuple[float, float, int, int]:
     """Expected focus (x, R) of a target and its nearest image cell (row, column)."""
-    dx, dy, _ = target
-    x, y = (float(v) for v in target_position(dx, dy, scene_ground_range)[:2])
+    x, y = (
+        float(v)
+        for v in target_position(target.along_track, target.cross_track, scene_ground_range)[:2]
+    )
     r0 = target_closest_range(altitude, y)
     if data.squint_corrected:
         # The target focuses at its beam-centre crossing (squint_correction block upstream).
@@ -452,7 +455,7 @@ def point_target_analysis_2d(
     antenna_length: float,
     pulse_duration: float,
     chirp_rate: float,
-    targets: Sequence[tuple[float, float, float]],
+    targets: Sequence[PointTarget],
     chip_size: int = 32,
     upsample_factor: int = 16,
     main_lobe_factor: float = 2.8,
@@ -487,9 +490,9 @@ def point_target_analysis_2d(
         Pulse duration T in seconds, > 0.
     chirp_rate : float
         Signed chirp rate K in Hz/s, nonzero.
-    targets : sequence of tuple of float
-        ``(along_track_offset, cross_track_offset, amplitude)`` of each target, as in the
-        scenario.
+    targets : sequence of PointTarget
+        The scenario's targets; their offsets (m) from the scene centre set where each should
+        focus (amplitude and RCS unused).
     chip_size : int, default 32
         Chip side M in samples, >= 4.
     upsample_factor : int, default 16

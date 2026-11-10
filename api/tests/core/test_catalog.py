@@ -1,6 +1,11 @@
+import dataclasses
 import inspect
+import typing
+from collections.abc import Callable
+from typing import Any
 
 from sar_sim.core.catalog import MODULES, load_catalog
+from sar_sim.core.quantity import params_of
 from sar_sim.core.registry import get_primitive, list_primitives, list_stages
 
 EXPECTED_PRIMITIVES = {
@@ -188,12 +193,33 @@ def test_stage_names():
     }
 
 
+def _dataclasses_in(hint: Any) -> set[type]:
+    """Parameter-object dataclasses of ``core/scenario.py`` named in an annotation."""
+    found: set[type] = set()
+    if dataclasses.is_dataclass(hint) and hint.__module__ == "sar_sim.core.scenario":
+        found.add(hint)
+    for arg in typing.get_args(hint):
+        found |= _dataclasses_in(arg)
+    return found
+
+
+def _received_names(fn: Callable[..., Any]) -> set[str]:
+    """Argument names of ``fn`` plus the Params of the parameter objects its arguments take."""
+    hints = typing.get_type_hints(fn)
+    hints.pop("return", None)
+    names = set(inspect.signature(fn).parameters)
+    for hint in hints.values():
+        for cls in _dataclasses_in(hint):
+            names |= {p.name for p in params_of(cls)}
+    return names
+
+
 def test_param_names_are_function_arguments():
     load_catalog()
     for meta in [*list_primitives(), *list_stages()]:
-        arguments = inspect.signature(meta.function).parameters
+        received = _received_names(meta.function)
         for param in meta.params:
-            assert param.name in arguments, f"{meta.name}: {param.name}"
+            assert param.name in received, f"{meta.name}: {param.name}"
 
 
 def test_symbols_cover_param_symbols():

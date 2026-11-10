@@ -1,8 +1,8 @@
 """Raw data stage: demodulated baseband echo of point targets over one flight (stop-and-go)."""
 
+import dataclasses
 import math
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 import numpy as np
 import scipy.fft
@@ -11,11 +11,7 @@ from sar_sim.core.blocks import AxisState, Domains, ProcessingData, block
 from sar_sim.core.quantity import field_param, params_of
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.core.scenario import (
-    DEFAULT_ANTENNA_TEMPERATURE,
-    DEFAULT_ATMOSPHERIC_ATTENUATION,
-    DEFAULT_NOISE_FIGURE,
-    DEFAULT_SYSTEM_LOSS,
-    DEFAULT_TRANSMIT_POWER,
+    DEFAULT_HARDWARE,
     Antenna,
     Chirp,
     Flight,
@@ -24,6 +20,7 @@ from sar_sim.core.scenario import (
     PointTarget,
 )
 from sar_sim.primitives.echo.antenna import (
+    PlaneBeam,
     antenna_directivity,
     antenna_planes,
     beam_angles,
@@ -296,6 +293,17 @@ PRESUM_STEP = Step(
 )
 
 
+def _antenna_planes(antenna: Antenna, lam: float) -> tuple[PlaneBeam, PlaneBeam]:
+    """Azimuth and elevation beams of ``antenna`` at wavelength ``lam`` (m); see ``antenna_planes``.
+
+    The phased array goes to ``antenna_planes`` as the nested dict it reads.
+    """
+    array = None if antenna.array is None else dataclasses.asdict(antenna.array)
+    return antenna_planes(
+        antenna.beam_pattern, lam, antenna.antenna_length, antenna.antenna_height, array
+    )
+
+
 @stage(
     name="raw_data_grid",
     title="Raw data grid",
@@ -342,93 +350,46 @@ PRESUM_STEP = Step(
     ],
 )
 def raw_data_grid(
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-    antenna_length: float,
-    antenna_height: float,
-    prf: float,
-    pulse_duration: float,
-    chirp_rate: float,
-    sampling_rate: float,
-    targets: Sequence[tuple[float, float, float]],
-    beam_pattern: str = "sinc2",
-    flight_start: float | None = None,
-    flight_stop: float | None = None,
-    array: Mapping[str, Any] | None = None,
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
+    targets: Sequence[PointTarget],
+    *,
+    flight: Flight | None = None,
     radiometry: str = "normalized",
-    target_rcs: Sequence[float] | None = None,
-    transmit_power: float = DEFAULT_TRANSMIT_POWER,
-    system_loss: float = DEFAULT_SYSTEM_LOSS,
-    atmospheric_attenuation: float = DEFAULT_ATMOSPHERIC_ATTENUATION,
-    noise_figure: float = DEFAULT_NOISE_FIGURE,
-    antenna_temperature: float = DEFAULT_ANTENNA_TEMPERATURE,
+    hardware: Hardware = DEFAULT_HARDWARE,
 ) -> dict[str, np.ndarray | str | float | int]:
     """Size the raw data of point targets and check them, without computing any sample.
 
     Pulses are at ``n / PRF`` (absolute slow time eta', zero at x = 0) over the union of the
-    targets' azimuth main lobes, or over the pulses fired between ``flight_start`` and
-    ``flight_stop``, and range samples at ``m / f_s`` from the earliest to the latest echo.
+    targets' azimuth main lobes, or over the pulses fired between ``flight.start`` and
+    ``flight.stop``, and range samples at ``m / f_s`` from the earliest to the latest echo.
     Each target's illumination is evaluated on its own pulses only, inside the flight.
 
     Parameters
     ----------
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    squint : float
-        Squint angle theta_{r,c} in radians; positive looks forward.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
-    antenna_length : float
-        Azimuth antenna length L_a in meters, > 0.
-    antenna_height : float
-        Elevation antenna dimension W_a in meters, > 0.
-    prf : float
-        Pulse repetition frequency in Hz, > 0.
-    pulse_duration : float
-        Pulse duration T in seconds, > 0.
-    chirp_rate : float
-        Signed chirp rate K in Hz/s, nonzero.
-    sampling_rate : float
-        Complex range sampling rate f_s in Hz, > 0.
-    targets : sequence of tuple of float
-        ``(along_track_offset, cross_track_offset, amplitude)`` of each target in meters,
-        meters and amplitude > 0, offsets from the scene centre ``(0, G)``. Between 1 and
-        ``MAX_TARGETS`` targets.
-    beam_pattern : str, default "sinc2"
-        Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
-    flight_start : float or None, default None
-        Platform along-track position in meters where recording starts.
-    flight_stop : float or None, default None
-        Platform along-track position in meters where recording stops. Both None (Auto) record
-        the union of the targets' main lobes.
-    array : mapping, optional
-        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
-        ``beam_pattern`` is ``"array"`` (each plane as in ``plane_beam``); the main lobe of its
-        measured pattern sets the illuminated pulses.
+    platform : Platform
+        Altitude H (m, > 0), look angle theta_l (rad, (0, pi/2)), squint theta_{r,c} (rad,
+        positive looks forward), velocity V_r (m/s, > 0) and PRF (Hz, > 0).
+    antenna : Antenna
+        Carrier f_0 (Hz), L_a and W_a (m), the beam pattern (one of ``BEAM_PATTERNS``) and, for
+        ``"array"``, the phased array whose measured main lobe sets the lit pulses.
+    chirp : Chirp
+        Pulse duration T (s, > 0), signed chirp rate K (Hz/s, nonzero) and sampling rate f_s
+        (Hz, > 0).
+    targets : sequence of PointTarget
+        Offsets (m) from the scene centre ``(0, G)``, amplitude A_0 > 0 and RCS sigma (m^2,
+        used by ``"radar_equation"`` only, finite and > 0). Between 1 and ``MAX_TARGETS``.
+    flight : Flight or None, default None
+        The recorded platform interval x_a to x_b (m); None (Auto) is the union of the main
+        lobes.
     radiometry : str, default "normalized"
         One of ``RADIOMETRIES``: ``"normalized"`` (unitless amplitude A_0 per target) or
         ``"radar_equation"`` (amplitude sqrt(P_r) in sqrt(W) at the receiver input).
-    target_rcs : sequence of float or None, default None
-        Radar cross section sigma of each target in m^2; required (one per target, finite and
-        > 0) by ``"radar_equation"``, ignored by the amplitude in ``"normalized"``.
-    transmit_power : float, default DEFAULT_TRANSMIT_POWER
-        Peak transmit power P_t in W, > 0.
-    system_loss : float, default DEFAULT_SYSTEM_LOSS
-        System loss L_s in dB, >= 0.
-    atmospheric_attenuation : float, default DEFAULT_ATMOSPHERIC_ATTENUATION
-        One-way specific attenuation alpha of the medium in dB/m, >= 0.
-    noise_figure : float, default DEFAULT_NOISE_FIGURE
-        Receiver noise figure F in dB, >= 0.
-    antenna_temperature : float, default DEFAULT_ANTENNA_TEMPERATURE
-        Antenna noise temperature T_ant in K, >= 0. The five radiometric arguments above are
-        used by ``"radar_equation"`` only.
+    hardware : Hardware, default DEFAULT_HARDWARE
+        Peak transmit power P_t (W), system loss L_s (dB), one-way attenuation alpha (dB/m),
+        noise figure F (dB) and antenna temperature T_ant (K); used by ``"radar_equation"``
+        only.
 
     Returns
     -------
@@ -449,7 +410,7 @@ def raw_data_grid(
         ``auto_flight_start`` and ``auto_flight_stop`` (the union of the main lobes, m);
         ``radiometry`` (str) and ``antenna_gain`` (the directivity G in dBi, both radiometries);
         ``noise_power`` (N = k T_sys B in W in ``"radar_equation"``, NaN otherwise);
-        per target ``target_rcs`` (m^2, NaN when not given) and, in ``"radar_equation"`` only
+        per target ``target_rcs`` (m^2) and, in ``"radar_equation"`` only
         (NaN otherwise), ``target_received_power`` (W, at the target's beam centre, with its
         elevation weight), ``target_snr_in`` (dB, one pulse before compression) and
         ``target_image_snr`` (dB, ideal, adding the range and azimuth gains).
@@ -457,18 +418,21 @@ def raw_data_grid(
     Raises
     ------
     ValueError
-        If an argument is invalid, ``beam_pattern`` or ``radiometry`` is unknown, a
-        ``"radar_equation"`` target has no valid RCS, there is no target or more
-        than ``MAX_TARGETS``, a target lies outside the near/far edges of the footprint or is
-        not illuminated, only one flight bound is set, the flight holds no pulse, a target has
-        no lit pulse inside it, or the echoes span more range samples than the receive window
-        holds.
+        If an argument is invalid, ``radiometry`` is unknown, a ``"radar_equation"`` target's
+        RCS is not finite and > 0, there is no target or more than ``MAX_TARGETS``, a target
+        lies outside the near/far edges of the footprint or is not illuminated, the flight
+        holds no pulse, a target has no lit pulse inside it, or the echoes span more range
+        samples than the receive window holds.
     """
     if radiometry not in RADIOMETRIES:
         raise ValueError(f"radiometry must be one of {RADIOMETRIES}, got {radiometry!r}.")
+    altitude, look_angle = platform.altitude, platform.look_angle
+    squint, velocity, prf = platform.squint, platform.velocity, platform.prf
+    pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
+    sampling_rate = chirp.sampling_rate
     radar = radiometry == "radar_equation"
-    lam = wavelength(carrier_frequency)
-    az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
+    lam = wavelength(antenna.carrier_frequency)
+    az, el = _antenna_planes(antenna, lam)
     az_bw, el_bw, az_s = az.beamwidth, el.beamwidth, az.support
     gain = antenna_directivity(az, el)
     near_angle, far_angle = beam_edge_angles(look_angle, el_bw)
@@ -482,32 +446,25 @@ def raw_data_grid(
     if len(targets) > MAX_TARGETS:
         raise ValueError(f"At most {MAX_TARGETS} targets, got {len(targets)}.")
     if radar:
-        if target_rcs is None or len(target_rcs) != len(targets):
-            raise ValueError(
-                "target_rcs must hold one RCS per target in the radar_equation radiometry."
-            )
-        for i, sigma in enumerate(target_rcs, start=1):
-            if not math.isfinite(sigma) or sigma <= 0:
-                raise ValueError(f"Target {i} RCS must be finite and > 0, got {sigma}.")
+        for i, target in enumerate(targets, start=1):
+            if not math.isfinite(target.rcs) or target.rcs <= 0:
+                raise ValueError(f"Target {i} RCS must be finite and > 0, got {target.rcs}.")
         # The noise band and the processing gains do not depend on the target.
         noise = thermal_noise_power(
-            system_noise_temperature(antenna_temperature, noise_figure),
+            system_noise_temperature(hardware.antenna_temperature, hardware.noise_figure),
             bandwidth(pulse_duration, chirp_rate),
         )
         tbp = time_bandwidth_product(pulse_duration, chirp_rate)
-    manual = flight_start is not None or flight_stop is not None
-    if manual and (flight_start is None or flight_stop is None):
-        raise ValueError("Set both flight_start and flight_stop, or neither.")
-    if manual:
-        f_first, f_count = flight_pulse_window(flight_start, flight_stop, velocity, prf)
+    if flight is not None:
+        f_first, f_count = flight_pulse_window(flight.start, flight.stop, velocity, prf)
         if f_count < 1:
             raise ValueError(
-                f"The flight from {flight_start:.1f} m to {flight_stop:.1f} m holds no pulse."
+                f"The flight from {flight.start:.1f} m to {flight.stop:.1f} m holds no pulse."
             )
 
     rows = []
-    for i, (dx, dy, amplitude) in enumerate(targets, start=1):
-        x, y = (float(v) for v in target_position(dx, dy, g0)[:2])
+    for i, target in enumerate(targets, start=1):
+        x, y = (float(v) for v in target_position(target.along_track, target.cross_track, g0)[:2])
         if not near_ground <= y <= far_ground:
             raise ValueError(
                 f"Target {i} at ground range {y:.1f} m lies outside the footprint "
@@ -527,32 +484,32 @@ def raw_data_grid(
         if not lit.any():
             raise ValueError(f"Target {i} is not illuminated by any pulse.")
         lit_full = int(np.count_nonzero(lit))
-        if manual:
+        if flight is not None:
             pulses = t_first + np.arange(t_count)
             lit &= (pulses >= f_first) & (pulses < f_first + f_count)
             if not lit.any():
                 raise ValueError(
                     f"Target {i} is not illuminated during the flight (x from "
-                    f"{flight_start / 1e3:.3f} to {flight_stop / 1e3:.3f} km)."
+                    f"{flight.start / 1e3:.3f} to {flight.stop / 1e3:.3f} km)."
                 )
             lo = max(t_first, f_first)
             t_count = min(t_first + t_count, f_first + f_count) - lo
             t_first = lo
         r = range_equation(r0, velocity, relative_slow_time(t_slow[lit], eta_ca))
-        sigma = float("nan") if target_rcs is None or i > len(target_rcs) else target_rcs[i - 1]
+        sigma = target.rcs
         p_r = snr_in = snr_img = float("nan")
         if radar:
             r_c = beam_center_range(r0, squint)
             # The two-way elevation weight p_el^2 scales the amplitude, so the power p_el^4.
             p_r = (
                 received_power(
-                    transmit_power,
+                    hardware.transmit_power,
                     10 ** (gain / 10),
                     lam,
                     sigma,
                     r_c,
-                    10 ** (system_loss / 10),
-                    two_way_atmospheric_loss(atmospheric_attenuation, r_c),
+                    10 ** (hardware.system_loss / 10),
+                    two_way_atmospheric_loss(hardware.atmospheric_attenuation, r_c),
                 )
                 * p_el**4
             )
@@ -567,7 +524,7 @@ def raw_data_grid(
                 "image_snr": snr_img,
                 "along_track": x,
                 "ground_range": y,
-                "amplitude": float(amplitude),
+                "amplitude": float(target.amplitude),
                 "closest_range": r0,
                 "zero_doppler_time": eta_ca,
                 "beam_center_time": eta_c,
@@ -586,7 +543,7 @@ def raw_data_grid(
 
     auto_start = min(row["illumination_start"] for row in rows)
     auto_stop = max(row["illumination_end"] for row in rows)
-    if manual:
+    if flight is not None:
         first_pulse, last_pulse = f_first, f_first + f_count
     else:
         first_pulse = min(row["first_pulse"] for row in rows)
@@ -613,8 +570,8 @@ def raw_data_grid(
         "scene_ground_range": g0,
         "azimuth_beamwidth": az_bw,
         "elevation_beamwidth": el_bw,
-        "flight_start": flight_start if manual else auto_start,
-        "flight_stop": flight_stop if manual else auto_stop,
+        "flight_start": flight.start if flight is not None else auto_start,
+        "flight_stop": flight.stop if flight is not None else auto_stop,
         "auto_flight_start": auto_start,
         "auto_flight_stop": auto_stop,
         "radiometry": radiometry,
@@ -699,31 +656,16 @@ def raw_data_grid(
     steps=RAW_DATA_STEPS,
 )
 def raw_data(
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-    antenna_length: float,
-    antenna_height: float,
-    prf: float,
-    pulse_duration: float,
-    chirp_rate: float,
-    sampling_rate: float,
-    targets: Sequence[tuple[float, float, float]],
-    beam_pattern: str = "sinc2",
-    flight_start: float | None = None,
-    flight_stop: float | None = None,
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
+    targets: Sequence[PointTarget],
+    *,
+    flight: Flight | None = None,
     pulse_rows: np.ndarray | Sequence[int] | None = None,
     sample_grid: tuple[int, int, int] | None = None,
-    array: Mapping[str, Any] | None = None,
     radiometry: str = "normalized",
-    target_rcs: Sequence[float] | None = None,
-    transmit_power: float = DEFAULT_TRANSMIT_POWER,
-    system_loss: float = DEFAULT_SYSTEM_LOSS,
-    atmospheric_attenuation: float = DEFAULT_ATMOSPHERIC_ATTENUATION,
-    noise_figure: float = DEFAULT_NOISE_FIGURE,
-    antenna_temperature: float = DEFAULT_ANTENNA_TEMPERATURE,
+    hardware: Hardware = DEFAULT_HARDWARE,
     noise: str = "none",
     noise_seed: int = 0,
 ) -> dict[str, np.ndarray | str | float | int | tuple[int, int, int]]:
@@ -735,53 +677,18 @@ def raw_data(
 
     Parameters
     ----------
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    squint : float
-        Squint angle theta_{r,c} in radians; positive looks forward.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
-    antenna_length : float
-        Azimuth antenna length L_a in meters, > 0.
-    antenna_height : float
-        Elevation antenna dimension W_a in meters, > 0.
-    prf : float
-        Pulse repetition frequency in Hz, > 0.
-    pulse_duration : float
-        Pulse duration T in seconds, > 0.
-    chirp_rate : float
-        Signed chirp rate K in Hz/s, nonzero.
-    sampling_rate : float
-        Complex range sampling rate f_s in Hz, > 0.
-    targets : sequence of tuple of float
-        ``(along_track_offset, cross_track_offset, amplitude)`` of each target in meters,
-        meters and amplitude > 0, offsets from the scene centre ``(0, G)``. Between 1 and
-        ``MAX_TARGETS`` targets.
-    beam_pattern : str, default "sinc2"
-        Name of the one-way beam pattern, one of ``BEAM_PATTERNS``.
-    flight_start : float or None, default None
-        Platform along-track position in meters where recording starts.
-    flight_stop : float or None, default None
-        Platform along-track position in meters where recording stops. Both None (Auto) record
-        the union of the targets' main lobes; see :func:`raw_data_grid`.
+    platform, antenna, chirp, targets, flight
+        The scene and the flight, as in :func:`raw_data_grid`.
     pulse_rows : array_like of int or None, default None
         Rows to compute, as pulse indices into the grid, in ``[0, num_pulses)``; all when None.
     sample_grid : tuple of int or None, default None
         ``(start, stride, count)`` of the range columns to compute, with ``stride >= 1``,
         ``count >= 1`` and ``0 <= start < num_samples``; every column when None.
-    array : mapping, optional
-        The phased array, as in :func:`raw_data_grid`.
-    radiometry, target_rcs, transmit_power, system_loss, atmospheric_attenuation : optional
-        The radiometry and its link-budget arguments, as in :func:`raw_data_grid`. In
+    radiometry, hardware : optional
+        The radiometry and the hardware of the link budget, as in :func:`raw_data_grid`. In
         ``"radar_equation"`` each target's amplitude is sqrt(P_r) at each pulse, in sqrt(W)
-        at the receiver input (the two-way beam weight stays outside the root).
-    noise_figure, antenna_temperature : optional
-        As in :func:`raw_data_grid` (they set the SNR of the grid and the power of the receiver
-        noise).
+        at the receiver input (the two-way beam weight stays outside the root). The hardware
+        also sets the SNR of the grid and the power of the receiver noise.
     noise : str, default "none"
         One of ``NOISE_MODELS``; a distribution adds thermal noise of power N per sample,
         band-limited to |f| <= B/2, in ``"radar_equation"`` only.
@@ -809,33 +716,12 @@ def raw_data(
         raise ValueError("Receiver noise needs the radar_equation radiometry; set noise to 'none'.")
     if not 0 <= noise_seed <= MAX_NOISE_SEED:
         raise ValueError(f"noise_seed must lie in [0, {MAX_NOISE_SEED}], got {noise_seed}.")
-    radiometry_fields = dict(
-        radiometry=radiometry,
-        target_rcs=target_rcs,
-        transmit_power=transmit_power,
-        system_loss=system_loss,
-        atmospheric_attenuation=atmospheric_attenuation,
-        noise_figure=noise_figure,
-        antenna_temperature=antenna_temperature,
-    )
+    altitude, look_angle = platform.altitude, platform.look_angle
+    squint, velocity, prf = platform.squint, platform.velocity, platform.prf
+    pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
+    sampling_rate = chirp.sampling_rate
     grid = raw_data_grid(
-        altitude,
-        look_angle,
-        squint,
-        velocity,
-        carrier_frequency,
-        antenna_length,
-        antenna_height,
-        prf,
-        pulse_duration,
-        chirp_rate,
-        sampling_rate,
-        targets,
-        beam_pattern,
-        flight_start=flight_start,
-        flight_stop=flight_stop,
-        array=array,
-        **radiometry_fields,
+        platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
     )
     first_pulse = int(grid["first_pulse"])
     num_pulses = int(grid["num_pulses"])
@@ -860,9 +746,7 @@ def raw_data(
             f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    az, _ = antenna_planes(
-        beam_pattern, float(grid["wavelength"]), antenna_length, antenna_height, array
-    )
+    az, _ = _antenna_planes(antenna, float(grid["wavelength"]))
     slow_time = sample_times(rows, first_pulse, prf)
     data = np.zeros((rows.size, count), dtype=np.complex64)
     for i in range(len(targets)):
@@ -895,13 +779,13 @@ def raw_data(
         if radiometry == "radar_equation":
             amplitude = np.sqrt(
                 received_power(
-                    transmit_power,
+                    hardware.transmit_power,
                     10 ** (float(grid["antenna_gain"]) / 10),
                     float(grid["wavelength"]),
                     float(grid["target_rcs"][i]),
                     r,
-                    10 ** (system_loss / 10),
-                    two_way_atmospheric_loss(atmospheric_attenuation, r),
+                    10 ** (hardware.system_loss / 10),
+                    two_way_atmospheric_loss(hardware.atmospheric_attenuation, r),
                 )
             )
         else:
@@ -913,7 +797,7 @@ def raw_data(
             amplitude,
             pulse_duration,
             chirp_rate,
-            carrier_frequency,
+            antenna.carrier_frequency,
         )
         out_rows = np.broadcast_to(idx[:, None], columns.shape)
         # Columns are unique within a row, so fancy-index += adds every sample once.
@@ -923,7 +807,9 @@ def raw_data(
         # Thermal noise over the whole range gate of each pulse, band-limited to |f| <= B/2.
         b = bandwidth(pulse_duration, chirp_rate)
         scale = math.sqrt(
-            thermal_noise_power(system_noise_temperature(antenna_temperature, noise_figure), b)
+            thermal_noise_power(
+                system_noise_temperature(hardware.antenna_temperature, hardware.noise_figure), b
+            )
         )
         length = scipy.fft.next_fast_len(num_samples)
         columns = start + stride * np.arange(count)
@@ -944,33 +830,6 @@ def raw_data(
         "pulse_rows": rows,
         "sample_grid": (start, stride, count),
     }
-
-
-RAW_DATA_FIELDS: tuple[str, ...] = (
-    "altitude",
-    "look_angle",
-    "squint",
-    "velocity",
-    "carrier_frequency",
-    "antenna_length",
-    "antenna_height",
-    "prf",
-    "pulse_duration",
-    "chirp_rate",
-    "sampling_rate",
-    "targets",
-    "beam_pattern",
-    "array",
-    "flight_start",
-    "flight_stop",
-    "radiometry",
-    "target_rcs",
-    "transmit_power",
-    "system_loss",
-    "atmospheric_attenuation",
-    "noise_figure",
-    "antenna_temperature",
-)
 
 
 def _min_presum(
@@ -1069,7 +928,18 @@ def raw_output_rows(
     title="Raw data",
     category="source",
     produces=Domains("time", "time"),
-    scenario=(*RAW_DATA_FIELDS, "sample_limit", "presum_input_limit", "output_rows"),
+    scenario=(
+        "platform",
+        "antenna",
+        "chirp",
+        "hardware",
+        "radiometry",
+        "targets",
+        "flight",
+        "sample_limit",
+        "presum_input_limit",
+        "output_rows",
+    ),
     chunk="rows",
 )
 @stage(
@@ -1125,33 +995,18 @@ def raw_output_rows(
     steps=(*RAW_DATA_STEPS, PRESUM_STEP),
 )
 def raw_data_source(
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-    antenna_length: float,
-    antenna_height: float,
-    prf: float,
-    pulse_duration: float,
-    chirp_rate: float,
-    sampling_rate: float,
-    targets: Sequence[tuple[float, float, float]],
-    beam_pattern: str = "sinc2",
-    flight_start: float | None = None,
-    flight_stop: float | None = None,
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
+    targets: Sequence[PointTarget],
+    *,
+    flight: Flight | None = None,
     presum: int = 1,
     sample_limit: int = MAX_RAW_SAMPLES,
     presum_input_limit: int = MAX_PRESUM_INPUT_SAMPLES,
     output_rows: tuple[int, int] | None = None,
-    array: Mapping[str, Any] | None = None,
     radiometry: str = "normalized",
-    target_rcs: Sequence[float] | None = None,
-    transmit_power: float = DEFAULT_TRANSMIT_POWER,
-    system_loss: float = DEFAULT_SYSTEM_LOSS,
-    atmospheric_attenuation: float = DEFAULT_ATMOSPHERIC_ATTENUATION,
-    noise_figure: float = DEFAULT_NOISE_FIGURE,
-    antenna_temperature: float = DEFAULT_ANTENNA_TEMPERATURE,
+    hardware: Hardware = DEFAULT_HARDWARE,
     noise: str = "none",
     noise_seed: int = 0,
 ) -> ProcessingData:
@@ -1163,7 +1018,8 @@ def raw_data_source(
 
     Parameters
     ----------
-    See :func:`raw_data` for the scene and flight arguments.
+    platform, antenna, chirp, targets, flight
+        The scene and the flight, as in :func:`raw_data_grid`.
     presum : int, default 1
         Azimuth presum factor k, in ``[1, MAX_PRESUM]``; 1 keeps every pulse.
     sample_limit : int, default MAX_RAW_SAMPLES
@@ -1173,12 +1029,8 @@ def raw_data_source(
     output_rows : tuple of int or None, default None
         Half-open ``[a, b)`` of the output pulses to compute (all when None), so a background
         job can build the matrix in row chunks.
-    array : mapping, optional
-        The phased array, as in :func:`raw_data_grid`.
-    radiometry, target_rcs, transmit_power, system_loss, atmospheric_attenuation : optional
-        The radiometry and its link-budget arguments, as in :func:`raw_data`.
-    noise_figure, antenna_temperature : optional
-        As in :func:`raw_data_grid`.
+    radiometry, hardware : optional
+        The radiometry and the hardware of the link budget, as in :func:`raw_data_grid`.
     noise, noise_seed : optional
         The receiver noise, as in :func:`raw_data`; added at full rate, before the presum.
 
@@ -1198,44 +1050,19 @@ def raw_data_source(
     """
     if not 1 <= presum <= MAX_PRESUM:
         raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
-    radiometry_fields = dict(
-        radiometry=radiometry,
-        target_rcs=target_rcs,
-        transmit_power=transmit_power,
-        system_loss=system_loss,
-        atmospheric_attenuation=atmospheric_attenuation,
-        noise_figure=noise_figure,
-        antenna_temperature=antenna_temperature,
-    )
-    noise_fields = dict(noise=noise, noise_seed=noise_seed)
     grid = raw_data_grid(
-        altitude,
-        look_angle,
-        squint,
-        velocity,
-        carrier_frequency,
-        antenna_length,
-        antenna_height,
-        prf,
-        pulse_duration,
-        chirp_rate,
-        sampling_rate,
-        targets,
-        beam_pattern,
-        flight_start=flight_start,
-        flight_stop=flight_stop,
-        array=array,
-        **radiometry_fields,
+        platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
     )
     first_pulse, num_pulses = int(grid["first_pulse"]), int(grid["num_pulses"])
     first_sample, num_samples = int(grid["first_sample"]), int(grid["num_samples"])
-    sample_axis = AxisState("time", sampling_rate, first_sample, num_samples, num_samples)
+    prf = platform.prf
+    sample_axis = AxisState("time", chirp.sampling_rate, first_sample, num_samples, num_samples)
     first_out, count = raw_output_rows(
         first_pulse,
         num_pulses,
         num_samples,
         presum,
-        flight_start is not None,
+        flight is not None,
         sample_limit,
         presum_input_limit,
     )
@@ -1248,25 +1075,16 @@ def raw_data_source(
         for r0 in range(a, b, step):
             rows = np.arange(r0, min(r0 + step, b))
             data[r0 - a : r0 - a + rows.size] = raw_data(
-                altitude,
-                look_angle,
-                squint,
-                velocity,
-                carrier_frequency,
-                antenna_length,
-                antenna_height,
-                prf,
-                pulse_duration,
-                chirp_rate,
-                sampling_rate,
+                platform,
+                antenna,
+                chirp,
                 targets,
-                beam_pattern,
-                flight_start=flight_start,
-                flight_stop=flight_stop,
+                flight=flight,
                 pulse_rows=rows,
-                array=array,
-                **radiometry_fields,
-                **noise_fields,
+                radiometry=radiometry,
+                hardware=hardware,
+                noise=noise,
+                noise_seed=noise_seed,
             )["data"]
         return ProcessingData(
             data=data,
@@ -1275,7 +1093,9 @@ def raw_data_source(
             row_offset=a,
             thermal_noise=noise != "none",
         )
-    centroid = doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+    centroid = doppler_centroid(
+        platform.velocity, platform.squint, wavelength(antenna.carrier_frequency)
+    )
     taps = presum_filter(presum, centroid, prf, PRESUM_HALF_LENGTH, PRESUM_KAISER_BETA)
     half = (taps.size - 1) // 2
     chunk = max(1, (PRESUM_CHUNK_SAMPLES // num_samples - taps.size) // presum + 1)
@@ -1288,25 +1108,16 @@ def raw_data_source(
         lines = np.zeros((rows.size, num_samples), dtype=np.complex64)
         if inside.any():
             lines[inside] = raw_data(
-                altitude,
-                look_angle,
-                squint,
-                velocity,
-                carrier_frequency,
-                antenna_length,
-                antenna_height,
-                prf,
-                pulse_duration,
-                chirp_rate,
-                sampling_rate,
+                platform,
+                antenna,
+                chirp,
                 targets,
-                beam_pattern,
-                flight_start=flight_start,
-                flight_stop=flight_stop,
+                flight=flight,
                 pulse_rows=rows[inside],
-                array=array,
-                **radiometry_fields,
-                **noise_fields,
+                radiometry=radiometry,
+                hardware=hardware,
+                noise=noise,
+                noise_seed=noise_seed,
             )["data"]
         data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(

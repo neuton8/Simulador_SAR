@@ -14,20 +14,8 @@ from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.squint_correction import squint_correction
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
+from scenes import CENTRE, SCENE
 
-AIRCRAFT = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-    antenna_height=0.24,
-    prf=600.0,
-    pulse_duration=10e-6,
-    chirp_rate=10e12,
-    sampling_rate=120e6,
-)
 GEOMETRY = dict(
     altitude=10e3,
     look_angle=math.radians(70.5),
@@ -39,12 +27,11 @@ GEOMETRY = dict(
 SQUINT_GEOMETRY = {k: v for k, v in GEOMETRY.items() if k != "antenna_length"}
 LOOK = math.radians(70.5)
 SQUINT = math.radians(1.0)
-CENTRE = [(0.0, 0.0, 1.0)]
 
 
 @pytest.fixture(scope="module")
 def raw():
-    return raw_data_source(**AIRCRAFT, targets=CENTRE)
+    return raw_data_source(**SCENE, targets=CENTRE)
 
 
 def _splits(n):
@@ -131,10 +118,10 @@ class TestRawDataRows:
     @pytest.mark.slow
     @pytest.mark.parametrize("presum", [1, 4])
     def test_output_rows_equal_the_rows_of_the_whole_output(self, presum):
-        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum)
+        whole = raw_data_source(**SCENE, targets=CENTRE, presum=presum)
         rows = whole.data.shape[0]
         for a, b in [(0, 7), (7, rows // 2), (rows // 2, rows)]:
-            part = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum, output_rows=(a, b))
+            part = raw_data_source(**SCENE, targets=CENTRE, presum=presum, output_rows=(a, b))
             assert part.row_offset == a
             assert part.data.shape == (b - a, whole.data.shape[1])
             assert part.azimuth == whole.azimuth
@@ -145,4 +132,4 @@ class TestRawDataRows:
     @pytest.mark.parametrize("rows", [(5, 5), (-1, 3), (0, 10**6), (9, 3)])
     def test_empty_or_outside_output_rows_raise(self, rows):
         with pytest.raises(ValueError, match="output_rows"):
-            raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=rows)
+            raw_data_source(**SCENE, targets=CENTRE, output_rows=rows)

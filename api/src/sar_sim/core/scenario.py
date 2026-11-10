@@ -141,6 +141,9 @@ class Hardware:
     ] = DEFAULT_ANTENNA_TEMPERATURE
 
 
+DEFAULT_HARDWARE = Hardware()  # shared default of the raw data stages (frozen)
+
+
 @dataclass(frozen=True)
 class Flight:
     """Platform along-track interval recorded, x_a to x_b (m); a missing flight is Auto."""

@@ -6,33 +6,20 @@ import pytest
 
 from sar_sim.core.blocks import AxisState, ProcessingData
 from sar_sim.stages.range_compression import range_compression
-from sar_sim.stages.raw_data import RAW_DATA_FIELDS, raw_data, raw_data_source
+from sar_sim.stages.raw_data import raw_data, raw_data_source
 from sar_sim.stages.transforms import range_fft, range_ifft
+from scenes import CENTRE, SCENE
 
 C = 299_792_458.0
 T = 10e-6
 K = 10e12
 FS = 120e6
-AIRCRAFT = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-    antenna_height=0.24,
-    prf=600.0,
-    pulse_duration=T,
-    chirp_rate=K,
-    sampling_rate=FS,
-)
-CENTRE = [(0.0, 0.0, 1.0)]
 ROW = 2296  # beam-centre row of the single centre target
 
 
 @pytest.fixture(scope="module")
 def beam_centre_row():
-    r = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[ROW])
+    r = raw_data(**SCENE, targets=CENTRE, pulse_rows=[ROW])
     data = ProcessingData(
         r["data"],
         AxisState("time", 600.0, r["first_pulse"] + ROW, 1, 1),
@@ -140,7 +127,7 @@ class TestSnrLoss:
 
 class TestRawDataSource:
     def test_axes_and_shape(self):
-        out = raw_data_source(**AIRCRAFT, targets=CENTRE)
+        out = raw_data_source(**SCENE, targets=CENTRE)
         assert out.data.shape == (4591, 1231)
         assert out.data.dtype == np.complex64
         assert out.azimuth == AxisState("time", 600.0, -3551, 4591, 4591)
@@ -150,7 +137,13 @@ class TestRawDataSource:
         meta = raw_data_source.__block__
         assert meta.stage == "raw_data_source"
         assert meta.scenario == (
-            *RAW_DATA_FIELDS,
+            "platform",
+            "antenna",
+            "chirp",
+            "hardware",
+            "radiometry",
+            "targets",
+            "flight",
             "sample_limit",
             "presum_input_limit",
             "output_rows",

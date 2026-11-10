@@ -1,11 +1,14 @@
 import cmath
+import inspect
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 import sar_sim.stages.raw_data as raw_data_module
 from sar_sim.core.blocks import AxisState
+from sar_sim.core.scenario import Flight, Hardware, PointTarget
 from sar_sim.primitives.geometry.acquisition import wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_centroid
 from sar_sim.primitives.processing.presum import presum_filter, presum_window
@@ -15,50 +18,15 @@ from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source, raw_output_rows
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
+from scenes import ANTENNA, CENTRE, PLATFORM, SCENE, TAYLOR, UNIFORM
 
 C = 299_792_458.0
-# Airborne X-band example (handout Table 2, aircraft column) with the aircraft chirp
-AIRCRAFT = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-    antenna_height=0.24,
-    prf=600.0,
-    pulse_duration=10e-6,
-    chirp_rate=10e12,
-    sampling_rate=120e6,
-)
-CENTRE = [(0.0, 0.0, 1.0)]
-
-UNIFORM = {
-    "azimuth": {"num_elements": 64, "spacing": 1 / 64, "taper": "uniform"},
-    "elevation": {"num_elements": 15, "spacing": 0.016, "taper": "uniform"},
-}
-TAYLOR = {
-    "azimuth": {
-        "num_elements": 64,
-        "spacing": 1 / 64,
-        "taper": "taylor",
-        "taylor_nbar": 4,
-        "sidelobe_level": 30.0,
-    },
-    "elevation": {
-        "num_elements": 15,
-        "spacing": 0.016,
-        "taper": "taylor",
-        "taylor_nbar": 4,
-        "sidelobe_level": 30.0,
-    },
-}
-FAR_APART = [(-2000.0, 0.0, 1.0), (2000.0, 0.0, 1.0)]
+FAR_APART = (PointTarget(-2000.0, 0.0), PointTarget(2000.0, 0.0))
 
 
 class TestRawDataGrid:
     def test_single_target(self):
-        g = raw_data_grid(**AIRCRAFT, targets=CENTRE)
+        g = raw_data_grid(**SCENE, targets=CENTRE)
         assert g["first_pulse"] == -3551
         assert g["num_pulses"] == 4591
         assert g["first_sample"] == 23382
@@ -73,15 +41,18 @@ class TestRawDataGrid:
 
     def test_far_apart_targets_need_no_matrix(self):
         # eta_ca = -8 s and +8 s: 16 s x 600 Hz = 9600 more pulses than one target
-        g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
+        g = raw_data_grid(**SCENE, targets=FAR_APART)
         assert g["num_pulses"] > 4591 + 9000
         assert g["num_pulses"] * g["num_samples"] > 2**24
 
 
 class TestPhasedArrayGrid:
     def test_uniform_array_matches_the_ideal_aperture(self):
-        ideal = raw_data_grid(**AIRCRAFT, targets=CENTRE)
-        arr = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=UNIFORM)
+        ideal = raw_data_grid(**SCENE, targets=CENTRE)
+        arr = raw_data_grid(
+            **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=UNIFORM)},
+            targets=CENTRE,
+        )
         assert abs(int(arr["num_pulses"]) - int(ideal["num_pulses"])) <= 2
         assert arr["first_sample"] == ideal["first_sample"]
         assert arr["target_elevation_weight"][0] == pytest.approx(
@@ -89,33 +60,41 @@ class TestPhasedArrayGrid:
         )
 
     def test_taylor_main_lobe_is_longer(self):
-        uniform = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=UNIFORM)
-        taylor = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
+        uniform = raw_data_grid(
+            **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=UNIFORM)},
+            targets=CENTRE,
+        )
+        taylor = raw_data_grid(
+            **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=TAYLOR)},
+            targets=CENTRE,
+        )
         # The main lobe ends at theta_s = 0.048148 rad against 0.031898 rad.
         assert 1.4 < taylor["num_pulses"] / uniform["num_pulses"] < 1.6
 
     def test_source_has_the_grid_rows(self):
-        grid = raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
-        data = raw_data_source(**AIRCRAFT, targets=CENTRE, beam_pattern="array", array=TAYLOR)
+        grid = raw_data_grid(
+            **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=TAYLOR)},
+            targets=CENTRE,
+        )
+        data = raw_data_source(
+            **{**SCENE, "antenna": replace(ANTENNA, beam_pattern="array", array=TAYLOR)},
+            targets=CENTRE,
+        )
         assert data.data.shape[0] == grid["num_pulses"]
         assert np.abs(data.data).max() > 0
-
-    def test_array_mode_needs_the_array(self):
-        with pytest.raises(ValueError, match="needs the array design"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, beam_pattern="array")
 
 
 class TestFlight:
     @pytest.mark.slow
     def test_covering_flight_matches_auto(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE, flight_start=-1479.6, flight_stop=433.0)
+        r = raw_data(**SCENE, targets=CENTRE, flight=Flight(-1479.6, 433.0))
         assert r["first_pulse"] == -3551
         assert r["num_pulses"] == 4591
         assert r["num_samples"] == 1231
-        assert np.array_equal(r["data"], raw_data(**AIRCRAFT, targets=CENTRE)["data"])
+        assert np.array_equal(r["data"], raw_data(**SCENE, targets=CENTRE)["data"])
 
     def test_partial_flight_grid(self):
-        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=-1000.0, flight_stop=433.0)
+        g = raw_data_grid(**SCENE, targets=CENTRE, flight=Flight(-1000.0, 433.0))
         assert g["first_pulse"] == -2400
         assert g["num_pulses"] == 3440
         assert g["first_sample"] == 23382
@@ -125,7 +104,7 @@ class TestFlight:
         assert g["auto_flight_start"] == pytest.approx(-1479.4843, abs=1e-3)
 
     def test_wide_flight_adds_empty_pulses(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE, flight_start=-1500.0, flight_stop=500.0)
+        r = raw_data(**SCENE, targets=CENTRE, flight=Flight(-1500.0, 500.0))
         assert r["num_pulses"] == 4801
         assert r["target_aperture_fraction"][0] == 1.0
         # pulses -3600 .. -3552 come before the first lit one (-3551)
@@ -133,14 +112,14 @@ class TestFlight:
 
     @pytest.mark.slow
     def test_cut_outside_the_3db_band_keeps_the_resolution(self):
-        data = raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-1000.0, flight_stop=433.0)
+        data = raw_data_source(**SCENE, targets=CENTRE, flight=Flight(-1000.0, 433.0))
         assert _quality(data).irw_azimuth == pytest.approx(0.6475, abs=2e-3)
 
     @pytest.mark.slow
     def test_half_aperture_coarsens_the_azimuth_resolution(self):
-        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=-523.0, flight_stop=433.0)
+        g = raw_data_grid(**SCENE, targets=CENTRE, flight=Flight(-523.0, 433.0))
         assert g["target_aperture_fraction"][0] == pytest.approx(2294 / 4589)
-        data = raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-523.0, flight_stop=433.0)
+        data = raw_data_source(**SCENE, targets=CENTRE, flight=Flight(-523.0, 433.0))
         quality = _quality(data)
         assert quality.irw_azimuth == pytest.approx(1.1536, abs=0.01)
         assert quality.irw_range == pytest.approx(1.563, abs=0.01)
@@ -149,7 +128,7 @@ class TestFlight:
 
 class TestRawData:
     def test_single_target_grid(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        r = raw_data(**SCENE, targets=CENTRE)
         assert r["first_pulse"] == -3551
         assert r["num_pulses"] == 4591
         assert r["first_sample"] == 23382
@@ -161,20 +140,20 @@ class TestRawData:
         assert r["fast_time"].shape == (1231,)
 
     def test_single_target_geometry(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        r = raw_data(**SCENE, targets=CENTRE)
         assert r["target_closest_range"][0] == pytest.approx(29957.443, rel=1e-8)
         assert r["target_beam_center_time"][0] == pytest.approx(-2.09164, rel=1e-5)
         assert r["target_elevation_weight"][0] == pytest.approx(1.0, abs=1e-9)
         assert r["scene_ground_range"] == pytest.approx(28239.13, rel=1e-6)
 
     def test_energy_peaks_at_the_beam_centre_crossing(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        r = raw_data(**SCENE, targets=CENTRE)
         row = int(np.argmax(np.abs(r["data"]).sum(axis=1)))
         # eta_c = -2.09164 s -> pulse -1255 -> row -1255 - first_pulse = 2296
         assert abs(row - 2296) <= 1
 
     def test_sample_matches_the_equation(self):
-        r = raw_data(**AIRCRAFT, targets=CENTRE)
+        r = raw_data(**SCENE, targets=CENTRE)
         row = 2296
         eta = r["slow_time"][row]
         # target at x = 0: eta = eta', R = sqrt(R0^2 + (V eta)^2)
@@ -198,13 +177,13 @@ class TestRawData:
 
     @pytest.mark.slow
     def test_superposition(self):
-        one = raw_data(**AIRCRAFT, targets=CENTRE)["data"]
-        two = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (0.0, 0.0, 2.0)])["data"]
+        one = raw_data(**SCENE, targets=CENTRE)["data"]
+        two = raw_data(**SCENE, targets=(PointTarget(0.0, 0.0), PointTarget(0.0, 0.0, 2.0)))["data"]
         np.testing.assert_allclose(two, 3 * one, atol=1e-5)
 
     @pytest.mark.slow
     def test_two_targets_widen_the_gate(self):
-        r = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (200.0, 1000.0, 1.0)])
+        r = raw_data(**SCENE, targets=(PointTarget(0.0, 0.0), PointTarget(200.0, 1000.0)))
         assert r["num_samples"] > 1231
         assert r["target_zero_doppler_time"][1] == pytest.approx(0.8)
         rows = np.abs(r["data"]).sum(axis=1)
@@ -213,7 +192,7 @@ class TestRawData:
 
     def test_elevation_weight_inside_the_footprint(self):
         # p_el^2 = sinc(0.886 theta_el / theta_bw_el)^2 at dy = 1000 m
-        r = raw_data(**AIRCRAFT, targets=[(0.0, 1000.0, 1.0)])
+        r = raw_data(**SCENE, targets=(PointTarget(0.0, 1000.0),))
         theta_el = math.atan((10e3 * math.tan(math.radians(70.5)) + 1000.0) / 10e3)
         theta_el -= math.radians(70.5)
         bw_el = 0.886 * C / 9.4e9 / 0.24
@@ -225,17 +204,17 @@ class TestRawData:
     @pytest.mark.slow
     def test_footprint_edges_are_accepted(self):
         for dy in (-4534.0, 6345.0):
-            r = raw_data(**AIRCRAFT, targets=[(0.0, dy, 1.0)])
+            r = raw_data(**SCENE, targets=(PointTarget(0.0, dy),))
             assert r["target_elevation_weight"][0] == pytest.approx(0.5, abs=1e-3)
 
 
 class TestSubGrid:
     @pytest.mark.slow
     def test_matches_the_subsampled_full_matrix(self):
-        targets = [(0.0, 0.0, 1.0), (0.0, 300.0, 0.5)]
-        full = raw_data(**AIRCRAFT, targets=targets)
+        targets = (PointTarget(0.0, 0.0), PointTarget(0.0, 300.0, 0.5))
+        full = raw_data(**SCENE, targets=targets)
         rows = np.arange(100, full["data"].shape[0], 7)
-        sub = raw_data(**AIRCRAFT, targets=targets, pulse_rows=rows, sample_grid=(5, 3, 400))
+        sub = raw_data(**SCENE, targets=targets, pulse_rows=rows, sample_grid=(5, 3, 400))
         np.testing.assert_allclose(
             sub["data"], full["data"][100::7, 5 : 5 + 3 * 400 : 3], atol=1e-6
         )
@@ -245,11 +224,11 @@ class TestSubGrid:
 
     def test_far_apart_targets_render_on_a_coarse_grid(self):
         with pytest.raises(ValueError, match="the limit is 16777216"):
-            raw_data(**AIRCRAFT, targets=FAR_APART)
-        g = raw_data_grid(**AIRCRAFT, targets=FAR_APART)
+            raw_data(**SCENE, targets=FAR_APART)
+        g = raw_data_grid(**SCENE, targets=FAR_APART)
         count = math.ceil(g["num_samples"] / 2)
         r = raw_data(
-            **AIRCRAFT,
+            **SCENE,
             targets=FAR_APART,
             pulse_rows=np.arange(0, g["num_pulses"], 16),
             sample_grid=(0, 2, count),
@@ -265,89 +244,91 @@ class TestSubGrid:
 class TestErrors:
     def test_beyond_the_far_edge(self):
         with pytest.raises(ValueError, match="outside the footprint"):
-            raw_data(**AIRCRAFT, targets=[(0.0, 7000.0, 1.0)])
+            raw_data(**SCENE, targets=(PointTarget(0.0, 7000.0),))
 
     def test_before_the_near_edge(self):
         with pytest.raises(ValueError, match="outside the footprint"):
-            raw_data(**AIRCRAFT, targets=[(0.0, -5000.0, 1.0)])
+            raw_data(**SCENE, targets=(PointTarget(0.0, -5000.0),))
 
     def test_too_many_samples(self):
         with pytest.raises(ValueError, match="the limit is 16777216"):
-            raw_data(**AIRCRAFT, targets=[(-20000.0, 0.0, 1.0), (20000.0, 0.0, 1.0)])
+            raw_data(**SCENE, targets=(PointTarget(-20000.0, 0.0), PointTarget(20000.0, 0.0)))
 
     def test_flight_without_a_lit_pulse(self):
         with pytest.raises(ValueError, match="not illuminated during the flight"):
-            raw_data(**AIRCRAFT, targets=CENTRE, flight_start=1000.0, flight_stop=2000.0)
+            raw_data(**SCENE, targets=CENTRE, flight=Flight(1000.0, 2000.0))
 
     def test_flight_misses_the_second_target(self):
         with pytest.raises(ValueError, match="Target 1 is not illuminated during the flight"):
-            raw_data_grid(**AIRCRAFT, targets=FAR_APART, flight_start=-1000.0, flight_stop=433.0)
-
-    def test_one_flight_bound(self):
-        with pytest.raises(ValueError, match="Set both flight_start and flight_stop"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=0.0)
+            raw_data_grid(**SCENE, targets=FAR_APART, flight=Flight(-1000.0, 433.0))
 
     def test_flight_without_a_pulse(self):
         with pytest.raises(ValueError, match="holds no pulse"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=0.1, flight_stop=0.3)
+            raw_data_grid(**SCENE, targets=CENTRE, flight=Flight(0.1, 0.3))
 
     def test_long_flight_suggests_shortening_it(self):
         with pytest.raises(ValueError, match="shorten the flight"):
-            raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-20000.0, flight_stop=20000.0)
+            raw_data_source(**SCENE, targets=CENTRE, flight=Flight(-20000.0, 20000.0))
 
     def test_gate_wider_than_the_receive_window(self):
         with pytest.raises(ValueError, match="receive window holds only"):
-            raw_data(**{**AIRCRAFT, "prf": 50e3}, targets=CENTRE)
+            raw_data(**{**SCENE, "platform": replace(PLATFORM, prf=50e3)}, targets=CENTRE)
 
     def test_no_targets(self):
         with pytest.raises(ValueError, match="At least one target"):
-            raw_data(**AIRCRAFT, targets=[])
+            raw_data(**SCENE, targets=())
 
     def test_too_many_targets(self):
         with pytest.raises(ValueError, match="At most 16"):
-            raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0)] * 17)
+            raw_data(**SCENE, targets=CENTRE * 17)
 
     def test_unknown_beam_pattern(self):
         with pytest.raises(ValueError, match="beam_pattern"):
-            raw_data(**AIRCRAFT, targets=CENTRE, beam_pattern="rect")
+            raw_data(**{**SCENE, "antenna": replace(ANTENNA, beam_pattern="rect")}, targets=CENTRE)
 
     def test_pulse_rows_out_of_range(self):
         with pytest.raises(ValueError, match="pulse_rows"):
-            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[-1])
+            raw_data(**SCENE, targets=CENTRE, pulse_rows=[-1])
         with pytest.raises(ValueError, match="pulse_rows"):
-            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[4591])
+            raw_data(**SCENE, targets=CENTRE, pulse_rows=[4591])
 
     def test_bad_sample_grid(self):
         with pytest.raises(ValueError, match="stride"):
-            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(0, 0, 10))
+            raw_data(**SCENE, targets=CENTRE, sample_grid=(0, 0, 10))
         with pytest.raises(ValueError, match="count"):
-            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(0, 1, 0))
+            raw_data(**SCENE, targets=CENTRE, sample_grid=(0, 1, 0))
         with pytest.raises(ValueError, match="start"):
-            raw_data(**AIRCRAFT, targets=CENTRE, sample_grid=(1231, 1, 1))
+            raw_data(**SCENE, targets=CENTRE, sample_grid=(1231, 1, 1))
 
 
-GEOMETRY = {
-    k: AIRCRAFT[k]
-    for k in ("altitude", "look_angle", "squint", "velocity", "carrier_frequency", "antenna_length")
-}
+GEOMETRY = dict(
+    altitude=PLATFORM.altitude,
+    look_angle=PLATFORM.look_angle,
+    squint=PLATFORM.squint,
+    velocity=PLATFORM.velocity,
+    carrier_frequency=ANTENNA.carrier_frequency,
+    antenna_length=ANTENNA.antenna_length,
+)
 
 
 @pytest.fixture(scope="module")
 def presummed():
-    return raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=4)
+    return raw_data_source(
+        **{**SCENE, "platform": replace(PLATFORM, prf=2400.0)}, targets=CENTRE, presum=4
+    )
 
 
 def _quality(data):
     chain = range_compression(range_fft(data), 10e-6, 10e12, 120e6)
     chain = azimuth_fft(
-        range_ifft(chain), AIRCRAFT["squint"], AIRCRAFT["velocity"], AIRCRAFT["carrier_frequency"]
+        range_ifft(chain), PLATFORM.squint, PLATFORM.velocity, ANTENNA.carrier_frequency
     )
     chain = rcmc(
         chain,
-        AIRCRAFT["altitude"],
-        AIRCRAFT["look_angle"],
-        AIRCRAFT["velocity"],
-        AIRCRAFT["carrier_frequency"],
+        PLATFORM.altitude,
+        PLATFORM.look_angle,
+        PLATFORM.velocity,
+        ANTENNA.carrier_frequency,
     )
     image = azimuth_ifft(azimuth_compression(chain, **GEOMETRY))
     report = point_target_analysis_2d(
@@ -365,14 +346,16 @@ class TestRawDataSourcePresum:
         assert presummed.range == AxisState("time", 120e6, 23382, 1231, 1231)
 
     def test_presum_one_is_unchanged(self):
-        one = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=1)
-        default = raw_data_source(**AIRCRAFT, targets=CENTRE)
+        one = raw_data_source(**SCENE, targets=CENTRE, presum=1)
+        default = raw_data_source(**SCENE, targets=CENTRE)
         assert np.array_equal(one.data, default.data)
 
     @pytest.mark.slow
     def test_chunks_do_not_change_the_result(self, presummed, monkeypatch):
         monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**18)
-        small = raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=4)
+        small = raw_data_source(
+            **{**SCENE, "platform": replace(PLATFORM, prf=2400.0)}, targets=CENTRE, presum=4
+        )
         np.testing.assert_allclose(
             small.data, presummed.data, rtol=0, atol=1e-5 * np.abs(presummed.data).max()
         )
@@ -380,7 +363,7 @@ class TestRawDataSourcePresum:
     @pytest.mark.slow
     def test_focuses_like_the_lower_prf(self, presummed):
         a = _quality(presummed)
-        b = _quality(raw_data_source(**AIRCRAFT, targets=CENTRE))
+        b = _quality(raw_data_source(**SCENE, targets=CENTRE))
         assert a.irw_azimuth == pytest.approx(b.irw_azimuth, abs=1e-3)
         assert a.pslr_azimuth == pytest.approx(b.pslr_azimuth, abs=0.05)
         assert a.islr_azimuth == pytest.approx(b.islr_azimuth, abs=0.05)
@@ -400,26 +383,28 @@ class TestRawDataSourceErrors:
     @pytest.mark.parametrize("presum", [0, 17])
     def test_presum_out_of_range(self, presum):
         with pytest.raises(ValueError, match="presum must lie in"):
-            raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum)
+            raw_data_source(**SCENE, targets=CENTRE, presum=presum)
 
     def test_oversized_suggests_a_presum(self):
         with pytest.raises(
             ValueError,
             match="18358 x 1231 samples.*presum factor of the Raw data block to at least 2",
         ):
-            raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=1)
+            raw_data_source(
+                **{**SCENE, "platform": replace(PLATFORM, prf=2400.0)}, targets=CENTRE, presum=1
+            )
 
     def test_oversized_presummed_suggests_a_larger_factor(self):
-        wide = [(-20000.0, 0.0, 1.0), (20000.0, 0.0, 1.0)]
+        wide = (PointTarget(-20000.0, 0.0), PointTarget(20000.0, 0.0))
         with pytest.raises(
             ValueError, match="presummed raw data would hold 50295 x 1231.*at least 8"
         ):
-            raw_data_source(**AIRCRAFT, targets=wide, presum=2)
+            raw_data_source(**SCENE, targets=wide, presum=2)
 
     def test_input_grid_cap(self):
-        wide = [(-25000.0, 0.0, 1.0), (25000.0, 0.0, 1.0)]
+        wide = (PointTarget(-25000.0, 0.0), PointTarget(25000.0, 0.0))
         with pytest.raises(ValueError, match="before presumming"):
-            raw_data_source(**AIRCRAFT, targets=wide, presum=10)
+            raw_data_source(**SCENE, targets=wide, presum=10)
 
 
 class TestRawOutputRows:
@@ -457,24 +442,24 @@ class TestRawOutputRows:
 
     def test_source_honours_sample_limit(self):
         with pytest.raises(ValueError, match="the limit is 1000"):
-            raw_data_source(**AIRCRAFT, targets=CENTRE, sample_limit=1000)
+            raw_data_source(**SCENE, targets=CENTRE, sample_limit=1000)
 
     def test_chunked_fill_equals_the_one_shot_echo(self, monkeypatch):
         monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**16)
-        chunked = raw_data_source(**AIRCRAFT, targets=CENTRE).data
+        chunked = raw_data_source(**SCENE, targets=CENTRE).data
         np.testing.assert_allclose(
-            chunked, raw_data(**AIRCRAFT, targets=CENTRE)["data"], rtol=1e-6, atol=1e-6
+            chunked, raw_data(**SCENE, targets=CENTRE)["data"], rtol=1e-6, atol=1e-6
         )
 
 
 class TestRadarEquation:
-    RADAR = dict(radiometry="radar_equation", target_rcs=[10.0])
+    RADAR = dict(radiometry="radar_equation")
 
     def test_amplitude_is_the_square_root_of_the_received_power(self):
         # Row 2296 is the beam-centre crossing, R(eta) = 29962.0066 m: sigma = 10 m^2 gives
         # P_r = 2.342298e-14 W, so the amplitude is sqrt(P_r) = 1.5304567e-7 sqrt(W)
-        normalized = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296])["data"]
-        radar = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **self.RADAR)["data"]
+        normalized = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296])["data"]
+        radar = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **self.RADAR)["data"]
         inside = normalized != 0
         assert inside.any()
         np.testing.assert_allclose(
@@ -484,7 +469,7 @@ class TestRadarEquation:
 
     def test_grid_budget_of_the_centre_target(self):
         # Same budget as the link_budget stage with sigma = 10 m^2 (+10 dB)
-        g = raw_data_grid(**AIRCRAFT, targets=CENTRE, **self.RADAR)
+        g = raw_data_grid(**SCENE, targets=CENTRE, **self.RADAR)
         assert g["radiometry"] == "radar_equation"
         assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
         assert g["target_rcs"][0] == 10.0
@@ -494,67 +479,72 @@ class TestRadarEquation:
         assert g["noise_power"] == pytest.approx(7.988795e-13, rel=1e-6)
 
     def test_normalized_grid_has_no_budget(self):
-        g = raw_data_grid(**AIRCRAFT, targets=CENTRE)
+        g = raw_data_grid(**SCENE, targets=CENTRE)
         assert g["radiometry"] == "normalized"
         assert g["antenna_gain"] == pytest.approx(34.7204, abs=1e-4)
-        for key in ("target_rcs", "target_received_power", "target_snr_in", "target_image_snr"):
+        assert g["target_rcs"][0] == 10.0
+        for key in ("target_received_power", "target_snr_in", "target_image_snr"):
             assert np.isnan(g[key][0])
         assert np.isnan(g["noise_power"])
 
     def test_off_centre_target_has_a_lower_snr(self):
         # 1000 m further in ground range: the elevation weight and R^-4 both drop
         g = raw_data_grid(
-            **AIRCRAFT,
-            targets=[(0.0, 0.0, 1.0), (0.0, 1000.0, 1.0)],
+            **SCENE,
+            targets=(PointTarget(0.0, 0.0), PointTarget(0.0, 1000.0)),
             radiometry="radar_equation",
-            target_rcs=[10.0, 10.0],
         )
         assert g["target_snr_in"][1] < g["target_snr_in"][0]
 
     def test_source_rows_equal_the_whole_matrix(self):
-        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, **self.RADAR).data
-        part = raw_data_source(
-            **AIRCRAFT, targets=CENTRE, output_rows=(100, 900), **self.RADAR
-        ).data
+        whole = raw_data_source(**SCENE, targets=CENTRE, **self.RADAR).data
+        part = raw_data_source(**SCENE, targets=CENTRE, output_rows=(100, 900), **self.RADAR).data
         np.testing.assert_array_equal(part, whole[100:900])
 
     def test_normalized_ignores_the_rcs(self):
-        plain = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2000, 2400)).data
+        plain = raw_data_source(**SCENE, targets=CENTRE, output_rows=(2000, 2400)).data
         with_rcs = raw_data_source(
-            **AIRCRAFT,
-            targets=CENTRE,
+            **SCENE,
+            targets=(PointTarget(0.0, 0.0, rcs=5.0),),
             output_rows=(2000, 2400),
             radiometry="normalized",
-            target_rcs=[5.0],
         ).data
         np.testing.assert_array_equal(plain, with_rcs)
+
+    def test_hardware_sets_the_received_power(self):
+        g = raw_data_grid(
+            **SCENE,
+            targets=CENTRE,
+            radiometry="radar_equation",
+            hardware=Hardware(transmit_power=2000.0),
+        )
+        assert g["target_received_power"][0] == pytest.approx(4.684596e-14, rel=1e-5)
+
+
+class TestSignatures:
+    @pytest.mark.parametrize("fn", [raw_data_grid, raw_data, raw_data_source])
+    def test_objects_first_then_keyword_only(self, fn):
+        params = list(inspect.signature(fn).parameters.values())
+        assert [p.name for p in params[:4]] == ["platform", "antenna", "chirp", "targets"]
+        assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params[4:])
 
 
 class TestRadarEquationErrors:
     def test_unknown_radiometry(self):
         with pytest.raises(ValueError, match="radiometry"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="watts")
-
-    def test_rcs_missing(self):
-        with pytest.raises(ValueError, match="target_rcs"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="radar_equation")
-
-    def test_rcs_count(self):
-        with pytest.raises(ValueError, match="target_rcs"):
-            raw_data_grid(
-                **AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[1.0, 2.0]
-            )
+            raw_data_grid(**SCENE, targets=CENTRE, radiometry="watts")
 
     def test_rcs_value(self):
-        with pytest.raises(ValueError, match="RCS"):
-            raw_data_grid(**AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[0.0])
-        with pytest.raises(ValueError, match="RCS"):
-            raw_data_grid(
-                **AIRCRAFT, targets=CENTRE, radiometry="radar_equation", target_rcs=[float("nan")]
-            )
+        for rcs in (0.0, float("nan")):
+            with pytest.raises(ValueError, match="Target 1 RCS must be finite and > 0"):
+                raw_data_grid(
+                    **SCENE,
+                    targets=(PointTarget(0.0, 0.0, rcs=rcs),),
+                    radiometry="radar_equation",
+                )
 
 
-RADAR_ONLY = dict(radiometry="radar_equation", target_rcs=[10.0])
+RADAR_ONLY = dict(radiometry="radar_equation")
 NOISY = dict(**RADAR_ONLY, noise="gaussian", noise_seed=1)
 # N = k T_sys B with T_sys = 290 + 290 (10^0.3 - 1) = 578.6261 K and B = |K| T = 100 MHz
 N = 7.988795e-13
@@ -562,12 +552,12 @@ N = 7.988795e-13
 
 @pytest.fixture(scope="module")
 def radar_clean():
-    return raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY)["data"]
+    return raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY)["data"]
 
 
 @pytest.fixture(scope="module")
 def radar_noisy():
-    return raw_data(**AIRCRAFT, targets=CENTRE, **NOISY)["data"]
+    return raw_data(**SCENE, targets=CENTRE, **NOISY)["data"]
 
 
 @pytest.mark.slow
@@ -589,45 +579,45 @@ class TestNoise:
         assert abs(np.mean(d)) < 0.01 * math.sqrt(N)
 
     def test_none_is_noise_free(self, radar_clean):
-        clean = raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="none", noise_seed=5)
+        clean = raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY, noise="none", noise_seed=5)
         assert np.array_equal(clean["data"], radar_clean)
 
     def test_rows_get_the_same_noise_alone(self, radar_noisy):
         rows = [10, 2296, 4590]
-        part = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=rows, **NOISY)["data"]
+        part = raw_data(**SCENE, targets=CENTRE, pulse_rows=rows, **NOISY)["data"]
         np.testing.assert_allclose(part, radar_noisy[rows], rtol=0, atol=1e-12)
 
     def test_sub_grid_gets_the_same_noise(self, radar_noisy):
         rows = np.arange(0, 4591, 7)
-        part = raw_data(
-            **AIRCRAFT, targets=CENTRE, pulse_rows=rows, sample_grid=(5, 3, 400), **NOISY
-        )["data"]
+        part = raw_data(**SCENE, targets=CENTRE, pulse_rows=rows, sample_grid=(5, 3, 400), **NOISY)[
+            "data"
+        ]
         np.testing.assert_allclose(part, radar_noisy[rows][:, 5::3][:, :400], rtol=0, atol=1e-12)
 
     def test_seed_sets_the_realization(self, radar_noisy):
-        same = raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **NOISY)["data"][0]
+        same = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **NOISY)["data"][0]
         np.testing.assert_allclose(same, radar_noisy[2296], rtol=0, atol=1e-12)
-        other = raw_data(
-            **AIRCRAFT, targets=CENTRE, pulse_rows=[2296], **{**NOISY, "noise_seed": 2}
-        )["data"][0]
+        other = raw_data(**SCENE, targets=CENTRE, pulse_rows=[2296], **{**NOISY, "noise_seed": 2})[
+            "data"
+        ][0]
         assert not np.allclose(other, radar_noisy[2296], rtol=0, atol=1e-12)
 
     @pytest.mark.parametrize("presum", [1, 2])
     def test_source_rows_equal_the_whole_matrix(self, presum):
-        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum, **NOISY)
+        whole = raw_data_source(**SCENE, targets=CENTRE, presum=presum, **NOISY)
         rows = whole.data.shape[0]
         peak = np.abs(whole.data).max()
         for a, b in [(0, 7), (7, rows // 2), (rows // 2, rows)]:
             part = raw_data_source(
-                **AIRCRAFT, targets=CENTRE, presum=presum, output_rows=(a, b), **NOISY
+                **SCENE, targets=CENTRE, presum=presum, output_rows=(a, b), **NOISY
             )
             np.testing.assert_allclose(part.data, whole.data[a:b], rtol=1e-5, atol=1e-6 * peak)
 
     def test_presum_filters_the_noise(self):
         # The noise is added at full rate, so a presum k = 2 leaves N sum|h|^2 per sample
         # (sum|h|^2 = 0.484542 at the defaults); the edge filters reach unrecorded pulses
-        clean = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **RADAR_ONLY).data
-        noisy = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY).data
+        clean = raw_data_source(**SCENE, targets=CENTRE, presum=2, **RADAR_ONLY).data
+        noisy = raw_data_source(**SCENE, targets=CENTRE, presum=2, **NOISY).data
         d = noisy.astype(np.complex128) - clean
         assert d.shape == (2295, 1231)
         taps = presum_filter(
@@ -641,9 +631,9 @@ class TestNoise:
         assert np.mean(np.abs(d[20:-20]) ** 2) == pytest.approx(N * gain, rel=0.03)
 
     def test_presum_chunks_do_not_change_the_noise(self, monkeypatch):
-        whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY)
+        whole = raw_data_source(**SCENE, targets=CENTRE, presum=2, **NOISY)
         monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**18)
-        small = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=2, **NOISY)
+        small = raw_data_source(**SCENE, targets=CENTRE, presum=2, **NOISY)
         np.testing.assert_allclose(
             small.data, whole.data, rtol=0, atol=1e-6 * np.abs(whole.data).max()
         )
@@ -652,29 +642,27 @@ class TestNoise:
 class TestNoiseErrors:
     def test_noise_needs_the_radar_equation(self):
         with pytest.raises(ValueError, match="radar_equation"):
-            raw_data(**AIRCRAFT, targets=CENTRE, pulse_rows=[0], noise="gaussian")
+            raw_data(**SCENE, targets=CENTRE, pulse_rows=[0], noise="gaussian")
 
     def test_unknown_distribution(self):
         with pytest.raises(ValueError, match="noise must be one of"):
-            raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="uniform")
+            raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY, noise="uniform")
 
     @pytest.mark.parametrize("seed", [-1, 2**32])
     def test_seed_out_of_range(self, seed):
         with pytest.raises(ValueError, match="noise_seed"):
-            raw_data(**AIRCRAFT, targets=CENTRE, **RADAR_ONLY, noise="gaussian", noise_seed=seed)
+            raw_data(**SCENE, targets=CENTRE, **RADAR_ONLY, noise="gaussian", noise_seed=seed)
 
 
 class TestNoiseFlag:
     def test_clean_output_is_not_flagged(self):
-        out = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2296, 2298))
+        out = raw_data_source(**SCENE, targets=CENTRE, output_rows=(2296, 2298))
         assert out.thermal_noise is False
 
     def test_noisy_output_is_flagged(self):
-        out = raw_data_source(**AIRCRAFT, targets=CENTRE, output_rows=(2296, 2298), **NOISY)
+        out = raw_data_source(**SCENE, targets=CENTRE, output_rows=(2296, 2298), **NOISY)
         assert out.thermal_noise is True
 
     def test_presummed_noisy_output_is_flagged(self):
-        out = raw_data_source(
-            **AIRCRAFT, targets=CENTRE, presum=2, output_rows=(1148, 1150), **NOISY
-        )
+        out = raw_data_source(**SCENE, targets=CENTRE, presum=2, output_rows=(1148, 1150), **NOISY)
         assert out.thermal_noise is True

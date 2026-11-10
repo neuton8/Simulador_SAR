@@ -65,23 +65,33 @@ class RawDataGridOut(BaseModel):
     targets: list[RawTargetOut]
 
 
-def stage_fields(params: RawDataParams) -> dict[str, Any]:
-    """Keyword arguments of the raw data stages: the groups flattened, targets as tuples.
+def scenario_groups(params: RawDataParams) -> dict[str, Any]:
+    """Keyword arguments of the raw data stages: the scenario's parameter objects.
 
-    Targets become ``(along_track, cross_track, amplitude)`` tuples plus ``target_rcs``; the
-    flight becomes ``flight_start`` / ``flight_stop`` (both None for Auto).
+    One key per field of ``RawDataParams``; ``targets`` is a tuple of ``PointTarget``.
     """
-    flight = params.flight
+    return {
+        "platform": params.platform,
+        "antenna": params.antenna,
+        "chirp": params.chirp,
+        "hardware": params.hardware,
+        "radiometry": params.radiometry,
+        "targets": tuple(params.targets),
+        "flight": params.flight,
+    }
+
+
+def stage_fields(params: RawDataParams) -> dict[str, Any]:
+    """Scenario of the processing engine: the parameter objects plus the flat fields.
+
+    The Raw data block reads the objects (``scenario_groups``); the other blocks still take the
+    platform, antenna and chirp fields as flat keyword arguments (``array`` as a nested dict).
+    """
     return {
         **dataclasses.asdict(params.platform),
         **dataclasses.asdict(params.antenna),
         **dataclasses.asdict(params.chirp),
-        **dataclasses.asdict(params.hardware),
-        "radiometry": params.radiometry,
-        "targets": [(t.along_track, t.cross_track, t.amplitude) for t in params.targets],
-        "target_rcs": [t.rcs for t in params.targets],
-        "flight_start": None if flight is None else flight.start,
-        "flight_stop": None if flight is None else flight.stop,
+        **scenario_groups(params),
     }
 
 

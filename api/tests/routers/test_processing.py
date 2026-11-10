@@ -14,7 +14,7 @@ from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS, RDA_TIME_BLOCKS
 from sar_sim.primitives.echo.antenna import plane_beam
 from sar_sim.schemas.processing import ProcessingNode
-from sar_sim.stages.raw_data import RAW_DATA_FIELDS
+from sar_sim.schemas.raw_data import RawDataParams
 
 client = TestClient(app)
 
@@ -511,14 +511,13 @@ class TestSchemaMatchesRegistry:
     def test_raw_data_scenario_fields(self):
         parameters = set(inspect.signature(list_blocks()[0].function).parameters)
         assert list_blocks()[0].name == "raw_data"
-        assert parameters == set(RAW_DATA_FIELDS) | {
+        run_settings = {"sample_limit", "presum_input_limit", "output_rows"}
+        assert parameters == set(RawDataParams.model_fields) | run_settings | {
             "presum",
             "noise",
             "noise_seed",
-            "sample_limit",
-            "presum_input_limit",
-            "output_rows",
         }
+        assert set(list_blocks()[0].scenario) == set(RawDataParams.model_fields) | run_settings
 
 
 class TestPresum:

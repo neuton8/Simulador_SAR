@@ -4,9 +4,11 @@ import pytest
 from pydantic import ValidationError
 
 from bodies import nest
-from sar_sim.core.scenario import Chirp, Hardware, Platform
-from sar_sim.schemas.raw_data import RawDataParams, stage_fields
-from sar_sim.stages.raw_data import RAW_DATA_FIELDS, raw_data_grid
+from sar_sim.core.blocks import list_blocks
+from sar_sim.core.catalog import load_catalog
+from sar_sim.core.scenario import Antenna, Chirp, Flight, Hardware, Platform, PointTarget
+from sar_sim.schemas.raw_data import RawDataParams, scenario_groups, stage_fields
+from sar_sim.stages.raw_data import raw_data_grid
 
 SCENARIO = {
     "altitude": 10e3,
@@ -37,22 +39,40 @@ def test_groups():
     assert params.flight is None
 
 
-def test_stage_fields():
-    fields = stage_fields(RawDataParams.model_validate(BODY))
-    assert set(fields) == set(RAW_DATA_FIELDS)
-    assert fields["targets"] == [(0.0, 0.0, 1.0)]
-    assert fields["target_rcs"] == [5.0]
-    assert fields["flight_start"] is None
-    assert fields["flight_stop"] is None
-    assert fields["array"] is None
-    assert fields["transmit_power"] == 1000.0
+def test_scenario_groups():
+    params = RawDataParams.model_validate(BODY)
+    groups = scenario_groups(params)
+    assert list(groups) == list(RawDataParams.model_fields)
+    assert isinstance(groups["platform"], Platform)
+    assert isinstance(groups["antenna"], Antenna)
+    assert isinstance(groups["chirp"], Chirp)
+    assert groups["hardware"] == Hardware()
+    assert groups["targets"] == (PointTarget(0.0, 0.0, 1.0, 5.0),)
+    assert groups["flight"] is None
 
 
-def test_stage_fields_with_a_flight():
+def test_scenario_groups_with_a_flight():
     body = {**BODY, "flight": {"start": -1000.0, "stop": 433.0}}
-    fields = stage_fields(RawDataParams.model_validate(body))
-    assert fields["flight_start"] == -1000.0
-    assert fields["flight_stop"] == 433.0
+    assert scenario_groups(RawDataParams.model_validate(body))["flight"] == Flight(-1000.0, 433.0)
+
+
+def test_stage_fields():
+    params = RawDataParams.model_validate(BODY)
+    fields = stage_fields(params)
+    assert scenario_groups(params).items() <= fields.items()
+    assert fields["altitude"] == 10e3
+    assert fields["prf"] == 600.0
+    assert fields["array"] is None
+    for key in ("target_rcs", "flight_start", "flight_stop", "transmit_power"):
+        assert key not in fields
+
+
+def test_stage_fields_cover_every_block():
+    load_catalog()
+    fields = stage_fields(RawDataParams.model_validate(BODY))
+    run_settings = {"sample_limit", "presum_input_limit", "output_rows"}
+    for meta in list_blocks():
+        assert set(meta.scenario) - run_settings <= set(fields), meta.name
 
 
 @pytest.mark.parametrize(
@@ -71,6 +91,7 @@ def test_rejected(body):
 
 
 def test_grid_of_the_default_body():
-    grid = raw_data_grid(**stage_fields(RawDataParams.model_validate(BODY)))
+    grid = raw_data_grid(**scenario_groups(RawDataParams.model_validate(BODY)))
     assert grid["num_pulses"] == 4591
     assert grid["num_samples"] == 1231
+    assert grid["target_rcs"][0] == 5.0

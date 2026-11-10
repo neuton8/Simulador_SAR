@@ -11,6 +11,7 @@ from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.squint_correction import squint_correction
 from sar_sim.stages.transforms import range_fft, range_ifft
+from scenes import CENTRE, SCENE
 
 SQUINT_GEOMETRY = dict(
     altitude=10e3,
@@ -20,14 +21,6 @@ SQUINT_GEOMETRY = dict(
     carrier_frequency=9.4e9,
 )
 GEOMETRY = dict(**SQUINT_GEOMETRY, antenna_length=1.0)
-AIRCRAFT = dict(
-    **GEOMETRY,
-    antenna_height=0.24,
-    prf=600.0,
-    pulse_duration=10e-6,
-    chirp_rate=10e12,
-    sampling_rate=120e6,
-)
 
 
 def _peak_columns(data: ProcessingData) -> tuple[int, int]:
@@ -52,7 +45,7 @@ class TestSquintCorrection:
         assert low >= 604 and high <= 606
 
     def test_walk_present_without_the_block(self):
-        raw = raw_data_source(**AIRCRAFT, targets=[(0.0, 0.0, 1.0)])
+        raw = raw_data_source(**SCENE, targets=CENTRE)
         plain = range_ifft(range_compression(range_fft(raw), 10e-6, 10e12, 120e6))
         assert _peak_columns(plain) == (601, 612)
 
@@ -121,7 +114,7 @@ class TestDownstream:
             **GEOMETRY,
             pulse_duration=10e-6,
             chirp_rate=10e12,
-            targets=[(0.0, 0.0, 1.0)],
+            targets=CENTRE,
         )
         t = report.targets[0]
         assert t.error is None

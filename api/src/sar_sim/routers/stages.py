@@ -26,8 +26,8 @@ from sar_sim.schemas.link_budget import LinkBudgetLatexOut, LinkBudgetOut, LinkB
 from sar_sim.schemas.raw_data import (
     RawDataGridOut,
     RawDataParams,
+    scenario_groups,
     simulated_targets,
-    stage_fields,
 )
 from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
 from sar_sim.schemas.signal import (
@@ -251,7 +251,7 @@ def run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
 
 
 def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:
-    grid = raw_data_grid(**stage_fields(params))
+    grid = raw_data_grid(**scenario_groups(params))
     return RawDataGridOut(
         first_pulse=int(grid["first_pulse"]),
         num_pulses=int(grid["num_pulses"]),

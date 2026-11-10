@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
+from sar_sim.core.scenario import PointTarget
 from sar_sim.stages.azimuth_correlation import azimuth_correlation
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
 
@@ -16,7 +17,7 @@ GEOMETRY = dict(
     carrier_frequency=9.4e9,
     antenna_length=1.0,
 )
-TARGETS = [(0.0, 0.0, 1.0)]
+TARGETS = (PointTarget(0.0, 0.0),)
 TAYLOR = {
     "azimuth": {
         "num_elements": 64,

@@ -7,21 +7,9 @@ from sar_sim.background.chunks import CHUNK_OVERHEAD, chunk_spans, run_chunked, 
 from sar_sim.core.blocks import AxisState, ProcessingData
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.transforms import azimuth_fft, range_fft
+from scenes import CENTRE, SCENE
 
-AIRCRAFT = dict(
-    altitude=10e3,
-    look_angle=1.230457,
-    squint=0.01745329,
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-    antenna_height=0.24,
-    prf=600.0,
-    pulse_duration=10e-6,
-    chirp_rate=10e12,
-    sampling_rate=120e6,
-    targets=[(0.0, 0.0, 1.0)],
-)
+SOURCE = {**SCENE, "targets": CENTRE}
 
 
 def _matrix(rows, cols, seed=0):
@@ -142,7 +130,7 @@ class TestRunChunked:
         progress = []
         result = run_chunked(
             raw_data_source,
-            AIRCRAFT,
+            SOURCE,
             None,
             "rows",
             [(0, 1500), (1500, 3000), (3000, 4591)],
@@ -150,7 +138,7 @@ class TestRunChunked:
             2,
             progress.append,
         )
-        whole = raw_data_source(**AIRCRAFT)
+        whole = raw_data_source(**SOURCE)
         peak = float(np.abs(whole.data).max())
         np.testing.assert_allclose(result.data, whole.data, rtol=1e-5, atol=1e-6 * peak)
         assert progress[-1] == 1.0

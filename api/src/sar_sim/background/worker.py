@@ -18,7 +18,7 @@ from sar_sim.core.graph import NodeSpec
 from sar_sim.core.machine import Limits, disk_free
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
-from sar_sim.schemas.raw_data import stage_fields
+from sar_sim.schemas.raw_data import scenario_groups, stage_fields
 from sar_sim.stages.raw_data import raw_data_grid, raw_output_rows
 
 PROGRESS_INTERVAL = 0.5  # seconds between two progress writes of the status file
@@ -141,7 +141,7 @@ def _run_node(
                 int(grid["num_pulses"]),
                 int(grid["num_samples"]),
                 int(spec.params["presum"]),
-                kwargs["flight_start"] is not None,
+                kwargs["flight"] is not None,
                 kwargs["sample_limit"],
                 kwargs["presum_input_limit"],
             )
@@ -235,9 +235,8 @@ def run_job(request_json: str, root: str, status_path: str, job_id: str, limits_
     store = NodeStore(Path(root), None)
     path = Path(status_path)
     order, keys = graph_order(request)
-    scene = stage_fields(request.scenario)
-    grid = raw_data_grid(**scene)
-    fields = scene | {
+    grid = raw_data_grid(**scenario_groups(request.scenario))
+    fields = stage_fields(request.scenario) | {
         "sample_limit": limits.background_samples,
         "presum_input_limit": limits.presum_input_samples,
         "output_rows": None,

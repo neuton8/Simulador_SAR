@@ -31,7 +31,7 @@ from sar_sim.schemas.processing import (
     graph_order,
     request_key,
 )
-from sar_sim.schemas.raw_data import simulated_targets, stage_fields
+from sar_sim.schemas.raw_data import scenario_groups, simulated_targets, stage_fields
 from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_data_grid, raw_output_rows
 
 router = APIRouter(prefix="/processing", tags=["processing"])
@@ -134,8 +134,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
     endpoints).
     """
     scenario = request.scenario
-    fields = stage_fields(scenario)
-    grid = raw_data_grid(**fields)
+    grid = raw_data_grid(**scenario_groups(scenario))
     limits = current_limits(NODE_STORE)
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
@@ -146,7 +145,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
     if mode == "background":
         results = _stored_results(order, keys, grid, request, limits)
     else:
-        live_fields = _live_fields(fields, limits)
+        live_fields = _live_fields(stage_fields(scenario), limits)
         with _RUN_LOCK:
             for spec in order:
                 if spec.input is not None and results[spec.input].status != "done":
@@ -201,8 +200,7 @@ def node_image(request: ImageRequest) -> ImageOut:
         raise ValueError(f"Unknown node {request.node!r}.")
     if get_block(by_id[request.node].block).sink:
         raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
-    fields = stage_fields(request.scenario)
-    grid = raw_data_grid(**fields)
+    grid = raw_data_grid(**scenario_groups(request.scenario))
     limits = current_limits(NODE_STORE)
     if _raw_samples(grid, _source(request).presum) > limits.live_samples:
         if request.rows is not None or request.cols is not None:
@@ -224,7 +222,7 @@ def node_image(request: ImageRequest) -> ImageOut:
                 request.node,
                 by_id,
                 keys,
-                _live_fields(fields, limits),
+                _live_fields(stage_fields(request.scenario), limits),
                 MATRIX_CACHE,
             )
             num_rows, num_cols = data.data.shape
@@ -242,7 +240,7 @@ def node_image(request: ImageRequest) -> ImageOut:
 def start_job(request: ProcessingRequest) -> JobOut:
     """Run the graph in a background worker, storing every node on disk."""
     graph_order(request)
-    grid = raw_data_grid(**stage_fields(request.scenario))
+    grid = raw_data_grid(**scenario_groups(request.scenario))
     limits = current_limits(NODE_STORE)
     if _raw_samples(grid, _source(request).presum) <= limits.live_samples:
         raise ValueError(
