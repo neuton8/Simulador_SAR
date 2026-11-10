@@ -39,12 +39,14 @@ def _peak_columns(data: ProcessingData) -> tuple[int, int]:
 
 
 class TestSquintCorrection:
+    @pytest.mark.slow
     def test_flag_shape_and_axes(self, squint_corrected):
         assert squint_corrected.squint_corrected
         assert squint_corrected.data.shape == (4591, 2464)
         assert squint_corrected.range.domain == "frequency"
         assert squint_corrected.azimuth.domain == "time"
 
+    @pytest.mark.slow
     def test_walk_removed(self, squint_corrected):
         low, high = _peak_columns(range_ifft(squint_corrected))
         assert low >= 604 and high <= 606
@@ -64,14 +66,17 @@ class TestSquintCorrection:
         assert np.array_equal(out.data, data.data)
         assert out.squint_corrected
 
+    @pytest.mark.slow
     def test_twice_raises(self, squint_corrected):
         with pytest.raises(ValueError, match="already corrected"):
             squint_correction(squint_corrected, **SQUINT_GEOMETRY)
 
+    @pytest.mark.slow
     def test_needs_range_frequency(self, squint_corrected):
         with pytest.raises(ValueError, match="squint_correction needs range frequency"):
             squint_correction(range_ifft(squint_corrected), **SQUINT_GEOMETRY)
 
+    @pytest.mark.slow
     def test_needs_azimuth_time(self, squint_range_doppler):
         with pytest.raises(ValueError, match="needs azimuth time"):
             squint_correction(
@@ -84,6 +89,7 @@ class TestSquintCorrection:
             )
 
 
+@pytest.mark.slow
 class TestDownstream:
     def test_band_is_centred_on_zero(self, squint_range_doppler):
         assert squint_range_doppler.azimuth.center_bin == 0

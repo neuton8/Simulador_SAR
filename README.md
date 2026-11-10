@@ -57,6 +57,8 @@ The same checks run in CI on every push to `master` and every pull request.
 (cd web && pnpm lint && pnpm typecheck)
 ```
 
+While you work, `cd api && uv run pytest -m "not slow"` skips the tests marked `slow` (1 s or more, or a fixture that is) and runs in about a minute. The commands above and CI run every test.
+
 After changing an API schema, regenerate the frontend types:
 
 ```bash

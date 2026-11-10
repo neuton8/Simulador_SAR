@@ -124,6 +124,7 @@ class TestChain:
         assert domains["rc"] == {"range": "frequency", "azimuth": "time"}
         assert domains["ri"] == {"range": "time", "azimuth": "time"}
 
+    @pytest.mark.slow
     def test_views(self):
         nodes = _by_id(_run(CHAIN))
         raw, rf, ri = nodes["raw"]["view"], nodes["rf"]["view"], nodes["ri"]["view"]
@@ -165,6 +166,7 @@ class TestChain:
         assert view["num_rows"] == 9216
 
 
+@pytest.mark.slow
 class TestRda:
     @pytest.fixture(scope="module")
     def nodes(self):
@@ -212,6 +214,7 @@ class TestRda:
         assert t["chip_range_axis"]["step"] == pytest.approx(299792458 / (2 * 120e6) / 16)
 
 
+@pytest.mark.slow
 class TestTimeDomainRda:
     @pytest.fixture(scope="module")
     def nodes(self):
@@ -235,6 +238,7 @@ class TestTimeDomainRda:
         assert 1.2 < t["irw_azimuth"] / analysis["azimuth_resolution"] < 1.4
 
 
+@pytest.mark.slow
 def test_azimuth_correlation_refuses_squint_corrected_data():
     response = _run(SQUINT_THEN_CORRELATION)
     assert response.status_code == 200
@@ -292,6 +296,7 @@ class TestCache:
         assert MATRIX_CACHE.misses == misses
         assert NODE_VIEW_CACHE.hits == views + 4
 
+    @pytest.mark.slow
     def test_late_change_recomputes_only_downstream(self):
         _run(CHAIN)
         misses = MATRIX_CACHE.misses
@@ -301,6 +306,7 @@ class TestCache:
         # range_compression and range_ifft; raw_data and range_fft are reused
         assert MATRIX_CACHE.misses - misses == 2
 
+    @pytest.mark.slow
     def test_scenario_change_recomputes_everything(self):
         _run(CHAIN)
         misses = MATRIX_CACHE.misses
@@ -517,6 +523,7 @@ class TestSchemaMatchesRegistry:
 class TestPresum:
     FAST = {**SCENARIO, "prf": 2400.0}
 
+    @pytest.mark.slow
     def test_presummed_chain_runs(self):
         nodes = _by_id(_run([{**CHAIN[0], "presum": 4}, *CHAIN[1:]], self.FAST))
         assert all(n["status"] == "done" for n in nodes.values())
@@ -563,12 +570,14 @@ class TestNoise:
         assert _run([clean], RADAR).json()["noise_power"] == pytest.approx(7.988795e-13, rel=1e-6)
         assert _run([clean]).json()["noise_power"] is None
 
+    @pytest.mark.slow
     def test_noise_raises_the_raw_peak(self):
         # sqrt(N) = 8.94e-7 sqrt(W) per sample (maximum about 3.5e-6) against an echo of 1.53e-7
         clean = _by_id(_run([{"id": "raw", "block": "raw_data"}], RADAR))["raw"]["view"]
         noisy = _by_id(_run([NOISY], RADAR))["raw"]["view"]
         assert noisy["peak_magnitude"] > 4 * clean["peak_magnitude"]
 
+    @pytest.mark.slow
     def test_seed_changes_the_realization(self):
         def peak(seed):
             response = _run([{**NOISY, "noise_seed": seed}], RADAR)

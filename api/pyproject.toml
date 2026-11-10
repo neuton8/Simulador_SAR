@@ -39,4 +39,7 @@ select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib"
+addopts = "--import-mode=importlib --strict-markers"
+markers = [
+    "slow: takes 1 s or more, or uses a fixture that does; deselect with -m \"not slow\"",
+]

@@ -106,6 +106,7 @@ class TestPhasedArrayGrid:
 
 
 class TestFlight:
+    @pytest.mark.slow
     def test_covering_flight_matches_auto(self):
         r = raw_data(**AIRCRAFT, targets=CENTRE, flight_start=-1479.6, flight_stop=433.0)
         assert r["first_pulse"] == -3551
@@ -130,10 +131,12 @@ class TestFlight:
         # pulses -3600 .. -3552 come before the first lit one (-3551)
         assert not np.any(r["data"][: -3551 - r["first_pulse"]])
 
+    @pytest.mark.slow
     def test_cut_outside_the_3db_band_keeps_the_resolution(self):
         data = raw_data_source(**AIRCRAFT, targets=CENTRE, flight_start=-1000.0, flight_stop=433.0)
         assert _quality(data).irw_azimuth == pytest.approx(0.6475, abs=2e-3)
 
+    @pytest.mark.slow
     def test_half_aperture_coarsens_the_azimuth_resolution(self):
         g = raw_data_grid(**AIRCRAFT, targets=CENTRE, flight_start=-523.0, flight_stop=433.0)
         assert g["target_aperture_fraction"][0] == pytest.approx(2294 / 4589)
@@ -193,11 +196,13 @@ class TestRawData:
         )
         assert r["data"][row, col] == pytest.approx(expected, rel=1e-4, abs=1e-5)
 
+    @pytest.mark.slow
     def test_superposition(self):
         one = raw_data(**AIRCRAFT, targets=CENTRE)["data"]
         two = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (0.0, 0.0, 2.0)])["data"]
         np.testing.assert_allclose(two, 3 * one, atol=1e-5)
 
+    @pytest.mark.slow
     def test_two_targets_widen_the_gate(self):
         r = raw_data(**AIRCRAFT, targets=[(0.0, 0.0, 1.0), (200.0, 1000.0, 1.0)])
         assert r["num_samples"] > 1231
@@ -217,6 +222,7 @@ class TestRawData:
         assert r["target_elevation_weight"][0] == pytest.approx(expected, rel=1e-9)
         assert np.abs(r["data"]).max() == pytest.approx(expected, rel=1e-3)
 
+    @pytest.mark.slow
     def test_footprint_edges_are_accepted(self):
         for dy in (-4534.0, 6345.0):
             r = raw_data(**AIRCRAFT, targets=[(0.0, dy, 1.0)])
@@ -224,6 +230,7 @@ class TestRawData:
 
 
 class TestSubGrid:
+    @pytest.mark.slow
     def test_matches_the_subsampled_full_matrix(self):
         targets = [(0.0, 0.0, 1.0), (0.0, 300.0, 0.5)]
         full = raw_data(**AIRCRAFT, targets=targets)
@@ -350,6 +357,7 @@ def _quality(data):
 
 
 class TestRawDataSourcePresum:
+    @pytest.mark.slow
     def test_axes_and_shape(self, presummed):
         assert presummed.data.shape == (4590, 1231)
         assert presummed.data.dtype == np.complex64
@@ -361,6 +369,7 @@ class TestRawDataSourcePresum:
         default = raw_data_source(**AIRCRAFT, targets=CENTRE)
         assert np.array_equal(one.data, default.data)
 
+    @pytest.mark.slow
     def test_chunks_do_not_change_the_result(self, presummed, monkeypatch):
         monkeypatch.setattr(raw_data_module, "PRESUM_CHUNK_SAMPLES", 2**18)
         small = raw_data_source(**{**AIRCRAFT, "prf": 2400.0}, targets=CENTRE, presum=4)
@@ -368,6 +377,7 @@ class TestRawDataSourcePresum:
             small.data, presummed.data, rtol=0, atol=1e-5 * np.abs(presummed.data).max()
         )
 
+    @pytest.mark.slow
     def test_focuses_like_the_lower_prf(self, presummed):
         a = _quality(presummed)
         b = _quality(raw_data_source(**AIRCRAFT, targets=CENTRE))
@@ -560,6 +570,7 @@ def radar_noisy():
     return raw_data(**AIRCRAFT, targets=CENTRE, **NOISY)["data"]
 
 
+@pytest.mark.slow
 class TestNoise:
     def test_noise_power_is_k_tsys_b(self, radar_clean, radar_noisy):
         d = radar_noisy.astype(np.complex128) - radar_clean

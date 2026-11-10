@@ -75,6 +75,7 @@ def _table(duration, rate, sampling, prf, squint_deg, look_deg):
     }
 
 
+@pytest.mark.slow
 def test_default_scene():
     (t,) = _target(DEFAULT)
     assert t["error"] is None
@@ -86,6 +87,7 @@ def test_default_scene():
     assert t["pslr_range"] == pytest.approx(-20.90, abs=0.1)
 
 
+@pytest.mark.slow
 def test_four_targets():
     scenario = {
         **DEFAULT,
@@ -104,6 +106,7 @@ def test_four_targets():
         assert abs(t["range_error"]) < 0.04
 
 
+@pytest.mark.slow
 def test_squint_3_degrees():
     scenario = {**DEFAULT, "squint": math.radians(3.0)}
     plain = client.post("/processing/run", json={"scenario": scenario, "nodes": PLAIN_RDA})
@@ -145,6 +148,7 @@ def test_table5_22_8():
     assert abs(t["range_error"]) < 0.15
 
 
+@pytest.mark.slow
 def test_radarsat1():
     scenario = {
         "altitude": 798e3,
@@ -170,6 +174,7 @@ def test_radarsat1():
     assert abs(t["range_error"]) < 0.1
 
 
+@pytest.mark.slow
 def test_two_corrections():
     nodes = [
         {"id": "raw", "block": "raw_data"},

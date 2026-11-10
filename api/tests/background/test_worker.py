@@ -104,6 +104,7 @@ def _live(nodes, scenario=SCENARIO):
     return {n.id: evaluate(n.id, by_id, keys, fields, cache) for n in order}
 
 
+@pytest.mark.slow
 class TestChain:
     def test_every_node_is_stored(self, disk_tmp):
         status, store = _job(disk_tmp, CHAIN)
@@ -153,6 +154,7 @@ class TestChain:
             assert stored.range == live[node["id"]].range
 
 
+@pytest.mark.slow
 class TestRda:
     def test_stored_matrices_equal_the_live_run(self, disk_tmp):
         status, store = _job(disk_tmp, RDA)
@@ -205,6 +207,7 @@ class TestRda:
         assert store.open_matrix(keys["squint_correction"]).squint_corrected
 
 
+@pytest.mark.slow
 class TestProgress:
     def test_progress_is_reported_while_a_block_runs_and_cleared_after(self, disk_tmp, monkeypatch):
         seen = []
@@ -304,6 +307,7 @@ class TestFailures:
 
 
 class TestGraphs:
+    @pytest.mark.slow
     def test_fan_out_turns_the_parent_for_a_column_block(self, disk_tmp):
         nodes = [
             {"id": "raw", "block": "raw_data"},
@@ -317,6 +321,7 @@ class TestGraphs:
         assert not store.scratch.exists() or list(store.scratch.iterdir()) == []
 
 
+@pytest.mark.slow
 class TestNoise:
     @pytest.mark.parametrize("presum", [1, 2])
     def test_chunked_noisy_raw_data_equals_the_live_run(self, disk_tmp, presum):

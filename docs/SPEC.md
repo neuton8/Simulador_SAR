@@ -263,7 +263,7 @@ Design (grilling 2026-10-31 for T1, 2026-11-01 for T2; see DECISIONS.md). A grap
   - Seed 1: X-band ideal 47.75, expected 45.72, measured 45.82 dB; ERS 27.36 / 25.33 / 25.78 dB. Every preset is within 0.6 dB except the drone (11 dB low: its −71 dB RDA skirt sits above the noise in the box). Not modelled: a cut aperture, the RCMC interpolation.
 
 ## Testing
-- `pytest` validates code behavior (tests mirror `primitives/` and `stages/`).
+- `pytest` validates code behavior (tests mirror `primitives/` and `stages/`). Tests of 1 s or more, or using a fixture that is, carry the `slow` marker; `uv run pytest -m "not slow"` is the quick loop, and a plain `uv run pytest` (CI) runs them all.
 - CI (`.github/workflows/ci.yml`, GitHub Actions) runs on pushes to `master` and on pull requests: the `api` job (ruff check, ruff format --check, pytest on Python 3.14) and the `web` job (pnpm lint, typecheck, build, and a check that `openapi.json` and `schema.d.ts` match the API).
 - The user validates the app visually.
 - Use the `primitive-function` skill to write primitives and their tests; the `docstring-test-generator` agent audits docstrings and fills missing tests.

@@ -20,6 +20,7 @@ def _small(range_domain="time", azimuth_domain="frequency"):
     )
 
 
+@pytest.mark.slow
 class TestRcmc:
     def test_keeps_shape_dtype_and_axes(self, range_doppler_rect, rcmc_rect):
         assert rcmc_rect.data.shape == (9216, 1231)

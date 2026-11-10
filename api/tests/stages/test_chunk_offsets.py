@@ -71,6 +71,7 @@ def _assert_chunked(function, source, axis, *args, **kwargs):
 
 
 class TestRowChunks:
+    @pytest.mark.slow
     def test_range_fft(self, raw):
         _assert_chunked(range_fft, raw, "rows")
 
@@ -80,32 +81,39 @@ class TestRowChunks:
     def test_range_compression(self, raw):
         _assert_chunked(range_compression, range_fft(raw), "rows", 10e-6, 10e12, 120e6)
 
+    @pytest.mark.slow
     def test_range_correlation(self, raw):
         _assert_chunked(range_correlation, raw, "rows", 10e-6, 10e12, 120e6)
 
+    @pytest.mark.slow
     def test_squint_correction(self, raw):
         compressed = range_compression(range_fft(raw), 10e-6, 10e12, 120e6)
         _assert_chunked(squint_correction, compressed, "rows", **SQUINT_GEOMETRY)
 
+    @pytest.mark.slow
     @pytest.mark.parametrize("reference", ["per_bin", "scene_centre"])
     def test_rcmc(self, range_doppler_rect, reference):
         _assert_chunked(
             rcmc, range_doppler_rect, "rows", 10e3, LOOK, 250.0, 9.4e9, reference_range=reference
         )
 
+    @pytest.mark.slow
     @pytest.mark.parametrize("reference", ["per_bin", "scene_centre"])
     def test_azimuth_compression(self, rcmc_rect, reference):
         _assert_chunked(
             azimuth_compression, rcmc_rect, "rows", **GEOMETRY, reference_range=reference
         )
 
+    @pytest.mark.slow
     def test_rcmc_after_the_squint_correction(self, squint_range_doppler):
         _assert_chunked(rcmc, squint_range_doppler, "rows", 10e3, LOOK, 250.0, 9.4e9, squint=SQUINT)
 
+    @pytest.mark.slow
     def test_azimuth_compression_after_the_squint_correction(self, squint_rcmc):
         _assert_chunked(azimuth_compression, squint_rcmc, "rows", **GEOMETRY)
 
 
+@pytest.mark.slow
 class TestColumnChunks:
     def test_azimuth_fft(self, raw):
         _assert_chunked(azimuth_fft, raw, "columns", SQUINT, 250.0, 9.4e9)
@@ -120,6 +128,7 @@ class TestColumnChunks:
 
 
 class TestRawDataRows:
+    @pytest.mark.slow
     @pytest.mark.parametrize("presum", [1, 4])
     def test_output_rows_equal_the_rows_of_the_whole_output(self, presum):
         whole = raw_data_source(**AIRCRAFT, targets=CENTRE, presum=presum)

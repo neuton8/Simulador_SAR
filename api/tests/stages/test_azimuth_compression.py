@@ -44,6 +44,7 @@ def _small(range_domain="time", azimuth_domain="frequency"):
     )
 
 
+@pytest.mark.slow
 class TestAzimuthCompression:
     def test_keeps_shape_and_axes(self, rcmc_rect):
         out = azimuth_compression(rcmc_rect, **GEOMETRY)
@@ -70,6 +71,7 @@ class TestAzimuthCompression:
         assert 3 * np.abs(without.data).max() < np.abs(focused_rect.data).max()
 
 
+@pytest.mark.slow
 class TestPhasedArray:
     @pytest.fixture
     def seen(self, monkeypatch):
@@ -117,6 +119,7 @@ class TestValidation:
             azimuth_compression(_small(), **GEOMETRY, reference_range="centre")
 
 
+@pytest.mark.slow
 class TestSnrLoss:
     def test_rectangular_window_loses_the_beam_taper_only(self, rcmc_rect):
         out = azimuth_compression(rcmc_rect, **GEOMETRY, window="rectangular")

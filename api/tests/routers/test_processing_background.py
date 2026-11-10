@@ -105,6 +105,7 @@ def _wait_for_job():
 
 
 class TestLiveMode:
+    @pytest.mark.slow
     def test_run_reports_the_limits(self):
         response = _run(CHAIN)
         data = response.json()
@@ -147,6 +148,7 @@ class TestBackgroundMode:
         assert all(n["view"] is None for n in nodes.values())
         assert len(MATRIX_CACHE) == 0
 
+    @pytest.mark.slow
     def test_stored_nodes_are_done(self, store):
         _store_job(store, CHAIN)
         nodes = _by_id(_run(CHAIN))
@@ -154,6 +156,7 @@ class TestBackgroundMode:
         assert nodes["raw"]["view"]["num_rows"] == 4591
         assert len(MATRIX_CACHE) == 0
 
+    @pytest.mark.slow
     def test_stored_analysis_is_done(self, store):
         _store_job(store, RDA)
         nodes = _by_id(_run(RDA))
@@ -161,6 +164,7 @@ class TestBackgroundMode:
         assert len(nodes["pta"]["analysis"]["targets"]) == 1
         assert nodes["pta"]["view"] is None
 
+    @pytest.mark.slow
     def test_edited_node_is_pending_with_its_descendants(self, store):
         _store_job(store, CHAIN)
         edited = [*CHAIN[:2], {**CHAIN[2], "kaiser_beta": 3.0}, CHAIN[3]]
@@ -172,6 +176,7 @@ class TestBackgroundMode:
             "pending",
         ]
 
+    @pytest.mark.slow
     def test_stored_images(self, store):
         _store_job(store, CHAIN)
         phase = _image("raw", component="phase")
@@ -182,6 +187,7 @@ class TestBackgroundMode:
         assert missing.status_code == 422
         assert "no stored real image" in missing.json()["detail"]
 
+    @pytest.mark.slow
     def test_zoom_and_magnitude_are_refused(self, store):
         _store_job(store, CHAIN)
         zoom = _image("raw", component="phase", rows=[0, 10])
@@ -194,6 +200,7 @@ class TestBackgroundMode:
         assert response.status_code == 422
         assert "run the graph in the background first" in response.json()["detail"]
 
+    @pytest.mark.slow
     def test_request_key_matches_the_job_and_follows_the_request(self, store):
         status = _store_job(store, CHAIN)
         stored = JobOut.model_validate_json(status.read_text())
@@ -220,6 +227,7 @@ class TestOverTheBackgroundCap:
 
 
 class TestJobs:
+    @pytest.mark.slow
     def test_end_to_end(self, store):
         started = client.post("/processing/jobs", json=_body(CHAIN))
         assert started.status_code == 200
@@ -228,6 +236,7 @@ class TestJobs:
         nodes = _by_id(_run(CHAIN))
         assert {n["status"] for n in nodes.values()} == {"done"}
 
+    @pytest.mark.slow
     def test_store_info_and_clear(self, store):
         client.post("/processing/jobs", json=_body(CHAIN))
         _wait_for_job()

@@ -71,6 +71,7 @@ def test_fresh_manager_is_idle(manager):
     assert not manager.running()
 
 
+@pytest.mark.slow
 def test_chain_runs_to_done(manager):
     status = manager.start(_request(CHAIN), _limits())
     assert status.state == "running"
@@ -113,6 +114,7 @@ def test_killed_worker_is_reported_as_an_error(manager):
     assert "exit code -9" in status.error
 
 
+@pytest.mark.slow
 def test_start_removes_what_a_cancelled_job_left(manager):
     store = manager.store
     leftover = store.root / "nodes" / ".tmp-abc-1"
@@ -126,6 +128,7 @@ def test_start_removes_what_a_cancelled_job_left(manager):
     assert _wait(manager).state == "done"
 
 
+@pytest.mark.slow
 def test_a_cancelled_job_leaves_a_temporary_folder_the_next_start_removes(manager):
     manager.start(_request(RDA), _limits())
     nodes = manager.store.root / "nodes"

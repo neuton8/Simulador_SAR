@@ -84,6 +84,7 @@ class TestChunkSpans:
             chunk_spans(0, 100, 2**20)
 
 
+@pytest.mark.slow
 class TestTurnedCopy:
     @pytest.mark.parametrize("fortran", [True, False])
     def test_copy_equals_the_source_in_the_requested_order(self, disk_tmp, fortran):
@@ -135,6 +136,7 @@ class TestRunChunked:
         assert result.data.flags.f_contiguous
         assert out.calls == [(whole.data.shape, True)]
 
+    @pytest.mark.slow
     def test_source_block_runs_on_output_rows(self, disk_tmp):
         out = _Output(disk_tmp)
         progress = []

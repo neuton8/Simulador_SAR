@@ -60,6 +60,7 @@ def hyperbolic_image(rcmc_time_rect):
     )
 
 
+@pytest.mark.slow
 class TestAzimuthCorrelation:
     def test_parabolic_matches_the_matched_filter_path(self, rcmc_time_rect, focused_rect):
         out = azimuth_correlation(
@@ -108,6 +109,7 @@ class TestAzimuthCorrelation:
         assert out.col_offset == 590
 
 
+@pytest.mark.slow
 class TestSnrLoss:
     def test_rectangular_window(self, rcmc_time_rect):
         out = azimuth_correlation(
@@ -137,6 +139,7 @@ class TestValidation:
         with pytest.raises(ValueError, match="needs azimuth time"):
             azimuth_correlation(_small(azimuth_domain="frequency"), **GEOMETRY)
 
+    @pytest.mark.slow
     def test_squint_corrected_data_are_refused(self, rcmc_time_rect):
         data = replace(_columns(rcmc_time_rect, 600, 603), squint_corrected=True)
         with pytest.raises(ValueError, match="squint-corrected"):
@@ -159,6 +162,7 @@ class TestValidation:
             azimuth_correlation(_small(), **GEOMETRY, beam_pattern="array")
 
 
+@pytest.mark.slow
 class TestPhasedArray:
     def test_array_beam_runs(self, rcmc_time_rect):
         out = azimuth_correlation(

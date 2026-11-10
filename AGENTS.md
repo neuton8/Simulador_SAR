@@ -10,7 +10,7 @@ Read `docs/SPEC.md` before adding any feature; open questions are in `docs/DECIS
 - Atomic design: primitives (one pure function, one equation) -> stages -> pipelines. Each primitive declares its LaTeX equation + symbol legend in metadata next to the function; the frontend shows it behind a "?" button (KaTeX).
 - Stateless API cached by params hash; SI units; API returns colormapped PNGs + small JSON, not raw arrays; frontend API types are generated from OpenAPI.
 - Dark theme only. Glass (`@avenra/liquid-glass`, wrapped by `GlassPanel`) for chrome; opaque dark canvases for plots (Canvas + D3).
-- pytest validates behavior; the user validates the app visually.
+- pytest validates behavior; the user validates the app visually. Quick loop while iterating: `cd api && uv run pytest -m "not slow"`; a test taking 1 s or more (itself or through a fixture) gets `@pytest.mark.slow`; a plan's done-when runs the full `uv run pytest`.
 - Project skills live in `.claude/skills/` (`.agents/skills` links to it). New primitives/stages: follow the `primitive-function` skill. Commits: follow the `conventional-commits` skill. Docstring/test audits: follow `.claude/agents/docstring-test-generator.md` (a Claude Code subagent; other tools follow its steps by hand).
 
 ## Planning

@@ -258,6 +258,7 @@ TAYLOR = {
 }
 
 
+@pytest.mark.slow
 class TestPhasedArray:
     def test_unweighted_azimuth_resolution_follows_the_equivalent_length(self, focused_rect):
         report = point_target_analysis_2d(
@@ -276,6 +277,7 @@ class TestPhasedArray:
             point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE, beam_pattern="array")
 
 
+@pytest.mark.slow
 class TestDefaultScene:
     @pytest.fixture(scope="module")
     def report(self, focused_rect):

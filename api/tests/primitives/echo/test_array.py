@@ -146,6 +146,7 @@ class TestArrayFactor:
         x, w = _design("uniform")
         assert array_factor(np.full((3, 4), 0.01), x, w, LAM).shape == (3, 4)
 
+    @pytest.mark.slow
     def test_many_values_cross_several_chunks(self):
         x, w = _design("hann")
         u = np.linspace(-0.2, 0.2, 300_000)

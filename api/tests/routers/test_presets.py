@@ -117,6 +117,16 @@ PRESETS = {
     ),
 }
 NAMES = list(PRESETS)
+FOCUS_NAMES = [n for n in NAMES if n != "uavsar"]
+# Presets whose run takes 1 s or more; the others stay in the quick loop (-m "not slow").
+SLOW_FOCUS = {"drone", "radarsat", "x_band", "x_band_array"}
+SLOW_FOCUS_WITH_NOISE = {"drone", "ers", "radarsat", "x_band", "x_band_array"}
+
+
+def _focus_cases(slow: set[str]) -> list:
+    """``FOCUS_NAMES`` as parametrize cases, the names in ``slow`` marked slow."""
+    return [pytest.param(n, marks=pytest.mark.slow) if n in slow else n for n in FOCUS_NAMES]
+
 
 GENERIC = {
     "transmit_power": 1000.0,
@@ -200,7 +210,7 @@ def test_link_budget(name):
     assert response.json()["image_snr"] == pytest.approx(IMAGE_SNR[name], abs=1e-3)
 
 
-@pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])
+@pytest.mark.parametrize("name", _focus_cases(SLOW_FOCUS))
 def test_focuses(name):
     # UAVSAR is left out: about 60 s and 2 GiB per run.
     blocks = PRESETS[name][2]
@@ -246,7 +256,7 @@ def _targets_of_run(name, raw):
     return _run(name, raw)[0]["targets"]
 
 
-@pytest.mark.parametrize("name", [n for n in NAMES if n != "uavsar"])
+@pytest.mark.parametrize("name", _focus_cases(SLOW_FOCUS_WITH_NOISE))
 def test_focuses_with_noise(name):
     # The X-band presets keep a noise-free azimuth bias of about +0.13 m, so the noise is judged
     # by how far it moves each peak from the noise-free run (seed 1).
