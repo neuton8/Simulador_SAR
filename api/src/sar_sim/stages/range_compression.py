@@ -9,7 +9,9 @@ from dataclasses import replace
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.quantity import params_of
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import Chirp
 from sar_sim.primitives.processing.matched_filter import (
     FILTER_DESIGNS,
     analytic_matched_filter,
@@ -18,7 +20,7 @@ from sar_sim.primitives.processing.matched_filter import (
 )
 from sar_sim.primitives.processing.snr_loss import matched_filter_snr_loss
 from sar_sim.primitives.signal.axes import frequency_axis, time_axis
-from sar_sim.primitives.signal.chirp import chirp
+from sar_sim.primitives.signal.chirp import chirp as chirp_signal
 from sar_sim.primitives.signal.parameters import bandwidth
 from sar_sim.primitives.signal.window import (
     evaluate_window,
@@ -36,16 +38,14 @@ from sar_sim.primitives.signal.window import (
     category="range",
     accepts=Domains("frequency", None),
     produces=Domains(None, None),
-    scenario=("pulse_duration", "chirp_rate", "sampling_rate"),
+    scenario=("chirp",),
     chunk="rows",
 )
 @stage(
     name="range_compression",
     title="Range matched filter",
     params=[
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
-        Param("sampling_rate", unit="Hz", symbol="f_s"),
+        *params_of(Chirp),
         Param("window", unit="", description="rectangular, kaiser, hamming, hann or taylor"),
         Param("kaiser_beta", unit="", symbol="\\beta"),
         Param("taylor_nbar", unit="", symbol="\\bar{n}"),
@@ -55,7 +55,7 @@ from sar_sim.primitives.signal.window import (
     primitives=[
         time_axis,
         frequency_axis,
-        chirp,
+        chirp_signal,
         rectangular_window,
         kaiser_window,
         hamming_window,
@@ -79,7 +79,7 @@ from sar_sim.primitives.signal.window import (
             equation=r"H(f_\tau) = \left\{\mathcal{F}\left[w(\tau)\, s(\tau)\right]\right\}^{*}",
             primitives=(
                 time_axis,
-                chirp,
+                chirp_signal,
                 kaiser_window,
                 replica_matched_filter,
                 analytic_matched_filter,
@@ -112,9 +112,8 @@ from sar_sim.primitives.signal.window import (
 )
 def range_compression(
     data: ProcessingData,
-    pulse_duration: float,
-    chirp_rate: float,
-    sampling_rate: float,
+    chirp: Chirp,
+    *,
     window: str = "kaiser",
     kaiser_beta: float = 2.5,
     taylor_nbar: int = 4,
@@ -127,12 +126,9 @@ def range_compression(
     ----------
     data : ProcessingData
         Matrix with a range frequency axis sampled at ``sampling_rate``.
-    pulse_duration : float
-        Pulse duration T in seconds, > 0.
-    chirp_rate : float
-        Signed chirp rate K in Hz/s, nonzero.
-    sampling_rate : float
-        Complex range sampling rate f_s in Hz, > 0.
+    chirp : Chirp
+        Reads T (s, > 0), the signed K (Hz/s, nonzero) and f_s (Hz, > 0, equal to the data's
+        range rate).
     window : str, default "kaiser"
         One of rectangular, kaiser, hamming, hann, taylor.
     kaiser_beta : float, default 2.5
@@ -157,6 +153,11 @@ def range_compression(
         unknown, the sampling rate differs from the one of the data, or the range line is
         shorter than the pulse.
     """
+    pulse_duration, chirp_rate, sampling_rate = (
+        chirp.pulse_duration,
+        chirp.chirp_rate,
+        chirp.sampling_rate,
+    )
     if data.range.domain != "frequency":
         raise ValueError(
             f"range_compression needs range frequency data, got range {data.range.domain}."
@@ -184,7 +185,7 @@ def range_compression(
         weights = evaluate_window(window, t, pulse_duration, **window_args)
         support = (t >= -pulse_duration / 2) & (t < pulse_duration / 2)
         matched = replica_matched_filter(
-            chirp(t, pulse_duration, chirp_rate), weights, sampling_rate
+            chirp_signal(t, pulse_duration, chirp_rate), weights, sampling_rate
         )
     else:
         b = bandwidth(pulse_duration, chirp_rate)

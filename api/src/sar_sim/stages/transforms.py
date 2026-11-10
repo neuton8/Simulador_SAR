@@ -3,7 +3,9 @@
 from dataclasses import replace
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.geometry.acquisition import wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_centroid
 from sar_sim.primitives.processing.transforms import (
@@ -164,7 +166,7 @@ def range_ifft(data: ProcessingData) -> ProcessingData:
     category="transform",
     accepts=Domains(None, "time"),
     produces=Domains(None, "frequency"),
-    scenario=("squint", "velocity", "carrier_frequency"),
+    scenario=("platform", "antenna"),
     chunk="columns",
 )
 @stage(
@@ -172,9 +174,9 @@ def range_ifft(data: ProcessingData) -> ProcessingData:
     title="Azimuth FFT",
     params=[
         _PADDING,
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        field_param(Platform, "squint"),
+        field_param(Platform, "velocity"),
+        field_param(Antenna, "carrier_frequency"),
     ],
     primitives=[
         padded_length,
@@ -217,9 +219,9 @@ def range_ifft(data: ProcessingData) -> ProcessingData:
 )
 def azimuth_fft(
     data: ProcessingData,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
+    platform: Platform,
+    antenna: Antenna,
+    *,
     zero_padding: bool = True,
 ) -> ProcessingData:
     """Fourier transform along slow time on an axis centred on the Doppler centroid.
@@ -228,12 +230,10 @@ def azimuth_fft(
     ----------
     data : ProcessingData
         Matrix with an azimuth time axis.
-    squint : float
-        Squint angle theta_{r,c} in radians.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
+    platform : Platform
+        Reads the squint theta_{r,c} (rad) and the velocity V_r (m/s, > 0).
+    antenna : Antenna
+        Reads the carrier f_0 (Hz, > 0).
     zero_padding : bool, default True
         Pad every azimuth line to ``padded_length``.
 
@@ -253,7 +253,9 @@ def azimuth_fft(
     centroid = (
         0.0
         if data.squint_corrected
-        else doppler_centroid(velocity, squint, wavelength(carrier_frequency))
+        else doppler_centroid(
+            platform.velocity, platform.squint, wavelength(antenna.carrier_frequency)
+        )
     )
     center_bin = frequency_center_bin(centroid, data.azimuth.rate, length)
     spectrum = fourier_transform_axis(data.data, data.azimuth.rate, 0, length, center_bin)

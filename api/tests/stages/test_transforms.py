@@ -1,4 +1,4 @@
-import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -6,10 +6,7 @@ import pytest
 from sar_sim.core.blocks import AxisState, ProcessingData
 from sar_sim.primitives.processing.transforms import padded_length
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
-
-SQUINT = math.radians(1.0)
-VELOCITY = 250.0
-CARRIER = 9.4e9
+from scenes import ANTENNA, PLATFORM
 
 
 def _data(rows=6, cols=5, azimuth_rate=600.0, seed=0):
@@ -65,7 +62,7 @@ class TestRangeIfft:
 class TestAzimuthFft:
     def test_default_scene_axis(self):
         data = _data(rows=4591, cols=2, azimuth_rate=600.0)
-        out = azimuth_fft(data, SQUINT, VELOCITY, CARRIER)
+        out = azimuth_fft(data, PLATFORM, ANTENNA)
         assert out.data.shape == (9216, 2)
         assert out.azimuth.domain == "frequency"
         assert out.azimuth.length == 9216
@@ -75,7 +72,7 @@ class TestAzimuthFft:
 
     def test_round_trip(self):
         data = _data(rows=40, cols=3)
-        back = azimuth_ifft(azimuth_fft(data, SQUINT, VELOCITY, CARRIER))
+        back = azimuth_ifft(azimuth_fft(data, PLATFORM, ANTENNA))
         assert back.azimuth.domain == "time"
         assert back.azimuth.length == 40
         assert back.azimuth.center_bin == 0
@@ -83,18 +80,18 @@ class TestAzimuthFft:
 
     def test_commutes_with_the_range_transform(self):
         data = _data(rows=12, cols=5)
-        a = range_fft(azimuth_fft(data, SQUINT, VELOCITY, CARRIER))
-        b = azimuth_fft(range_fft(data), SQUINT, VELOCITY, CARRIER)
+        a = range_fft(azimuth_fft(data, PLATFORM, ANTENNA))
+        b = azimuth_fft(range_fft(data), PLATFORM, ANTENNA)
         _close(a.data, b.data)
 
     def test_needs_azimuth_time(self):
-        spectrum = azimuth_fft(_data(), SQUINT, VELOCITY, CARRIER)
+        spectrum = azimuth_fft(_data(), PLATFORM, ANTENNA)
         with pytest.raises(ValueError, match="azimuth_fft needs azimuth time data"):
-            azimuth_fft(spectrum, SQUINT, VELOCITY, CARRIER)
+            azimuth_fft(spectrum, PLATFORM, ANTENNA)
 
     def test_invalid_geometry(self):
         with pytest.raises(ValueError, match="velocity"):
-            azimuth_fft(_data(), SQUINT, -1.0, CARRIER)
+            azimuth_fft(_data(), replace(PLATFORM, velocity=-1.0), ANTENNA)
 
 
 class TestAzimuthIfft:

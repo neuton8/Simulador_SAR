@@ -8,11 +8,10 @@ from sar_sim.core.blocks import AxisState, ProcessingData
 from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data, raw_data_source
 from sar_sim.stages.transforms import range_fft, range_ifft
-from scenes import CENTRE, SCENE
+from scenes import CENTRE, CHIRP, SCENE
 
 C = 299_792_458.0
 T = 10e-6
-K = 10e12
 FS = 120e6
 ROW = 2296  # beam-centre row of the single centre target
 
@@ -33,8 +32,7 @@ def beam_centre_row():
 
 def _compress(data, **kwargs):
     spectrum = range_fft(data)
-    args = dict(pulse_duration=T, chirp_rate=K, sampling_rate=FS) | kwargs
-    return range_ifft(range_compression(spectrum, **args)).data[0]
+    return range_ifft(range_compression(spectrum, CHIRP, **kwargs)).data[0]
 
 
 class TestRangeCompression:
@@ -61,7 +59,7 @@ class TestRangeCompression:
     def test_shape_and_dtype_are_kept(self, beam_centre_row):
         data, _ = beam_centre_row
         spectrum = range_fft(data)
-        out = range_compression(spectrum, T, K, FS)
+        out = range_compression(spectrum, CHIRP)
         assert out.data.shape == spectrum.data.shape
         assert out.data.dtype == np.complex64
         assert out.range == spectrum.range
@@ -71,22 +69,22 @@ class TestValidation:
     def test_needs_range_frequency(self, beam_centre_row):
         data, _ = beam_centre_row
         with pytest.raises(ValueError, match="range_compression needs range frequency"):
-            range_compression(data, T, K, FS)
+            range_compression(data, CHIRP)
 
     def test_sampling_rate_must_match(self, beam_centre_row):
         data, _ = beam_centre_row
         with pytest.raises(ValueError, match="differs from the data rate"):
-            range_compression(range_fft(data), T, K, 60e6)
+            range_compression(range_fft(data), replace(CHIRP, sampling_rate=60e6))
 
     def test_unknown_filter_design(self, beam_centre_row):
         data, _ = beam_centre_row
         with pytest.raises(ValueError, match="filter_design"):
-            range_compression(range_fft(data), T, K, FS, filter_design="nope")
+            range_compression(range_fft(data), CHIRP, filter_design="nope")
 
     def test_unknown_window(self, beam_centre_row):
         data, _ = beam_centre_row
         with pytest.raises(ValueError, match="window"):
-            range_compression(range_fft(data), T, K, FS, window="nope")
+            range_compression(range_fft(data), CHIRP, window="nope")
 
     def test_line_shorter_than_the_pulse(self, beam_centre_row):
         data, _ = beam_centre_row
@@ -96,27 +94,27 @@ class TestValidation:
             AxisState("frequency", FS, 0, 10, 10),
         )
         with pytest.raises(ValueError, match="fewer than the pulse"):
-            range_compression(short, T, K, FS)
+            range_compression(short, CHIRP)
 
 
 class TestSnrLoss:
     def test_rectangular_window_has_no_loss(self, beam_centre_row):
         data, _ = beam_centre_row
-        out = range_compression(range_fft(data), T, K, FS, window="rectangular")
+        out = range_compression(range_fft(data), CHIRP, window="rectangular")
         assert out.range_snr_loss == pytest.approx(0.0, abs=1e-12)
 
     def test_kaiser_loss(self, beam_centre_row):
         data, _ = beam_centre_row
         spectrum = range_fft(data)
-        replica = range_compression(spectrum, T, K, FS)
-        analytic = range_compression(spectrum, T, K, FS, filter_design="analytic")
+        replica = range_compression(spectrum, CHIRP)
+        analytic = range_compression(spectrum, CHIRP, filter_design="analytic")
         assert replica.range_snr_loss == pytest.approx(-0.364613, abs=1e-4)
         assert analytic.range_snr_loss == pytest.approx(-0.3645, abs=1e-3)
 
     def test_a_second_compression_adds(self, beam_centre_row):
         data, _ = beam_centre_row
         spectrum = replace(range_fft(data), range_snr_loss=-1.0)
-        assert range_compression(spectrum, T, K, FS).range_snr_loss == pytest.approx(
+        assert range_compression(spectrum, CHIRP).range_snr_loss == pytest.approx(
             -1.364613, abs=1e-4
         )
 

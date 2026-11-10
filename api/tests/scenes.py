@@ -1,6 +1,7 @@
 """Scenario objects of the stage tests: the airborne X-band example (handout Table 2, aircraft)."""
 
 import math
+from dataclasses import replace
 
 from sar_sim.core.scenario import Antenna, ArrayAntenna, ArrayPlane, Chirp, Platform, PointTarget
 
@@ -24,3 +25,5 @@ TAYLOR = ArrayAntenna(
     ArrayPlane(64, 1 / 64, "taylor", taylor_nbar=4, sidelobe_level=30.0),
     ArrayPlane(15, 0.016, "taylor", taylor_nbar=4, sidelobe_level=30.0),
 )
+ARRAY_ANTENNA = replace(ANTENNA, beam_pattern="array", array=TAYLOR)  # Taylor array, same size
+BROADSIDE = replace(PLATFORM, squint=0.0)  # zero squint

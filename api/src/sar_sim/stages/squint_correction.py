@@ -5,7 +5,9 @@ from dataclasses import replace
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block, row_span
-from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.quantity import field_param
+from sar_sim.core.registry import Step, stage
+from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
     beam_center_crossing_time,
@@ -32,18 +34,18 @@ _WALK_EQUATION = (
     category="azimuth",
     accepts=Domains("frequency", "time"),
     produces=Domains(None, None),
-    scenario=("altitude", "look_angle", "squint", "velocity", "carrier_frequency"),
+    scenario=("platform", "antenna"),
     chunk="rows",
 )
 @stage(
     name="squint_correction",
     title="Squint correction (range walk and Doppler centroid)",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        field_param(Platform, "altitude"),
+        field_param(Platform, "look_angle"),
+        field_param(Platform, "squint"),
+        field_param(Platform, "velocity"),
+        field_param(Antenna, "carrier_frequency"),
     ],
     primitives=[
         closest_approach_range,
@@ -112,30 +114,18 @@ _WALK_EQUATION = (
         ),
     ),
 )
-def squint_correction(
-    data: ProcessingData,
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-) -> ProcessingData:
+def squint_correction(data: ProcessingData, platform: Platform, antenna: Antenna) -> ProcessingData:
     """Remove the linear range walk and the Doppler centroid of range-compressed data.
 
     Parameters
     ----------
     data : ProcessingData
         Range-compressed matrix with a range frequency axis and an azimuth time axis.
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    squint : float
-        Squint angle theta_{r,c} in radians.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
+    platform : Platform
+        Reads the altitude H (m, > 0), the look angle theta_l (rad, in (0, pi/2)), the squint
+        theta_{r,c} (rad) and the velocity V_r (m/s, > 0).
+    antenna : Antenna
+        Reads the carrier f_0 (Hz, > 0).
 
     Returns
     -------
@@ -148,6 +138,12 @@ def squint_correction(
         If the range axis is not in the frequency domain, the azimuth axis is not in the time
         domain, the squint is already corrected upstream or the geometry is invalid.
     """
+    altitude, look_angle, squint, velocity = (
+        platform.altitude,
+        platform.look_angle,
+        platform.squint,
+        platform.velocity,
+    )
     if data.range.domain != "frequency":
         raise ValueError(
             f"squint_correction needs range frequency data, got range {data.range.domain}."
@@ -168,6 +164,6 @@ def squint_correction(
         np.arange(data.azimuth.length)[row_span(data)], data.azimuth.first_index, data.azimuth.rate
     )
     corrected = range_walk_correction(
-        data.data, f_tau, eta, carrier_frequency, velocity, squint, reference
+        data.data, f_tau, eta, antenna.carrier_frequency, velocity, squint, reference
     )
     return replace(data, data=corrected, squint_corrected=True)

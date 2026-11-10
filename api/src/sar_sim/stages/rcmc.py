@@ -5,7 +5,9 @@ from dataclasses import replace
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block, col_span, row_span
+from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import (
     closest_approach_range,
@@ -72,18 +74,18 @@ def bin_closest_ranges(
     category="azimuth",
     accepts=Domains("time", "frequency"),
     produces=Domains(None, None),
-    scenario=("altitude", "look_angle", "squint", "velocity", "carrier_frequency"),
+    scenario=("platform", "antenna"),
     chunk="rows",
 )
 @stage(
     name="rcmc",
     title="Range cell migration correction",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
+        field_param(Platform, "altitude"),
+        field_param(Platform, "look_angle"),
+        field_param(Platform, "squint"),
+        field_param(Platform, "velocity"),
+        field_param(Antenna, "carrier_frequency"),
         Param(
             "reference_range",
             unit="",
@@ -167,12 +169,10 @@ def bin_closest_ranges(
 )
 def rcmc(
     data: ProcessingData,
-    altitude: float,
-    look_angle: float,
-    velocity: float,
-    carrier_frequency: float,
+    platform: Platform,
+    antenna: Antenna,
+    *,
     reference_range: str = "per_bin",
-    squint: float = 0.0,
 ) -> ProcessingData:
     """Move each target's energy back to the range column of its R0, in every Doppler row.
 
@@ -180,18 +180,14 @@ def rcmc(
     ----------
     data : ProcessingData
         Matrix with a range time axis and an azimuth frequency axis.
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
+    platform : Platform
+        Reads the altitude H (m, > 0), the look angle theta_l (rad, in (0, pi/2)), the squint
+        theta_{r,c} (rad) and the velocity V_r (m/s, > 0); the squint is used only on
+        squint-corrected data.
+    antenna : Antenna
+        Reads the carrier f_0 (Hz, > 0).
     reference_range : str, default "per_bin"
         ``"per_bin"`` (R0 = c tau / 2 of each column) or ``"scene_centre"`` (one R0).
-    squint : float, default 0.0
-        Squint angle theta_rc in radians, used only on squint-corrected data.
 
     Returns
     -------
@@ -208,12 +204,18 @@ def rcmc(
         raise ValueError(f"rcmc needs range time data, got range {data.range.domain}.")
     if data.azimuth.domain != "frequency":
         raise ValueError(f"rcmc needs azimuth frequency data, got azimuth {data.azimuth.domain}.")
+    altitude, look_angle, squint, velocity = (
+        platform.altitude,
+        platform.look_angle,
+        platform.squint,
+        platform.velocity,
+    )
     _check_reference_range(reference_range)
     f = shifted_frequency_axis(data.azimuth.length, data.azimuth.rate, data.azimuth.center_bin)[
         row_span(data)
     ]
     r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
-    lam = wavelength(carrier_frequency)
+    lam = wavelength(antenna.carrier_frequency)
     if data.squint_corrected:
         migration = squint_corrected_range_migration(f[:, None], r0[None, :], lam, velocity, squint)
     else:

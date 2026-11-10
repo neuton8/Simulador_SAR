@@ -31,7 +31,7 @@ from sar_sim.schemas.processing import (
     graph_order,
     request_key,
 )
-from sar_sim.schemas.raw_data import scenario_groups, simulated_targets, stage_fields
+from sar_sim.schemas.raw_data import RawDataParams, scenario_groups, simulated_targets
 from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_data_grid, raw_output_rows
 
 router = APIRouter(prefix="/processing", tags=["processing"])
@@ -64,9 +64,9 @@ def _source(request: ProcessingRequest) -> RawDataNode:
     return next(n for n in request.nodes if isinstance(n, RawDataNode))
 
 
-def _live_fields(fields: Mapping[str, Any], limits: Limits) -> dict[str, Any]:
-    """Scenario fields plus the run settings of a live Raw data block."""
-    return dict(fields) | {
+def _live_scenario(params: RawDataParams, limits: Limits) -> dict[str, Any]:
+    """Engine map of a live run: the scenario's parameter objects plus the Raw data run settings."""
+    return scenario_groups(params) | {
         "sample_limit": limits.live_samples,
         "presum_input_limit": MAX_PRESUM_INPUT_SAMPLES,
         "output_rows": None,
@@ -145,7 +145,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
     if mode == "background":
         results = _stored_results(order, keys, grid, request, limits)
     else:
-        live_fields = _live_fields(stage_fields(scenario), limits)
+        live_scenario = _live_scenario(scenario, limits)
         with _RUN_LOCK:
             for spec in order:
                 if spec.input is not None and results[spec.input].status != "done":
@@ -154,7 +154,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
                 cached = NODE_VIEW_CACHE.get(keys[spec.id])
                 if cached is None:
                     try:
-                        result = evaluate(spec.id, by_id, keys, live_fields, MATRIX_CACHE)
+                        result = evaluate(spec.id, by_id, keys, live_scenario, MATRIX_CACHE)
                     except ValueError as exc:
                         results[spec.id] = NodeResultOut(id=spec.id, status="error", error=str(exc))
                         continue
@@ -222,7 +222,7 @@ def node_image(request: ImageRequest) -> ImageOut:
                 request.node,
                 by_id,
                 keys,
-                _live_fields(stage_fields(request.scenario), limits),
+                _live_scenario(request.scenario, limits),
                 MATRIX_CACHE,
             )
             num_rows, num_cols = data.data.shape

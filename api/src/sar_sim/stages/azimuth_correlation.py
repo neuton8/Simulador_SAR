@@ -7,10 +7,12 @@ from typing import Any
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
+from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.echo.antenna import (
+    azimuth_beam,
     evaluate_plane,
-    plane_beam,
     sinc_beam_pattern,
     two_way_pattern,
 )
@@ -77,34 +79,21 @@ def _aperture(
     category="azimuth",
     accepts=Domains("time", "time"),
     produces=Domains(None, None),
-    scenario=(
-        "altitude",
-        "look_angle",
-        "squint",
-        "velocity",
-        "carrier_frequency",
-        "antenna_length",
-        "beam_pattern",
-        "array",
-    ),
+    scenario=("platform", "antenna"),
     chunk="columns",
 )
 @stage(
     name="azimuth_correlation",
     title="Azimuth correlation",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
+        field_param(Platform, "altitude"),
+        field_param(Platform, "look_angle"),
+        field_param(Platform, "squint"),
+        field_param(Platform, "velocity"),
+        field_param(Antenna, "carrier_frequency"),
+        field_param(Antenna, "antenna_length"),
+        field_param(Antenna, "beam_pattern"),
+        field_param(Antenna, "array"),
         Param("window", unit="", description="rectangular, kaiser, hamming, hann or taylor"),
         Param("kaiser_beta", unit="", symbol="\\beta"),
         Param("taylor_nbar", unit="", symbol="\\bar{n}"),
@@ -222,20 +211,15 @@ def _aperture(
 )
 def azimuth_correlation(
     data: ProcessingData,
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-    antenna_length: float,
+    platform: Platform,
+    antenna: Antenna,
+    *,
     window: str = "kaiser",
     kaiser_beta: float = 2.5,
     taylor_nbar: int = 4,
     taylor_sidelobe_level: float = 30.0,
     reference_range: str = "per_bin",
     replica: str = "parabolic",
-    beam_pattern: str = "sinc2",
-    array: Mapping[str, Any] | None = None,
 ) -> ProcessingData:
     """Correlate every range column with its azimuth replica (azimuth compression in time).
 
@@ -243,19 +227,13 @@ def azimuth_correlation(
     ----------
     data : ProcessingData
         Matrix with range and azimuth time axes (after RCMC and the Azimuth IFFT).
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    squint : float
-        Squint angle theta_{r,c} in radians.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
-    antenna_length : float
-        Antenna length L_a in meters, > 0 (sets the exposure time; for a phased array, its
-        equivalent length ``0.886 lambda / theta_3dB`` does).
+    platform : Platform
+        Reads the altitude H (m, > 0), the look angle theta_l (rad, in (0, pi/2)), the squint
+        theta_{r,c} (rad) and the velocity V_r (m/s, > 0).
+    antenna : Antenna
+        Reads the carrier f_0 (Hz, > 0), the length L_a (m, > 0) and the beam pattern; the
+        azimuth beam's equivalent length (L_a for sinc2, ``0.886 lambda / theta_3dB`` for a
+        phased array, whose azimuth plane only is used) sets the exposure time.
     window : str, default "kaiser"
         One of rectangular, kaiser, hamming, hann, taylor.
     kaiser_beta : float, default 2.5
@@ -269,11 +247,6 @@ def azimuth_correlation(
     replica : str, default "parabolic"
         ``"parabolic"`` (the chirp of the Azimuth matched filter) or ``"hyperbolic"`` (exact
         range history).
-    beam_pattern : str, default "sinc2"
-        ``"sinc2"`` (ideal aperture) or ``"array"`` (phased array).
-    array : mapping, optional
-        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
-        ``beam_pattern`` is ``"array"``; only the azimuth plane is used.
 
     Returns
     -------
@@ -285,9 +258,15 @@ def azimuth_correlation(
     ------
     ValueError
         If the range or azimuth axis is not in the time domain, the data are squint-corrected,
-        ``replica``, ``window``, ``reference_range`` or ``beam_pattern`` is unknown, ``array``
-        does not match ``beam_pattern`` or the geometry is invalid.
+        ``replica``, ``window`` or ``reference_range`` is unknown, the phased array is invalid or
+        the geometry is invalid.
     """
+    altitude, look_angle, squint, velocity = (
+        platform.altitude,
+        platform.look_angle,
+        platform.squint,
+        platform.velocity,
+    )
     if data.range.domain != "time":
         raise ValueError(
             f"azimuth_correlation needs range time data, got range {data.range.domain}."
@@ -303,8 +282,8 @@ def azimuth_correlation(
         )
     if replica not in AZIMUTH_REPLICAS:
         raise ValueError(f"replica must be one of {AZIMUTH_REPLICAS}, got {replica!r}.")
-    lam = wavelength(carrier_frequency)
-    az = plane_beam(beam_pattern, lam, antenna_length, None if array is None else array["azimuth"])
+    lam = wavelength(antenna.carrier_frequency)
+    az = azimuth_beam(antenna, lam)
     prf = data.azimuth.rate
     window_args = {
         "kaiser_beta": kaiser_beta,

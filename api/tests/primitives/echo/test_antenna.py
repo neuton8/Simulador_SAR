@@ -1,12 +1,16 @@
+import dataclasses
 import math
 
 import numpy as np
 import pytest
 
+import scenes
 from sar_sim.primitives.echo.antenna import (
     _array_main_lobe,
+    antenna_beams,
     antenna_directivity,
     antenna_planes,
+    azimuth_beam,
     beam_angles,
     evaluate_plane,
     full_plane_pattern,
@@ -283,7 +287,7 @@ class TestPlaneBeam:
         assert float(full_plane_pattern(arr, theta)) == pytest.approx(float(expected), rel=1e-15)
         assert float(full_plane_pattern(arr, theta)) > 0
 
-    def test_antenna_planes_order(self):
+    def test_planes_come_azimuth_first(self):
         az, el = antenna_planes("array", LAM, 1.0, 0.24, UNIFORM)
         assert az.length == 1.0 and el.length == 0.24
         assert az.beamwidth < el.beamwidth
@@ -419,3 +423,20 @@ class TestValidation:
     def test_grid_altitude(self):
         with pytest.raises(ValueError, match="altitude"):
             ground_grid(0.0, THETA_L, SQUINT, 0.0, AZ_SUPPORT, 0.13, 11)
+
+
+class TestParameterObjectBeams:
+    def test_antenna_beams_of_the_sinc2_antenna(self):
+        assert antenna_beams(scenes.ANTENNA, LAM) == antenna_planes("sinc2", LAM, 1.0, 0.24)
+
+    def test_antenna_beams_of_the_array_antenna(self):
+        expected = antenna_planes("array", LAM, 1.0, 0.24, dataclasses.asdict(scenes.TAYLOR))
+        assert antenna_beams(scenes.ARRAY_ANTENNA, LAM) == expected
+
+    def test_azimuth_beam_of_the_sinc2_antenna(self):
+        assert azimuth_beam(scenes.ANTENNA, LAM) == plane_beam("sinc2", LAM, 1.0)
+
+    def test_azimuth_beam_of_the_array_antenna(self):
+        assert (
+            azimuth_beam(scenes.ARRAY_ANTENNA, LAM) == antenna_beams(scenes.ARRAY_ANTENNA, LAM)[0]
+        )

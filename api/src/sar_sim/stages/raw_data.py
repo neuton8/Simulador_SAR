@@ -1,6 +1,5 @@
 """Raw data stage: demodulated baseband echo of point targets over one flight (stop-and-go)."""
 
-import dataclasses
 import math
 from collections.abc import Sequence
 
@@ -20,9 +19,8 @@ from sar_sim.core.scenario import (
     PointTarget,
 )
 from sar_sim.primitives.echo.antenna import (
-    PlaneBeam,
+    antenna_beams,
     antenna_directivity,
-    antenna_planes,
     beam_angles,
     evaluate_plane,
     main_lobe_interval,
@@ -293,17 +291,6 @@ PRESUM_STEP = Step(
 )
 
 
-def _antenna_planes(antenna: Antenna, lam: float) -> tuple[PlaneBeam, PlaneBeam]:
-    """Azimuth and elevation beams of ``antenna`` at wavelength ``lam`` (m); see ``antenna_planes``.
-
-    The phased array goes to ``antenna_planes`` as the nested dict it reads.
-    """
-    array = None if antenna.array is None else dataclasses.asdict(antenna.array)
-    return antenna_planes(
-        antenna.beam_pattern, lam, antenna.antenna_length, antenna.antenna_height, array
-    )
-
-
 @stage(
     name="raw_data_grid",
     title="Raw data grid",
@@ -432,7 +419,7 @@ def raw_data_grid(
     sampling_rate = chirp.sampling_rate
     radar = radiometry == "radar_equation"
     lam = wavelength(antenna.carrier_frequency)
-    az, el = _antenna_planes(antenna, lam)
+    az, el = antenna_beams(antenna, lam)
     az_bw, el_bw, az_s = az.beamwidth, el.beamwidth, az.support
     gain = antenna_directivity(az, el)
     near_angle, far_angle = beam_edge_angles(look_angle, el_bw)
@@ -746,7 +733,7 @@ def raw_data(
             f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    az, _ = _antenna_planes(antenna, float(grid["wavelength"]))
+    az, _ = antenna_beams(antenna, float(grid["wavelength"]))
     slow_time = sample_times(rows, first_pulse, prf)
     data = np.zeros((rows.size, count), dtype=np.complex64)
     for i in range(len(targets)):

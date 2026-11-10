@@ -7,7 +7,7 @@ from bodies import nest
 from sar_sim.core.blocks import list_blocks
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.scenario import Antenna, Chirp, Flight, Hardware, Platform, PointTarget
-from sar_sim.schemas.raw_data import RawDataParams, scenario_groups, stage_fields
+from sar_sim.schemas.raw_data import RawDataParams, scenario_groups
 from sar_sim.stages.raw_data import raw_data_grid
 
 SCENARIO = {
@@ -56,23 +56,12 @@ def test_scenario_groups_with_a_flight():
     assert scenario_groups(RawDataParams.model_validate(body))["flight"] == Flight(-1000.0, 433.0)
 
 
-def test_stage_fields():
-    params = RawDataParams.model_validate(BODY)
-    fields = stage_fields(params)
-    assert scenario_groups(params).items() <= fields.items()
-    assert fields["altitude"] == 10e3
-    assert fields["prf"] == 600.0
-    assert fields["array"] is None
-    for key in ("target_rcs", "flight_start", "flight_stop", "transmit_power"):
-        assert key not in fields
-
-
-def test_stage_fields_cover_every_block():
+def test_scenario_groups_cover_every_block():
     load_catalog()
-    fields = stage_fields(RawDataParams.model_validate(BODY))
+    groups = scenario_groups(RawDataParams.model_validate(BODY))
     run_settings = {"sample_limit", "presum_input_limit", "output_rows"}
     for meta in list_blocks():
-        assert set(meta.scenario) - run_settings <= set(fields), meta.name
+        assert set(meta.scenario) - run_settings <= set(groups), meta.name
 
 
 @pytest.mark.parametrize(

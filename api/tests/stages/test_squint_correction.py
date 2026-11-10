@@ -11,16 +11,7 @@ from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.squint_correction import squint_correction
 from sar_sim.stages.transforms import range_fft, range_ifft
-from scenes import CENTRE, SCENE
-
-SQUINT_GEOMETRY = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-)
-GEOMETRY = dict(**SQUINT_GEOMETRY, antenna_length=1.0)
+from scenes import ANTENNA, BROADSIDE, CENTRE, CHIRP, PLATFORM, SCENE
 
 
 def _peak_columns(data: ProcessingData) -> tuple[int, int]:
@@ -46,7 +37,7 @@ class TestSquintCorrection:
 
     def test_walk_present_without_the_block(self):
         raw = raw_data_source(**SCENE, targets=CENTRE)
-        plain = range_ifft(range_compression(range_fft(raw), 10e-6, 10e12, 120e6))
+        plain = range_ifft(range_compression(range_fft(raw), CHIRP))
         assert _peak_columns(plain) == (601, 612)
 
     def test_squint_zero_keeps_the_data(self):
@@ -55,19 +46,19 @@ class TestSquintCorrection:
             AxisState("time", 600.0, 0, 4, 4),
             AxisState("frequency", 120e6, 0, 5, 5),
         )
-        out = squint_correction(data, **{**SQUINT_GEOMETRY, "squint": 0.0})
+        out = squint_correction(data, BROADSIDE, ANTENNA)
         assert np.array_equal(out.data, data.data)
         assert out.squint_corrected
 
     @pytest.mark.slow
     def test_twice_raises(self, squint_corrected):
         with pytest.raises(ValueError, match="already corrected"):
-            squint_correction(squint_corrected, **SQUINT_GEOMETRY)
+            squint_correction(squint_corrected, PLATFORM, ANTENNA)
 
     @pytest.mark.slow
     def test_needs_range_frequency(self, squint_corrected):
         with pytest.raises(ValueError, match="squint_correction needs range frequency"):
-            squint_correction(range_ifft(squint_corrected), **SQUINT_GEOMETRY)
+            squint_correction(range_ifft(squint_corrected), PLATFORM, ANTENNA)
 
     @pytest.mark.slow
     def test_needs_azimuth_time(self, squint_range_doppler):
@@ -78,7 +69,8 @@ class TestSquintCorrection:
                     squint_range_doppler.azimuth,
                     AxisState("frequency", 120e6, 0, 5, 5),
                 ),
-                **SQUINT_GEOMETRY,
+                PLATFORM,
+                ANTENNA,
             )
 
 
@@ -109,13 +101,7 @@ class TestDownstream:
         assert (int(peak[0]), int(peak[1])) == (2296, 604)
 
     def test_point_target_analysis(self, squint_focused):
-        report = point_target_analysis_2d(
-            squint_focused,
-            **GEOMETRY,
-            pulse_duration=10e-6,
-            chirp_rate=10e12,
-            targets=CENTRE,
-        )
+        report = point_target_analysis_2d(squint_focused, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
         t = report.targets[0]
         assert t.error is None
         assert t.expected_along_track == pytest.approx(-522.909, abs=1e-3)
@@ -134,11 +120,5 @@ class TestBlock:
         assert meta.category == "azimuth"
         assert meta.accepts == Domains("frequency", "time")
         assert meta.produces == Domains(None, None)
-        assert meta.scenario == (
-            "altitude",
-            "look_angle",
-            "squint",
-            "velocity",
-            "carrier_frequency",
-        )
+        assert meta.scenario == ("platform", "antenna")
         assert meta.stage == "squint_correction"

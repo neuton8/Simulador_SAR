@@ -1,15 +1,16 @@
 """Point-target analysis block: quality of every focused point target of the scenario."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
 from sar_sim.core.blocks import Domains, ProcessingData, block
+from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
-from sar_sim.core.scenario import PointTarget
-from sar_sim.primitives.echo.antenna import plane_beam
+from sar_sim.core.scenario import Antenna, Chirp, Platform, PointTarget
+from sar_sim.primitives.echo.antenna import azimuth_beam
 from sar_sim.primitives.echo.array import array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_index, sample_times
 from sar_sim.primitives.geometry.acquisition import (
@@ -272,43 +273,27 @@ def _analyse_target(
     category="analysis",
     accepts=Domains("time", "time"),
     produces=Domains(None, None),
-    scenario=(
-        "altitude",
-        "look_angle",
-        "squint",
-        "velocity",
-        "carrier_frequency",
-        "antenna_length",
-        "pulse_duration",
-        "chirp_rate",
-        "targets",
-        "beam_pattern",
-        "array",
-    ),
+    scenario=("platform", "antenna", "chirp", "targets"),
     chunk="whole",
 )
 @stage(
     name="point_target_analysis_2d",
     title="Point-target analysis (2D)",
     params=[
-        Param("altitude", unit="m", symbol="H"),
-        Param("look_angle", unit="rad", symbol="\\theta_l"),
-        Param("squint", unit="rad", symbol="\\theta_{r,c}"),
-        Param("velocity", unit="m/s", symbol="V_r"),
-        Param("carrier_frequency", unit="Hz", symbol="f_0"),
-        Param("antenna_length", unit="m", symbol="L_a"),
-        Param("pulse_duration", unit="s", symbol="T"),
-        Param("chirp_rate", unit="Hz/s", symbol="K"),
+        field_param(Platform, "altitude"),
+        field_param(Platform, "look_angle"),
+        field_param(Platform, "squint"),
+        field_param(Platform, "velocity"),
+        field_param(Antenna, "carrier_frequency"),
+        field_param(Antenna, "antenna_length"),
+        field_param(Chirp, "pulse_duration"),
+        field_param(Chirp, "chirp_rate"),
         Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
         Param("chip_size", unit="samples", symbol="M"),
         Param("upsample_factor", unit="", symbol="U"),
         Param("main_lobe_factor", unit="", symbol="\\alpha"),
-        Param("beam_pattern", unit="", description="sinc2 (ideal aperture) or array"),
-        Param(
-            "array",
-            unit="",
-            description="phased-array planes (azimuth, elevation) when beam_pattern is 'array'",
-        ),
+        field_param(Antenna, "beam_pattern"),
+        field_param(Antenna, "array"),
     ],
     primitives=[
         ground_range,
@@ -447,20 +432,14 @@ def _analyse_target(
 )
 def point_target_analysis_2d(
     data: ProcessingData,
-    altitude: float,
-    look_angle: float,
-    squint: float,
-    velocity: float,
-    carrier_frequency: float,
-    antenna_length: float,
-    pulse_duration: float,
-    chirp_rate: float,
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
     targets: Sequence[PointTarget],
+    *,
     chip_size: int = 32,
     upsample_factor: int = 16,
     main_lobe_factor: float = 2.8,
-    beam_pattern: str = "sinc2",
-    array: Mapping[str, Any] | None = None,
 ) -> PointTargetReport:
     """Find every scenario target in a focused image and measure its quality.
 
@@ -473,23 +452,16 @@ def point_target_analysis_2d(
     ----------
     data : ProcessingData
         Focused image, time domain on both axes.
-    altitude : float
-        Platform altitude H in meters, > 0.
-    look_angle : float
-        Look angle theta_l in radians, in (0, pi/2).
-    squint : float
-        Squint angle theta_{r,c} in radians.
-    velocity : float
-        Platform velocity V_r in m/s, > 0.
-    carrier_frequency : float
-        Carrier frequency f_0 in Hz, > 0.
-    antenna_length : float
-        Antenna length L_a in meters, > 0 (for a phased array, its equivalent length
-        ``0.886 lambda / theta_3dB`` sets the unweighted azimuth resolution).
-    pulse_duration : float
-        Pulse duration T in seconds, > 0.
-    chirp_rate : float
-        Signed chirp rate K in Hz/s, nonzero.
+    platform : Platform
+        Reads the altitude H (m, > 0), the look angle theta_l (rad, in (0, pi/2)), the squint
+        theta_{r,c} (rad) and the velocity V_r (m/s, > 0).
+    antenna : Antenna
+        Reads the carrier f_0 (Hz, > 0), the length L_a (m, > 0) and the beam pattern; the
+        azimuth beam's equivalent length (L_a for sinc2, ``0.886 lambda / theta_3dB`` for a
+        phased array, whose azimuth plane only is used) sets the unweighted azimuth resolution.
+    chirp : Chirp
+        Reads T (s, > 0) and the signed K (Hz/s, nonzero), which set the unweighted range
+        resolution.
     targets : sequence of PointTarget
         The scenario's targets; their offsets (m) from the scene centre set where each should
         focus (amplitude and RCS unused).
@@ -499,11 +471,6 @@ def point_target_analysis_2d(
         Chip upsampling factor U, >= 1.
     main_lobe_factor : float, default 2.8
         ISLR main-lobe width as a multiple of the IRW, > 0.
-    beam_pattern : str, default "sinc2"
-        ``"sinc2"`` (ideal aperture) or ``"array"`` (phased array).
-    array : mapping, optional
-        ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
-        ``beam_pattern`` is ``"array"``; only the azimuth plane is used.
 
     Returns
     -------
@@ -516,9 +483,15 @@ def point_target_analysis_2d(
     ------
     ValueError
         If an axis of ``data`` is not in the time domain, there is no target, an argument is
-        out of range, ``beam_pattern`` is unknown, ``array`` does not match it or the geometry
-        is invalid.
+        out of range, the phased array is invalid or the geometry is invalid.
     """
+    altitude, look_angle, squint, velocity = (
+        platform.altitude,
+        platform.look_angle,
+        platform.squint,
+        platform.velocity,
+    )
+    pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
     if data.range.domain != "time":
         raise ValueError(
             f"point_target_analysis_2d needs range time data, got range {data.range.domain}."
@@ -535,8 +508,8 @@ def point_target_analysis_2d(
         raise ValueError(f"upsample_factor must be >= 1, got {upsample_factor}.")
     if main_lobe_factor <= 0:
         raise ValueError(f"main_lobe_factor must be > 0, got {main_lobe_factor}.")
-    lam = wavelength(carrier_frequency)
-    az = plane_beam(beam_pattern, lam, antenna_length, None if array is None else array["azimuth"])
+    lam = wavelength(antenna.carrier_frequency)
+    az = azimuth_beam(antenna, lam)
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     scene_ground_range = ground_range(altitude, look_angle)
     scene_closest_range = closest_approach_range(altitude, look_angle)

@@ -6,27 +6,16 @@ import pytest
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
 from sar_sim.core.scenario import PointTarget
-from sar_sim.primitives.echo.antenna import plane_beam
+from sar_sim.primitives.echo.antenna import azimuth_beam
 from sar_sim.primitives.echo.sampling import sample_times
 from sar_sim.primitives.geometry.acquisition import ground_range, two_way_delay, wavelength
 from sar_sim.primitives.geometry.azimuth import doppler_bandwidth, doppler_centroid
 from sar_sim.primitives.geometry.targets import target_closest_range
 from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
-from scenes import CENTRE
+from scenes import ANTENNA, ARRAY_ANTENNA, BROADSIDE, CENTRE, CHIRP, PLATFORM
 
 C = 299_792_458.0
-T = 10e-6
-K = 10e12
 FS = 120e6
-GEOMETRY = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-)
-ANALYSIS = dict(**GEOMETRY, pulse_duration=T, chirp_rate=K)
 
 LAM = wavelength(9.4e9)
 FC = doppler_centroid(250.0, math.radians(1.0), LAM)
@@ -92,14 +81,14 @@ def _expected_snr(t, noise_power=1e-4):
 
 class TestImageSnr:
     def test_without_noise_it_is_not_measured(self):
-        report = point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE)
+        report = point_target_analysis_2d(_sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
         assert report.targets[0].measured_snr is None
         assert report.range_snr_loss is None
         assert report.azimuth_snr_loss is None
 
     def test_one_target(self):
         t = point_target_analysis_2d(
-            _noisy_image([(0, 0)], 1e-4), **ANALYSIS, targets=CENTRE
+            _noisy_image([(0, 0)], 1e-4), PLATFORM, ANTENNA, CHIRP, targets=CENTRE
         ).targets[0]
         assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.2)
         assert t.measured_snr == pytest.approx(40.0, abs=0.5)
@@ -107,7 +96,7 @@ class TestImageSnr:
     def test_bands_through_the_peak_are_left_out(self):
         # the bands are 20 dB above the noise and would bias the floor high if they were kept
         t = point_target_analysis_2d(
-            _noisy_image([(0, 0)], 1e-4, cross=0.1), **ANALYSIS, targets=CENTRE
+            _noisy_image([(0, 0)], 1e-4, cross=0.1), PLATFORM, ANTENNA, CHIRP, targets=CENTRE
         ).targets[0]
         assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.2)
 
@@ -116,14 +105,18 @@ class TestImageSnr:
         # other's peak search (32), which at 30 samples could pick the neighbour's equal peak
         targets = (PointTarget(0.0, 0.0), PointTarget(0.0, 50.0))
         report = point_target_analysis_2d(
-            _noisy_image([(0, 0), (0, 50)], 1e-4, cross=0.1), **ANALYSIS, targets=targets
+            _noisy_image([(0, 0), (0, 50)], 1e-4, cross=0.1),
+            PLATFORM,
+            ANTENNA,
+            CHIRP,
+            targets=targets,
         )
         for t in report.targets:
             assert t.measured_snr == pytest.approx(_expected_snr(t), abs=0.3)
 
     def test_the_report_carries_the_losses(self):
         image = replace(_sinc_image(), range_snr_loss=-0.36, azimuth_snr_loss=-1.67)
-        report = point_target_analysis_2d(image, **ANALYSIS, targets=CENTRE)
+        report = point_target_analysis_2d(image, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
         assert report.range_snr_loss == -0.36
         assert report.azimuth_snr_loss == -1.67
 
@@ -131,7 +124,7 @@ class TestImageSnr:
 class TestSyntheticTarget:
     @pytest.fixture(scope="module")
     def report(self):
-        return point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE)
+        return point_target_analysis_2d(_sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
 
     def test_unweighted_resolutions(self, report):
         assert report.range_resolution == pytest.approx(1.328081, rel=1e-6)
@@ -171,7 +164,7 @@ class TestSyntheticTarget:
 
     def test_chip_size_and_factor(self):
         t = point_target_analysis_2d(
-            _sinc_image(), **ANALYSIS, targets=CENTRE, chip_size=16, upsample_factor=8
+            _sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE, chip_size=16, upsample_factor=8
         ).targets[0]
         assert t.chip.shape == (128, 128)
 
@@ -183,29 +176,33 @@ class TestSyntheticTarget:
 
     def test_the_doppler_centroid_is_removed_before_interpolating(self):
         t = point_target_analysis_2d(
-            _sinc_image(), **{**ANALYSIS, "squint": 0.0}, targets=CENTRE
+            _sinc_image(), BROADSIDE, ANTENNA, CHIRP, targets=CENTRE
         ).targets[0]
         assert t.pslr_azimuth > -8  # measured -5.0 without the demodulation
 
 
 class TestTargetErrors:
     def test_chip_that_does_not_fit(self):
-        t = point_target_analysis_2d(_sinc_image(first_az=-5), **ANALYSIS, targets=CENTRE).targets[
-            0
-        ]
+        t = point_target_analysis_2d(
+            _sinc_image(first_az=-5), PLATFORM, ANTENNA, CHIRP, targets=CENTRE
+        ).targets[0]
         assert t.error == "The 32-sample chip around the peak does not fit in the image."
         assert t.irw_azimuth is None and t.peak_magnitude is None
         assert t.chip is None
 
     def test_expected_position_outside_the_image(self):
         t = point_target_analysis_2d(
-            _sinc_image(first_az=1000), **ANALYSIS, targets=CENTRE
+            _sinc_image(first_az=1000), PLATFORM, ANTENNA, CHIRP, targets=CENTRE
         ).targets[0]
         assert t.error == "The expected position lies outside the image."
 
     def test_one_target_can_fail_while_another_works(self):
         report = point_target_analysis_2d(
-            _sinc_image(), **ANALYSIS, targets=(PointTarget(0.0, 0.0), PointTarget(1000.0, 0.0))
+            _sinc_image(),
+            PLATFORM,
+            ANTENNA,
+            CHIRP,
+            targets=(PointTarget(0.0, 0.0), PointTarget(1000.0, 0.0)),
         )
         assert report.targets[0].error is None
         assert report.targets[1].error == "The expected position lies outside the image."
@@ -216,73 +213,57 @@ class TestValidation:
         d = _sinc_image()
         bad = ProcessingData(d.data, d.azimuth, AxisState("frequency", FS, 0, 128, 128))
         with pytest.raises(ValueError, match="needs range time"):
-            point_target_analysis_2d(bad, **ANALYSIS, targets=CENTRE)
+            point_target_analysis_2d(bad, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
 
     def test_azimuth_must_be_time(self):
         d = _sinc_image()
         bad = ProcessingData(d.data, AxisState("frequency", 600.0, 0, 128, 128), d.range)
         with pytest.raises(ValueError, match="needs azimuth time"):
-            point_target_analysis_2d(bad, **ANALYSIS, targets=CENTRE)
+            point_target_analysis_2d(bad, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
 
     def test_targets(self):
         with pytest.raises(ValueError, match="At least one target"):
-            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=())
+            point_target_analysis_2d(_sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=())
 
     def test_chip_size(self):
         with pytest.raises(ValueError, match="chip_size"):
-            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE, chip_size=3)
+            point_target_analysis_2d(
+                _sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE, chip_size=3
+            )
 
     def test_upsample_factor(self):
         with pytest.raises(ValueError, match="upsample_factor"):
-            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE, upsample_factor=0)
+            point_target_analysis_2d(
+                _sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE, upsample_factor=0
+            )
 
     def test_main_lobe_factor(self):
         with pytest.raises(ValueError, match="main_lobe_factor"):
-            point_target_analysis_2d(_sinc_image(), **ANALYSIS, targets=CENTRE, main_lobe_factor=0)
-
-
-TAYLOR = {
-    "azimuth": {
-        "num_elements": 64,
-        "spacing": 1 / 64,
-        "taper": "taylor",
-        "taylor_nbar": 4,
-        "sidelobe_level": 30.0,
-    },
-    "elevation": {
-        "num_elements": 15,
-        "spacing": 0.016,
-        "taper": "taylor",
-        "taylor_nbar": 4,
-        "sidelobe_level": 30.0,
-    },
-}
+            point_target_analysis_2d(
+                _sinc_image(), PLATFORM, ANTENNA, CHIRP, targets=CENTRE, main_lobe_factor=0
+            )
 
 
 @pytest.mark.slow
 class TestPhasedArray:
     def test_unweighted_azimuth_resolution_follows_the_equivalent_length(self, focused_rect):
         report = point_target_analysis_2d(
-            focused_rect, **ANALYSIS, targets=CENTRE, beam_pattern="array", array=TAYLOR
+            focused_rect, PLATFORM, ARRAY_ANTENNA, CHIRP, targets=CENTRE
         )
-        expected = plane_beam("array", LAM, 1.0, TAYLOR["azimuth"]).equivalent_length / 2
+        expected = azimuth_beam(ARRAY_ANTENNA, LAM).equivalent_length / 2
         assert report.azimuth_resolution == pytest.approx(expected, rel=1e-12)
         assert report.azimuth_resolution < 0.5
 
     def test_sinc2_gives_half_the_antenna_length(self, focused_rect):
-        report = point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE)
+        report = point_target_analysis_2d(focused_rect, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
         assert report.azimuth_resolution == 0.5
-
-    def test_array_mode_needs_the_array(self, focused_rect):
-        with pytest.raises(ValueError, match="needs the array design"):
-            point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE, beam_pattern="array")
 
 
 @pytest.mark.slow
 class TestDefaultScene:
     @pytest.fixture(scope="module")
     def report(self, focused_rect):
-        return point_target_analysis_2d(focused_rect, **ANALYSIS, targets=CENTRE)
+        return point_target_analysis_2d(focused_rect, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
 
     def test_position(self, report):
         t = report.targets[0]
@@ -310,3 +291,4 @@ class TestBlock:
         assert meta.sink is True
         assert meta.accepts == Domains("time", "time")
         assert meta.stage == "point_target_analysis_2d"
+        assert meta.scenario == ("platform", "antenna", "chirp", "targets")

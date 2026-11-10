@@ -7,7 +7,7 @@ from sar_sim.background.chunks import CHUNK_OVERHEAD, chunk_spans, run_chunked, 
 from sar_sim.core.blocks import AxisState, ProcessingData
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.transforms import azimuth_fft, range_fft
-from scenes import CENTRE, SCENE
+from scenes import ANTENNA, BROADSIDE, CENTRE, SCENE
 
 SOURCE = {**SCENE, "targets": CENTRE}
 
@@ -111,7 +111,7 @@ class TestRunChunked:
         out = _Output(disk_tmp)
         result = run_chunked(
             azimuth_fft,
-            {"squint": 0.0, "velocity": 250.0, "carrier_frequency": 9.4e9},
+            {"platform": BROADSIDE, "antenna": ANTENNA},
             source,
             "columns",
             chunk_spans(70, 1, 8 * 10 * 12),
@@ -119,7 +119,7 @@ class TestRunChunked:
             3,
             lambda fraction: None,
         )
-        whole = azimuth_fft(data, 0.0, 250.0, 9.4e9)
+        whole = azimuth_fft(data, BROADSIDE, ANTENNA)
         np.testing.assert_allclose(result.data, whole.data, rtol=1e-5, atol=1e-5)
         assert result.data.flags.f_contiguous
         assert out.calls == [(whole.data.shape, True)]

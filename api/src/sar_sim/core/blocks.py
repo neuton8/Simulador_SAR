@@ -95,7 +95,7 @@ class BlockMeta:
     stage: str  # registered stage whose steps the "?" shows
     accepts: Domains | None  # None only for sources
     produces: Domains
-    scenario: tuple[str, ...]  # scenario fields passed as keyword arguments
+    scenario: tuple[str, ...]  # scenario_groups() keys and run settings passed as keyword arguments
     chunk: ChunkAxis  # how a background job may split the input (see ``block``)
     function: Callable[..., Any] = field(repr=False, compare=False)  # may return a report
 
@@ -135,7 +135,8 @@ def block(
         Domain each axis of the input must have (None accepts any); required unless the block
         is a source.
     scenario : sequence of str, default ()
-        Scenario fields passed to the function as keyword arguments.
+        Names in the engine map passed to the function as keyword arguments: ``scenario_groups``
+        keys (``platform``, ``antenna``, ...) and the Raw data run settings.
     chunk : {"rows", "columns", "whole"}, default "whole"
         How a background job may feed the block: ``"rows"`` = each output row depends only on
         the same input row (all columns), ``"columns"`` = the same for columns, ``"whole"`` =

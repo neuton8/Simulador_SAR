@@ -7,6 +7,7 @@ from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
 from sar_sim.primitives.geometry.acquisition import closest_approach_range
 from sar_sim.primitives.processing.transforms import shifted_frequency_axis
 from sar_sim.stages.rcmc import bin_closest_ranges, rcmc
+from scenes import ANTENNA, PLATFORM
 
 C = 299_792_458.0
 LOOK = math.radians(70.5)
@@ -37,7 +38,7 @@ class TestRcmc:
         assert np.all(after == 601)
 
     def test_scene_centre_reference_also_straightens_the_centre_target(self, range_doppler_rect):
-        out = rcmc(range_doppler_rect, 10e3, LOOK, 250.0, 9.4e9, "scene_centre")
+        out = rcmc(range_doppler_rect, PLATFORM, ANTENNA, reference_range="scene_centre")
         f = shifted_frequency_axis(9216, 600.0, 4203)
         band = np.abs(f - 273.6103) < 442.9325 / 2
         assert np.all(np.argmax(np.abs(out.data[band]), axis=1) == 601)
@@ -61,15 +62,15 @@ class TestBinClosestRanges:
 class TestValidation:
     def test_range_must_be_time(self):
         with pytest.raises(ValueError, match="rcmc needs range time"):
-            rcmc(_small("frequency"), 10e3, LOOK, 250.0, 9.4e9)
+            rcmc(_small("frequency"), PLATFORM, ANTENNA)
 
     def test_azimuth_must_be_frequency(self):
         with pytest.raises(ValueError, match="rcmc needs azimuth frequency"):
-            rcmc(_small(azimuth_domain="time"), 10e3, LOOK, 250.0, 9.4e9)
+            rcmc(_small(azimuth_domain="time"), PLATFORM, ANTENNA)
 
     def test_reference_range(self):
         with pytest.raises(ValueError, match="reference_range must be one of"):
-            rcmc(_small(), 10e3, LOOK, 250.0, 9.4e9, reference_range="centre")
+            rcmc(_small(), PLATFORM, ANTENNA, reference_range="centre")
 
 
 class TestBlock:
@@ -80,11 +81,5 @@ class TestBlock:
         assert meta.category == "azimuth"
         assert meta.accepts == Domains("time", "frequency")
         assert meta.produces == Domains(None, None)
-        assert meta.scenario == (
-            "altitude",
-            "look_angle",
-            "squint",
-            "velocity",
-            "carrier_frequency",
-        )
+        assert meta.scenario == ("platform", "antenna")
         assert meta.stage == "rcmc"

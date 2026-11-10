@@ -25,7 +25,7 @@ from sar_sim.schemas.processing import (
     graph_order,
     request_key,
 )
-from sar_sim.schemas.raw_data import stage_fields
+from sar_sim.schemas.raw_data import scenario_groups
 
 SCENARIO = {
     "altitude": 10e3,
@@ -96,13 +96,13 @@ def _live(nodes, scenario=SCENARIO):
     request = ProcessingRequest.model_validate({"scenario": nest(scenario), "nodes": nodes})
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
-    fields = stage_fields(request.scenario) | {
+    scenario = scenario_groups(request.scenario) | {
         "sample_limit": 2**24,
         "presum_input_limit": 2**27,
         "output_rows": None,
     }
     cache = LruCache(64, 2**33, lambda d: getattr(d, "nbytes", 0))
-    return {n.id: evaluate(n.id, by_id, keys, fields, cache) for n in order}
+    return {n.id: evaluate(n.id, by_id, keys, scenario, cache) for n in order}
 
 
 @pytest.mark.slow

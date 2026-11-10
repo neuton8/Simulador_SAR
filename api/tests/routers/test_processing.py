@@ -499,6 +499,16 @@ class TestSchemaMatchesRegistry:
             parameters -= {"data"} | set(meta.scenario)
             assert fields == parameters, meta.name
 
+    def test_groups_lead_the_block_signature(self):
+        for meta in list_blocks():
+            if meta.category == "source" or not meta.scenario:
+                continue
+            params = list(inspect.signature(meta.function).parameters.values())[1:]
+            lead = [p.name for p in params if p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD]
+            assert lead == list(meta.scenario), meta.name
+            rest = params[len(lead) :]
+            assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in rest), meta.name
+
     def test_manual_flight_shortens_the_raw_matrix(self):
         scenario = {**SCENARIO, "flight_start": -1000.0, "flight_stop": 433.0}
         response = _run(CHAIN, scenario)

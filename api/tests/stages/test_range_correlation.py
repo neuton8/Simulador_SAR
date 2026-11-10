@@ -9,11 +9,10 @@ from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.range_correlation import range_correlation
 from sar_sim.stages.raw_data import raw_data, raw_data_source
 from sar_sim.stages.transforms import range_fft, range_ifft
-from scenes import CENTRE, SCENE
+from scenes import CENTRE, CHIRP, SCENE
 
 C = 299_792_458.0
 T = 10e-6
-K = 10e12
 FS = 120e6
 ROW = 2296  # beam-centre row of the single centre target
 
@@ -46,20 +45,20 @@ def beam_centre_row():
 class TestRangeCorrelation:
     @pytest.mark.parametrize("window", ["rectangular", "kaiser"])
     def test_equals_the_frequency_path(self, sub, window):
-        time = range_correlation(sub, T, K, FS, window=window).data
-        frequency = range_ifft(range_compression(range_fft(sub), T, K, FS, window=window)).data
+        time = range_correlation(sub, CHIRP, window=window).data
+        frequency = range_ifft(range_compression(range_fft(sub), CHIRP, window=window)).data
         peak = float(np.abs(frequency).max())
         np.testing.assert_allclose(time, frequency, rtol=0, atol=1e-5 * peak)
 
     def test_registers_at_the_delay(self, beam_centre_row):
         data, expected = beam_centre_row
-        y = np.abs(range_correlation(data, T, K, FS, window="rectangular").data[0])
+        y = np.abs(range_correlation(data, CHIRP, window="rectangular").data[0])
         assert int(y.argmax()) == round(expected) == 604
         # measured 0.955 T: the sample grid misses the peak by 0.2 sample
         assert y.max() == pytest.approx(0.955 * T, rel=5e-3)
 
     def test_keeps_shape_axes_and_dtype(self, sub):
-        out = range_correlation(sub, T, K, FS)
+        out = range_correlation(sub, CHIRP)
         assert out.data.shape == sub.data.shape
         assert out.data.dtype == np.complex64
         assert out.range == sub.range
@@ -70,30 +69,30 @@ class TestRangeCorrelation:
 class TestValidation:
     def test_needs_range_time(self, sub):
         with pytest.raises(ValueError, match="needs range time"):
-            range_correlation(range_fft(sub), T, K, FS)
+            range_correlation(range_fft(sub), CHIRP)
 
     def test_sampling_rate_must_match(self, sub):
         with pytest.raises(ValueError, match="differs from the data rate"):
-            range_correlation(sub, T, K, 60e6)
+            range_correlation(sub, replace(CHIRP, sampling_rate=60e6))
 
     def test_unknown_window(self, sub):
         with pytest.raises(ValueError, match="window"):
-            range_correlation(sub, T, K, FS, window="nope")
+            range_correlation(sub, CHIRP, window="nope")
 
 
 class TestSnrLoss:
     def test_rectangular_window_has_no_loss(self, sub):
-        out = range_correlation(sub, T, K, FS, window="rectangular")
+        out = range_correlation(sub, CHIRP, window="rectangular")
         assert out.range_snr_loss == pytest.approx(0.0, abs=1e-12)
 
     def test_kaiser_loss_equals_the_matched_filter_loss(self, sub):
-        out = range_correlation(sub, T, K, FS)
-        frequency = range_compression(range_fft(sub), T, K, FS)
+        out = range_correlation(sub, CHIRP)
+        frequency = range_compression(range_fft(sub), CHIRP)
         assert out.range_snr_loss == pytest.approx(-0.3646, abs=1e-3)
         assert out.range_snr_loss == pytest.approx(frequency.range_snr_loss, abs=1e-9)
 
     def test_a_second_correlation_adds(self, sub):
-        out = range_correlation(replace(sub, range_snr_loss=-1.0), T, K, FS)
+        out = range_correlation(replace(sub, range_snr_loss=-1.0), CHIRP)
         assert out.range_snr_loss == pytest.approx(-1.3646, abs=1e-3)
 
 
@@ -105,4 +104,4 @@ class TestBlock:
         assert meta.chunk == "rows"
         assert meta.accepts == Domains("time", None)
         assert meta.produces == Domains(None, None)
-        assert meta.scenario == ("pulse_duration", "chirp_rate", "sampling_rate")
+        assert meta.scenario == ("chirp",)

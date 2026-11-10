@@ -18,7 +18,7 @@ from sar_sim.core.graph import NodeSpec
 from sar_sim.core.machine import Limits, disk_free
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order, request_key
-from sar_sim.schemas.raw_data import scenario_groups, stage_fields
+from sar_sim.schemas.raw_data import scenario_groups
 from sar_sim.stages.raw_data import raw_data_grid, raw_output_rows
 
 PROGRESS_INTERVAL = 0.5  # seconds between two progress writes of the status file
@@ -236,7 +236,7 @@ def run_job(request_json: str, root: str, status_path: str, job_id: str, limits_
     path = Path(status_path)
     order, keys = graph_order(request)
     grid = raw_data_grid(**scenario_groups(request.scenario))
-    fields = stage_fields(request.scenario) | {
+    scenario = scenario_groups(request.scenario) | {
         "sample_limit": limits.background_samples,
         "presum_input_limit": limits.presum_input_samples,
         "output_rows": None,
@@ -271,7 +271,7 @@ def run_job(request_json: str, root: str, status_path: str, job_id: str, limits_
             status.current_title = meta.title
             status.progress = None
             reporter.write()
-            kwargs = {n: fields[n] for n in meta.scenario} | dict(spec.params)
+            kwargs = {n: scenario[n] for n in meta.scenario} | dict(spec.params)
             parent_key = None if spec.input is None else keys[spec.input]
             try:
                 _run_node(

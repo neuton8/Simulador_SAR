@@ -1,5 +1,6 @@
 """Antenna beam pattern: angles of a ground point, one-way and two-way patterns, illumination."""
 
+import dataclasses
 import functools
 import math
 from collections.abc import Mapping
@@ -9,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from sar_sim.core.registry import Param, primitive
+from sar_sim.core.scenario import Antenna
 from sar_sim.primitives.echo.array import (
     aperture_directivity,
     array_beam_pattern,
@@ -592,6 +594,60 @@ def antenna_planes(
             beam_pattern, wavelength, antenna_height, None if array is None else array["elevation"]
         ),
     )
+
+
+def antenna_beams(antenna: Antenna, wavelength: float) -> tuple[PlaneBeam, PlaneBeam]:
+    """Azimuth and elevation beams of an ``Antenna``; helper, not a primitive.
+
+    The phased array goes to ``antenna_planes`` as the nested dict it reads.
+
+    Parameters
+    ----------
+    antenna : Antenna
+        Size, beam pattern and, for ``"array"``, the phased array.
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+
+    Returns
+    -------
+    tuple of PlaneBeam
+        ``(azimuth, elevation)``.
+
+    Raises
+    ------
+    ValueError
+        As ``plane_beam``.
+    """
+    array = None if antenna.array is None else dataclasses.asdict(antenna.array)
+    return antenna_planes(
+        antenna.beam_pattern, wavelength, antenna.antenna_length, antenna.antenna_height, array
+    )
+
+
+def azimuth_beam(antenna: Antenna, wavelength: float) -> PlaneBeam:
+    """Azimuth beam of an ``Antenna``; helper, not a primitive.
+
+    Same as ``antenna_beams(...)[0]`` without building the elevation plane.
+
+    Parameters
+    ----------
+    antenna : Antenna
+        Size, beam pattern and, for ``"array"``, the phased array.
+    wavelength : float
+        Wavelength lambda in meters, > 0.
+
+    Returns
+    -------
+    PlaneBeam
+        The azimuth plane.
+
+    Raises
+    ------
+    ValueError
+        As ``plane_beam``.
+    """
+    plane = None if antenna.array is None else dataclasses.asdict(antenna.array.azimuth)
+    return plane_beam(antenna.beam_pattern, wavelength, antenna.antenna_length, plane)
 
 
 def antenna_directivity(azimuth: PlaneBeam, elevation: PlaneBeam) -> float:

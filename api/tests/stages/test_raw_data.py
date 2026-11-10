@@ -18,7 +18,7 @@ from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data, raw_data_grid, raw_data_source, raw_output_rows
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
-from scenes import ANTENNA, CENTRE, PLATFORM, SCENE, TAYLOR, UNIFORM
+from scenes import ANTENNA, CENTRE, CHIRP, PLATFORM, SCENE, TAYLOR, UNIFORM
 
 C = 299_792_458.0
 FAR_APART = (PointTarget(-2000.0, 0.0), PointTarget(2000.0, 0.0))
@@ -301,16 +301,6 @@ class TestErrors:
             raw_data(**SCENE, targets=CENTRE, sample_grid=(1231, 1, 1))
 
 
-GEOMETRY = dict(
-    altitude=PLATFORM.altitude,
-    look_angle=PLATFORM.look_angle,
-    squint=PLATFORM.squint,
-    velocity=PLATFORM.velocity,
-    carrier_frequency=ANTENNA.carrier_frequency,
-    antenna_length=ANTENNA.antenna_length,
-)
-
-
 @pytest.fixture(scope="module")
 def presummed():
     return raw_data_source(
@@ -319,21 +309,11 @@ def presummed():
 
 
 def _quality(data):
-    chain = range_compression(range_fft(data), 10e-6, 10e12, 120e6)
-    chain = azimuth_fft(
-        range_ifft(chain), PLATFORM.squint, PLATFORM.velocity, ANTENNA.carrier_frequency
-    )
-    chain = rcmc(
-        chain,
-        PLATFORM.altitude,
-        PLATFORM.look_angle,
-        PLATFORM.velocity,
-        ANTENNA.carrier_frequency,
-    )
-    image = azimuth_ifft(azimuth_compression(chain, **GEOMETRY))
-    report = point_target_analysis_2d(
-        image, **GEOMETRY, pulse_duration=10e-6, chirp_rate=10e12, targets=CENTRE
-    )
+    chain = range_compression(range_fft(data), CHIRP)
+    chain = azimuth_fft(range_ifft(chain), PLATFORM, ANTENNA)
+    chain = rcmc(chain, PLATFORM, ANTENNA)
+    image = azimuth_ifft(azimuth_compression(chain, PLATFORM, ANTENNA))
+    report = point_target_analysis_2d(image, PLATFORM, ANTENNA, CHIRP, targets=CENTRE)
     return report.targets[0]
 
 

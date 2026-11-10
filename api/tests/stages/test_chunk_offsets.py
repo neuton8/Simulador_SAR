@@ -1,6 +1,5 @@
 """A block run on row or column chunks (with offsets) equals the run on the whole matrix."""
 
-import math
 from dataclasses import replace
 
 import numpy as np
@@ -14,19 +13,7 @@ from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.rcmc import rcmc
 from sar_sim.stages.squint_correction import squint_correction
 from sar_sim.stages.transforms import azimuth_fft, azimuth_ifft, range_fft, range_ifft
-from scenes import CENTRE, SCENE
-
-GEOMETRY = dict(
-    altitude=10e3,
-    look_angle=math.radians(70.5),
-    squint=math.radians(1.0),
-    velocity=250.0,
-    carrier_frequency=9.4e9,
-    antenna_length=1.0,
-)
-SQUINT_GEOMETRY = {k: v for k, v in GEOMETRY.items() if k != "antenna_length"}
-LOOK = math.radians(70.5)
-SQUINT = math.radians(1.0)
+from scenes import ANTENNA, CENTRE, CHIRP, PLATFORM, SCENE
 
 
 @pytest.fixture(scope="module")
@@ -66,51 +53,51 @@ class TestRowChunks:
         _assert_chunked(range_ifft, range_fft(raw), "rows")
 
     def test_range_compression(self, raw):
-        _assert_chunked(range_compression, range_fft(raw), "rows", 10e-6, 10e12, 120e6)
+        _assert_chunked(range_compression, range_fft(raw), "rows", CHIRP)
 
     @pytest.mark.slow
     def test_range_correlation(self, raw):
-        _assert_chunked(range_correlation, raw, "rows", 10e-6, 10e12, 120e6)
+        _assert_chunked(range_correlation, raw, "rows", CHIRP)
 
     @pytest.mark.slow
     def test_squint_correction(self, raw):
-        compressed = range_compression(range_fft(raw), 10e-6, 10e12, 120e6)
-        _assert_chunked(squint_correction, compressed, "rows", **SQUINT_GEOMETRY)
+        compressed = range_compression(range_fft(raw), CHIRP)
+        _assert_chunked(squint_correction, compressed, "rows", PLATFORM, ANTENNA)
 
     @pytest.mark.slow
     @pytest.mark.parametrize("reference", ["per_bin", "scene_centre"])
     def test_rcmc(self, range_doppler_rect, reference):
         _assert_chunked(
-            rcmc, range_doppler_rect, "rows", 10e3, LOOK, 250.0, 9.4e9, reference_range=reference
+            rcmc, range_doppler_rect, "rows", PLATFORM, ANTENNA, reference_range=reference
         )
 
     @pytest.mark.slow
     @pytest.mark.parametrize("reference", ["per_bin", "scene_centre"])
     def test_azimuth_compression(self, rcmc_rect, reference):
         _assert_chunked(
-            azimuth_compression, rcmc_rect, "rows", **GEOMETRY, reference_range=reference
+            azimuth_compression, rcmc_rect, "rows", PLATFORM, ANTENNA, reference_range=reference
         )
 
     @pytest.mark.slow
     def test_rcmc_after_the_squint_correction(self, squint_range_doppler):
-        _assert_chunked(rcmc, squint_range_doppler, "rows", 10e3, LOOK, 250.0, 9.4e9, squint=SQUINT)
+        _assert_chunked(rcmc, squint_range_doppler, "rows", PLATFORM, ANTENNA)
 
     @pytest.mark.slow
     def test_azimuth_compression_after_the_squint_correction(self, squint_rcmc):
-        _assert_chunked(azimuth_compression, squint_rcmc, "rows", **GEOMETRY)
+        _assert_chunked(azimuth_compression, squint_rcmc, "rows", PLATFORM, ANTENNA)
 
 
 @pytest.mark.slow
 class TestColumnChunks:
     def test_azimuth_fft(self, raw):
-        _assert_chunked(azimuth_fft, raw, "columns", SQUINT, 250.0, 9.4e9)
+        _assert_chunked(azimuth_fft, raw, "columns", PLATFORM, ANTENNA)
 
     def test_azimuth_ifft(self, range_doppler_rect):
         _assert_chunked(azimuth_ifft, range_doppler_rect, "columns")
 
     def test_azimuth_correlation(self, rcmc_time_rect):
         _assert_chunked(
-            azimuth_correlation, rcmc_time_rect, "columns", **GEOMETRY, window="rectangular"
+            azimuth_correlation, rcmc_time_rect, "columns", PLATFORM, ANTENNA, window="rectangular"
         )
 
 
