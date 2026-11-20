@@ -712,6 +712,63 @@ export interface components {
             input: string;
         };
         /**
+         * BackprojectionNode
+         * @description Time-domain back-projection of range-compressed data: no FFT, exact range history.
+         */
+        BackprojectionNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "backprojection";
+            /** Id */
+            id: string;
+            /** Input */
+            input: string;
+            /**
+             * Interpolation Beta
+             * @default 2.5
+             */
+            interpolation_beta: number;
+            /**
+             * Interpolation Taps
+             * @default 8
+             */
+            interpolation_taps: number;
+            /**
+             * Kaiser Beta
+             * @default 2.5
+             */
+            kaiser_beta: number;
+            /**
+             * Patch Size
+             * @default 128
+             */
+            patch_size: number;
+            /**
+             * Region
+             * @default targets
+             * @enum {string}
+             */
+            region: "targets" | "full";
+            /**
+             * Taylor Nbar
+             * @default 4
+             */
+            taylor_nbar: number;
+            /**
+             * Taylor Sidelobe Level
+             * @default 30
+             */
+            taylor_sidelobe_level: number;
+            /**
+             * Window
+             * @default kaiser
+             * @enum {string}
+             */
+            window: "rectangular" | "kaiser" | "hamming" | "hann" | "taylor";
+        };
+        /**
          * BlockOut
          * @description A processing block: the domains it accepts and produces and its explaining stage.
          */
@@ -933,7 +990,7 @@ export interface components {
             /** Node */
             node: string;
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             /** Rows */
             rows?: [
                 number,
@@ -1627,6 +1684,8 @@ export interface components {
         ProcessingOut: {
             /** Background Limit */
             background_limit: number;
+            /** Background Reason */
+            background_reason?: ("samples" | "full_backprojection") | null;
             /** First Pulse */
             first_pulse: number;
             /** First Sample */
@@ -1663,7 +1722,7 @@ export interface components {
          */
         ProcessingRequest: {
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
         };
         /**

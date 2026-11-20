@@ -26,6 +26,9 @@ from sar_sim.schemas.processing import (
     request_key,
 )
 from sar_sim.schemas.raw_data import scenario_groups
+from sar_sim.stages.backprojection import backprojection
+from sar_sim.stages.range_correlation import range_correlation
+from sar_sim.stages.raw_data import raw_data_source
 
 SCENARIO = {
     "altitude": 10e3,
@@ -42,6 +45,24 @@ SCENARIO = {
     "beam_pattern": "sinc2",
     "targets": [{"along_track": 0.0, "cross_track": 0.0, "amplitude": 1.0}],
 }
+TINY_SCENARIO = {
+    **SCENARIO,
+    "antenna_length": 8.0,
+    "pulse_duration": 2e-6,
+    "chirp_rate": 50e12,
+    "squint": 0.0,
+}  # 575 pulses x 246 samples
+BACKPROJECTION = [
+    {"id": "raw", "block": "raw_data"},
+    {"id": "rcorr", "block": "range_correlation", "input": "raw", "window": "rectangular"},
+    {
+        "id": "bp",
+        "block": "backprojection",
+        "input": "rcorr",
+        "window": "rectangular",
+        "region": "full",
+    },
+]
 CHAIN = [
     {"id": "raw", "block": "raw_data"},
     {"id": "rf", "block": "range_fft", "input": "raw"},
@@ -226,6 +247,50 @@ class TestProgress:
         assert fractions[-1] == 1.0
         assert fractions == sorted(fractions)
         assert status.progress is None
+
+
+@pytest.mark.slow
+class TestBackprojection:
+    def test_backprojection_whole_input(self, disk_tmp, monkeypatch):
+        seen = []
+        original = worker_module._write_status
+
+        def record(path, status):
+            seen.append((status.current_title, status.progress))
+            original(path, status)
+
+        monkeypatch.setattr(worker_module, "PROGRESS_INTERVAL", 0)
+        monkeypatch.setattr(worker_module, "_write_status", record)
+        status, store = _job(disk_tmp, BACKPROJECTION, scenario=TINY_SCENARIO)
+        assert status.state == "done"
+        assert status.nodes == {"raw": "done", "rcorr": "done", "bp": "done"}
+
+        request = ProcessingRequest.model_validate(
+            {"scenario": nest(TINY_SCENARIO), "nodes": BACKPROJECTION}
+        )
+        groups = scenario_groups(request.scenario)
+        compressed = range_correlation(
+            raw_data_source(**groups), groups["chirp"], window="rectangular"
+        )
+        expected = backprojection(
+            compressed,
+            groups["platform"],
+            groups["antenna"],
+            groups["targets"],
+            window="rectangular",
+            region="full",
+        )
+        stored = store.open_matrix(_keys(BACKPROJECTION, TINY_SCENARIO)["bp"])
+        peak = float(np.abs(expected.data).max())
+        assert stored.data.shape == expected.data.shape
+        assert np.abs(stored.data - expected.data).max() <= 1e-6 * peak
+        assert stored.azimuth == expected.azimuth
+        assert stored.range == expected.range
+
+        fractions = [p for title, p in seen if title == "Back-projection" and p is not None]
+        assert fractions
+        assert fractions == sorted(fractions)
+        assert fractions[-1] == 1.0
 
 
 class TestFailures:

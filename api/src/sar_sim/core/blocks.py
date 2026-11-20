@@ -12,8 +12,8 @@ Domain = Literal["time", "frequency"]
 
 BLOCK_CATEGORIES: tuple[str, ...] = ("source", "transform", "range", "azimuth", "analysis")
 
-ChunkAxis = Literal["rows", "columns", "whole"]
-CHUNK_AXES: tuple[str, ...] = ("rows", "columns", "whole")
+ChunkAxis = Literal["rows", "columns", "whole", "matrix"]
+CHUNK_AXES: tuple[str, ...] = ("rows", "columns", "whole", "matrix")
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -137,10 +137,11 @@ def block(
     scenario : sequence of str, default ()
         Names in the engine map passed to the function as keyword arguments: ``scenario_groups``
         keys (``platform``, ``antenna``, ...) and the Raw data run settings.
-    chunk : {"rows", "columns", "whole"}, default "whole"
+    chunk : {"rows", "columns", "whole", "matrix"}, default "whole"
         How a background job may feed the block: ``"rows"`` = each output row depends only on
         the same input row (all columns), ``"columns"`` = the same for columns, ``"whole"`` =
-        needs the whole input (read from a memmap). A chunk is a ``ProcessingData`` whose
+        needs the whole input (read from a memmap), ``"matrix"`` = the block gets the whole
+        input matrix and returns a whole matrix (not a sink). A chunk is a ``ProcessingData`` whose
         ``row_offset`` / ``col_offset`` give its place in the whole matrix; the block must read
         its per-row or per-column values at that place (see ``row_span`` and ``col_span``).
     stage : callable or None, default None

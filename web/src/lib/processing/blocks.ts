@@ -51,6 +51,16 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
     reference_range: "per_bin",
     replica: "parabolic",
   },
+  backprojection: {
+    window: "kaiser",
+    kaiser_beta: 2.5,
+    taylor_nbar: 4,
+    taylor_sidelobe_level: 30,
+    region: "targets",
+    patch_size: 128,
+    interpolation_taps: 8,
+    interpolation_beta: 2.5,
+  },
   point_target_analysis_2d: { chip_size: 32, upsample_factor: 16, main_lobe_factor: 2.8 },
 };
 
@@ -151,6 +161,25 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
   rcmc: [REFERENCE_RANGE],
   azimuth_compression: [...WINDOW_FIELDS, REFERENCE_RANGE],
   azimuth_correlation: [...WINDOW_FIELDS, REFERENCE_RANGE, AZIMUTH_REPLICA],
+  backprojection: [
+    ...WINDOW_FIELDS,
+    {
+      key: "region",
+      label: "Region",
+      kind: "select",
+      options: ["targets", "full"],
+      labels: { targets: "Target patches", full: "Full image (background job)" },
+    },
+    {
+      key: "patch_size",
+      label: "Patch size (pixels)",
+      kind: "select",
+      options: [64, 128, 256],
+      when: { key: "region", equals: "targets" },
+    },
+    { key: "interpolation_taps", label: "Interpolation taps", kind: "select", options: [4, 8, 16] },
+    { key: "interpolation_beta", label: "Interpolation Kaiser β", kind: "number", range: [0, 20] },
+  ],
   point_target_analysis_2d: [
     { key: "chip_size", label: "Chip size (samples)", kind: "select", options: [16, 32, 64] },
     { key: "upsample_factor", label: "Interpolation factor", kind: "select", options: [4, 8, 16] },
@@ -164,6 +193,7 @@ export const SIGNAL_LINKED: Partial<Record<BlockName, readonly string[]>> = {
   range_correlation: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
   azimuth_compression: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
   azimuth_correlation: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
+  backprojection: ["window", "kaiser_beta", "taylor_nbar", "taylor_sidelobe_level"],
 };
 
 /** One block in the graph: its params as the user set them and its 'Same as Signal' switch. */

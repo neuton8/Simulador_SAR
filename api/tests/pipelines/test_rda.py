@@ -33,7 +33,7 @@ def test_squinted_rda_chain():
 
 def test_the_rdas_are_registered():
     load_catalog()
-    assert [p.name for p in list_pipelines()] == ["rda", "rda_squint", "rda_time"]
+    assert [p.name for p in list_pipelines()] == ["backprojection", "rda", "rda_squint", "rda_time"]
 
 
 def test_time_domain_rda():

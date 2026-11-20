@@ -23,15 +23,15 @@ class TestBuildModel:
         assert len(g.lanes) == 10
         assert len(g.branches) == 11
         assert len(g.notes) == 37
-        assert len(g.nodes) == 174
-        assert len(g.edges) == 487
-        assert len(g.chapters) == 21
+        assert len(g.nodes) == 176
+        assert len(g.edges) == 493
+        assert len(g.chapters) == 22
         assert len(g.reviews) == 4
 
     def test_kinds(self):
         kinds = [n.kind for n in build_model().nodes]
         assert kinds.count("input") == 34
-        assert kinds.count("primitive") == 135
+        assert kinds.count("primitive") == 137
         assert kinds.count("step") == 5
 
     def test_cached(self):
@@ -94,7 +94,6 @@ class TestBuildModel:
             "link_budget",
             "raw_data",
             "presum",
-            "range_correlation",
             "range_fft",
             "range_compression",
             "squint_correction",
@@ -104,6 +103,8 @@ class TestBuildModel:
             "azimuth_compression",
             "azimuth_ifft",
             "azimuth_correlation",
+            "range_correlation",
+            "backprojection",
             "point_target_analysis_2d",
         ]
 

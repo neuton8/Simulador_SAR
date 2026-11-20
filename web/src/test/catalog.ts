@@ -22,10 +22,11 @@ const BLOCKS: Record<string, [title: string, accepts: DomainsOut | null, produce
   rcmc: ["RCMC", d(T, F), d(null, null)],
   azimuth_compression: ["Azimuth matched filter", d(T, F), d(null, null)],
   azimuth_correlation: ["Azimuth correlation", d(T, T), d(null, null)],
+  backprojection: ["Back-projection", d(T, T), d(null, null)],
   point_target_analysis_2d: ["Point-target analysis", d(T, T), d(null, null)],
 };
 
-/** A processing catalog with the API's block domains and the rda / rda_squint pipelines; `without` leaves those blocks out. */
+/** A processing catalog with the API's block domains and the rda / rda_squint / backprojection pipelines; `without` leaves those blocks out. */
 export function testCatalog(without: readonly string[] = []): ProcessingCatalog {
   const blocks = new Map<string, BlockOut>();
   for (const [name, [title, accepts, produces]] of Object.entries(BLOCKS)) {
@@ -44,6 +45,7 @@ export function testCatalog(without: readonly string[] = []): ProcessingCatalog 
   const pipelines = new Map<string, PipelineOut>([
     ["rda", { name: "rda", title: "Range-Doppler algorithm", blocks: [...RDA_BLOCKS], accepts: d(T, T), produces: d(T, T), summary: "" }],
     ["rda_squint", { name: "rda_squint", title: "Squinted RDA", blocks: [...RDA_SQUINT_BLOCKS], accepts: d(T, T), produces: d(T, T), summary: "" }],
+    ["backprojection", { name: "backprojection", title: "Back-projection", blocks: ["range_correlation", "backprojection"], accepts: d(T, T), produces: d(T, T), summary: "" }],
   ]);
   return { blocks, pipelines };
 }

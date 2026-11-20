@@ -153,17 +153,19 @@ EXPECTED_PRIMITIVES = {
     "matched_filter_snr_loss",
     "noise_floor",
     "measured_image_snr",
+    "sinc_interpolate_at",
+    "backprojection_sum",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 44
+    assert len(MODULES) == 47
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 139
+    assert len(EXPECTED_PRIMITIVES) == 141
 
 
 def test_stage_names():
@@ -189,6 +191,7 @@ def test_stage_names():
         "rcmc",
         "azimuth_compression",
         "azimuth_correlation",
+        "backprojection",
         "point_target_analysis_2d",
     }
 
@@ -260,11 +263,12 @@ CITED_PRIMITIVES = {
     "two_way_pattern",
     "point_target_echo",
     "range_cell_migration",
+    "backprojection_sum",
 }
 
 
 def test_references_cited():
     load_catalog()
     assert {m.name for m in list_primitives() if m.reference} == CITED_PRIMITIVES
-    assert len(CITED_PRIMITIVES) == 22
+    assert len(CITED_PRIMITIVES) == 23
     assert get_primitive("range_equation").reference == "Handout eq. (5.8)"

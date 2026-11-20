@@ -138,19 +138,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth) (constraint)
 - [Raw matrix size cap](#raw-matrix-size-cap) (constraint)
 
-### 11. Range correlation
-
-**Decide.** Choose the window, by default Signal's. Every range line is correlated sample by sample with the windowed chirp replica: the matched filter in the time domain, equal to Range FFT, Range matched filter and Range IFFT with zero padding, at $NM$ products per line instead of $N\log N$. The window costs the same SNR loss $L_r$.
-
-**Uses.** [Chirp](#chirp), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Sample times](#sample-times), [Matched-filter SNR loss](#matched-filter-snr-loss)
-
-**Be aware.**
-
-- [Same as Signal](#same-as-signal) (assumption)
-- [Window on reception](#window-on-reception) (assumption)
-- [No secondary range compression](#no-secondary-range-compression) (assumption)
-
-### 12. Range FFT
+### 11. Range FFT
 
 **Decide.** Nothing is chosen but the zero padding: every range line of the raw matrix is padded to $N \ge 2n$ samples and moved to range frequency $f_\tau$, where range compression is a product.
 
@@ -160,7 +148,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 - [Zero padding](#zero-padding) (assumption)
 
-### 13. Range matched filter
+### 12. Range matched filter
 
 **Decide.** Choose the window and the matched filter of the processor, by default Signal's. Every range line is multiplied by the same filter $H(f_\tau)$, so after the Range IFFT each echo is a peak about $1/B$ wide at $2R(\eta)/c$. The window costs an SNR loss $L_r$.
 
@@ -172,7 +160,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Window on reception](#window-on-reception) (assumption)
 - [No secondary range compression](#no-secondary-range-compression) (assumption)
 
-### 14. Squint correction
+### 13. Squint correction
 
 **Decide.** Only in the Squinted RDA: a linear phase in range frequency removes the range walk $V_r\sin\theta_{r,c}(\eta - \eta_{ref})$ and moves the Doppler centroid to 0 Hz. RCMC, azimuth compression and the analysis then use the exact models of the corrected geometry, and each target focuses at its beam-centre crossing.
 
@@ -183,13 +171,13 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Squint-corrected geometry](#squint-corrected-geometry) (assumption)
 - [Flat earth and straight track](#flat-earth-and-straight-track) (assumption)
 
-### 15. Range IFFT
+### 14. Range IFFT
 
 **Decide.** Nothing is chosen: the inverse FFT returns every line to fast time and drops the padded tail. Each target is now a thin line that follows its range migration.
 
 **Uses.** [Range IFFT](#range-ifft)
 
-### 16. Azimuth FFT
+### 15. Azimuth FFT
 
 **Decide.** Nothing is chosen but the zero padding: the azimuth axis is centred on the Doppler centroid $f_{\eta c}$ (0 Hz after the Squint correction) so the band, sampled at the PRF, stays in one piece, and every column moves to azimuth frequency $f_\eta$, the range-Doppler domain.
 
@@ -201,7 +189,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Doppler parameters from the geometry](#doppler-parameters-from-the-geometry) (assumption)
 - [Zero padding](#zero-padding) (assumption)
 
-### 17. RCMC
+### 16. RCMC
 
 **Decide.** Choose the reference range: per range bin ($R_0 = c\tau/2$) or the scene centre only. In the range-Doppler domain every target at one $R_0$ follows the same migration $\Delta R(f_\eta)$; a sinc interpolator removes it, so each target's energy returns to its range column.
 
@@ -213,7 +201,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Sinc interpolator](#sinc-interpolator) (assumption)
 - [No secondary range compression](#no-secondary-range-compression) (assumption)
 
-### 18. Azimuth matched filter
+### 17. Azimuth matched filter
 
 **Decide.** Choose the azimuth window (by default Signal's) and the reference range of $K_a$. The window spans the Doppler band $\Delta f_{dop}$ around $f_{\eta c}$ and the matched filter $e^{-j\pi f_\eta^2/K_a}$ (the exact filter after the Squint correction) focuses each target; the beam and the window cost an SNR loss $L_a$.
 
@@ -226,13 +214,13 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Same as Signal](#same-as-signal) (assumption)
 - [Doppler parameters from the geometry](#doppler-parameters-from-the-geometry) (assumption)
 
-### 19. Azimuth IFFT
+### 18. Azimuth IFFT
 
 **Decide.** Nothing is chosen: the inverse FFT returns every column to slow time, and each target is a focused point at its zero-Doppler time (at its beam-centre crossing after the Squint correction).
 
 **Uses.** [Azimuth IFFT](#azimuth-ifft)
 
-### 20. Azimuth correlation
+### 19. Azimuth correlation
 
 **Decide.** Choose the window (by default Signal's), the reference range and the replica. After RCMC and the Azimuth IFFT every range column is correlated with the azimuth chirp of its $R_0$ over the exposure $T_a$: the parabolic replica reproduces the Azimuth matched filter, the hyperbolic one is the exact range history and removes its azimuth shift. Squint-corrected data are refused.
 
@@ -244,7 +232,30 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 - [Same as Signal](#same-as-signal) (assumption)
 - [Doppler parameters from the geometry](#doppler-parameters-from-the-geometry) (assumption)
 
-### 21. Point-target analysis
+### 20. Range correlation
+
+**Decide.** Choose the window, by default Signal's. Every range line is correlated sample by sample with the windowed chirp replica: the matched filter in the time domain, equal to Range FFT, Range matched filter and Range IFFT with zero padding, at $NM$ products per line instead of $N\log N$. The window costs the same SNR loss $L_r$.
+
+**Uses.** [Chirp](#chirp), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Sample times](#sample-times), [Matched-filter SNR loss](#matched-filter-snr-loss)
+
+**Be aware.**
+
+- [Same as Signal](#same-as-signal) (assumption)
+- [Window on reception](#window-on-reception) (assumption)
+- [No secondary range compression](#no-secondary-range-compression) (assumption)
+
+### 21. Back-projection
+
+**Decide.** Choose the window (by default Signal's), the region and the patch size. Every pixel sums the pulses of its exposure $T_a$, each read at the exact range $R_n$ with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC and no parabolic approximation. Target patches take seconds; the full image always runs as a background job. Squint-corrected data are refused.
+
+**Uses.** [Instantaneous frequency](#instantaneous-frequency), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Wavelength](#wavelength), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Two-way pattern](#two-way-pattern), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Range equation](#range-equation), [Azimuth FM rate](#azimuth-fm-rate), [Exposure time](#exposure-time), [Slant range of delay](#slant-range-of-delay), [Two-way delay](#two-way-delay), [Doppler beam angle](#doppler-beam-angle), [Sample times](#sample-times), [Sample index](#sample-index), [Matched-filter SNR loss](#matched-filter-snr-loss), [Pulse interpolation](#pulse-interpolation), [Coherent pulse sum](#coherent-pulse-sum)
+
+**Be aware.**
+
+- [Same as Signal](#same-as-signal) (assumption)
+- [Doppler parameters from the geometry](#doppler-parameters-from-the-geometry) (assumption)
+
+### 22. Point-target analysis
 
 **Decide.** Choose the chip size, the interpolation factor and the main-lobe width of the 2D measurement. Each target is found near its expected position, moved to baseband, interpolated and measured: IRW, PSLR and ISLR per axis, the 2D ISLR, the geometric error and, with receiver noise, the measured image SNR against the expected one.
 
@@ -271,7 +282,7 @@ flowchart LR
   sampling["Sampling (16)"]
   echo["Echo (7)"]
   range_processing["Range processing (11)"]
-  azimuth_processing["Azimuth processing (13)"]
+  azimuth_processing["Azimuth processing (15)"]
   quality["Quality (24)"]
   inputs --> signal
   inputs --> sampling
@@ -486,6 +497,7 @@ flowchart TB
   range_cell_migration["Range cell migration (Azimuth processing)"]
   squint_corrected_range_migration["Residual range migration (Azimuth processing)"]
   squint_corrected_azimuth_matched_filter["Exact azimuth filter (Azimuth processing)"]
+  backprojection_sum["Coherent pulse sum (Azimuth processing)"]
   azimuth_resolution["Azimuth resolution (Quality)"]
   real_aperture_resolution["Real-aperture resolution (Quality)"]
   rectangular_window -.-> array_factor
@@ -554,11 +566,12 @@ flowchart TB
   beam_angles -.-> array_beam_pattern
   wavelength -.-> range_cell_migration
   wavelength -.-> squint_corrected_range_migration
+  wavelength --> backprojection_sum
   wavelength -.-> squint_corrected_azimuth_matched_filter
   wavelength --> doppler_beam_angle
   two_way_pattern --> matched_filter_snr_loss
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,received_power,main_lobe_interval,range_gate,point_target_echo,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,azimuth_resolution,real_aperture_resolution external
+  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,received_power,main_lobe_interval,range_gate,point_target_echo,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,backprojection_sum,azimuth_resolution,real_aperture_resolution external
 ```
 
 ### Geometry lane
@@ -623,6 +636,8 @@ flowchart TB
   step_doppler_band["Doppler band (Azimuth processing)"]
   azimuth_matched_filter["Azimuth matched filter (Azimuth processing)"]
   squint_corrected_azimuth_matched_filter["Exact azimuth filter (Azimuth processing)"]
+  sinc_interpolate_at["Pulse interpolation (Azimuth processing)"]
+  backprojection_sum["Coherent pulse sum (Azimuth processing)"]
   ground_range_resolution["Ground-range resolution (Quality)"]
   real_aperture_resolution["Real-aperture resolution (Quality)"]
   squint_corrected_position["Corrected focus position (Quality)"]
@@ -697,6 +712,9 @@ flowchart TB
   slant_range_of_delay -.-> squint_corrected_closest_range
   closest_approach_range -.-> squint_corrected_closest_range
   closest_approach_range -.-> squint_corrected_range_migration
+  range_equation --> sinc_interpolate_at
+  range_equation --> backprojection_sum
+  azimuth_fm_rate --> backprojection_sum
   doppler_centroid -.-> step_doppler_band
   doppler_bandwidth --> step_doppler_band
   slant_range_of_delay -.-> azimuth_fm_rate
@@ -720,7 +738,7 @@ flowchart TB
   target_position -.-> step_geometric_error
   target_closest_range -.-> step_geometric_error
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error external
+  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,sinc_interpolate_at,backprojection_sum,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error external
 ```
 
 ### Radiometry lane
@@ -954,6 +972,7 @@ flowchart TB
   fourier_transform_axis_azimuth["Azimuth FFT (Azimuth processing)"]
   step_doppler_band["Doppler band (Azimuth processing)"]
   inverse_fourier_transform_axis_azimuth["Azimuth IFFT (Azimuth processing)"]
+  sinc_interpolate_at["Pulse interpolation (Azimuth processing)"]
   peak_index["Peak index (Quality)"]
   interpolated_chip["Interpolated chip (Quality)"]
   chirp -.-> replica_matched_filter
@@ -1008,12 +1027,13 @@ flowchart TB
   padded_length --> frequency_center_bin
   inverse_fourier_transform_axis_range --> fourier_transform_axis_azimuth
   padded_length --> fourier_transform_axis_azimuth
+  inverse_fourier_transform_axis_range --> sinc_interpolate_at
   doppler_beam_angle --> matched_filter_snr_loss
   two_way_pattern --> matched_filter_snr_loss
   step_doppler_band --> matched_filter_snr_loss
   padded_length --> inverse_fourier_transform_axis_azimuth
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class frequency_axis,chirp,bandwidth,fourier_transform,rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,two_way_pattern,beam_center_crossing_time,doppler_beam_angle,pulse_window,flight_pulse_window,sample_times,range_gate,presum_window,step_sum_targets,step_receiver_noise,presum_lines,frequency_center_bin,shifted_frequency_axis,fourier_transform_axis_azimuth,step_doppler_band,inverse_fourier_transform_axis_azimuth,peak_index,interpolated_chip external
+  class frequency_axis,chirp,bandwidth,fourier_transform,rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,two_way_pattern,beam_center_crossing_time,doppler_beam_angle,pulse_window,flight_pulse_window,sample_times,range_gate,presum_window,step_sum_targets,step_receiver_noise,presum_lines,frequency_center_bin,shifted_frequency_axis,fourier_transform_axis_azimuth,step_doppler_band,inverse_fourier_transform_axis_azimuth,sinc_interpolate_at,peak_index,interpolated_chip external
 ```
 
 ### Azimuth processing lane
@@ -1034,6 +1054,8 @@ flowchart TB
     squint_corrected_azimuth_matched_filter["Exact azimuth filter"]
     azimuth_matched_filtering["Azimuth filtering"]
     inverse_fourier_transform_axis_azimuth["Azimuth IFFT"]
+    sinc_interpolate_at["Pulse interpolation"]
+    backprojection_sum["Coherent pulse sum"]
   end
   rectangular_window["Rectangular window (Signal)"]
   kaiser_window["Kaiser window (Signal)"]
@@ -1042,6 +1064,7 @@ flowchart TB
   taylor_window["Taylor window (Signal)"]
   wavelength["Wavelength (Antenna)"]
   closest_approach_range["Closest-approach range (Geometry)"]
+  range_equation["Range equation (Geometry)"]
   doppler_centroid["Doppler centroid (Geometry)"]
   doppler_bandwidth["Doppler bandwidth (Geometry)"]
   azimuth_fm_rate["Azimuth FM rate (Geometry)"]
@@ -1076,6 +1099,12 @@ flowchart TB
   squint_corrected_range_migration -.-> migration_samples
   fourier_transform_axis_azimuth --> sinc_interpolation
   migration_samples --> sinc_interpolation
+  inverse_fourier_transform_axis_range --> sinc_interpolate_at
+  range_equation --> sinc_interpolate_at
+  sinc_interpolate_at --> backprojection_sum
+  range_equation --> backprojection_sum
+  wavelength --> backprojection_sum
+  azimuth_fm_rate --> backprojection_sum
   rectangular_window -.-> step_doppler_band
   kaiser_window -.-> step_doppler_band
   hamming_window -.-> step_doppler_band
@@ -1104,7 +1133,7 @@ flowchart TB
   inverse_fourier_transform_axis_azimuth --> azimuth_demodulation
   inverse_fourier_transform_axis_azimuth -.-> noise_floor
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,wavelength,closest_approach_range,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,slant_range_of_delay,doppler_beam_angle,padded_length,matched_filter_snr_loss,range_walk_correction,inverse_fourier_transform_axis_range,peak_index,azimuth_demodulation,noise_floor external
+  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,wavelength,closest_approach_range,range_equation,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,slant_range_of_delay,doppler_beam_angle,padded_length,matched_filter_snr_loss,range_walk_correction,inverse_fourier_transform_axis_range,peak_index,azimuth_demodulation,noise_floor external
 ```
 
 ### Quality lane
@@ -2023,7 +2052,7 @@ $$
 | $f_0$ | carrier frequency (Hz) |
 
 - **From:** [Carrier frequency](#carrier-frequency) ($f_0$)
-- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$)
+- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Coherent pulse sum](#coherent-pulse-sum) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$)
 - **Review:** unreviewed
 
 #### Beamwidth
@@ -2827,7 +2856,7 @@ $$
 | $\eta$ | azimuth (slow) time (s) |
 
 - **From:** [Velocity](#velocity) ($V_r$), [Closest range](#closest-range) ($R_0$), [Relative slow time](#relative-slow-time) ($\eta$)
-- **To:** [Point-target echo](#point-target-echo) ($R(\eta)$), [Received power](#received-power) ($R(\eta)$), [Atmospheric loss](#atmospheric-loss) ($R(\eta)$), [Range gate](#range-gate) ($R_{min},\ R_{max}$), [Pulse support](#pulse-support) ($R(\eta)$)
+- **To:** [Point-target echo](#point-target-echo) ($R(\eta)$), [Received power](#received-power) ($R(\eta)$), [Atmospheric loss](#atmospheric-loss) ($R(\eta)$), [Range gate](#range-gate) ($R_{min},\ R_{max}$), [Pulse support](#pulse-support) ($R(\eta)$), [Pulse interpolation](#pulse-interpolation) ($R_n$), [Coherent pulse sum](#coherent-pulse-sum) ($R_n$)
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track), [Stop-and-go](#stop-and-go)
 - **Review:** unreviewed
 
@@ -2899,7 +2928,7 @@ $$
 | $R_0$ | slant range at closest approach (m) |
 
 - **From:** [Velocity](#velocity) ($V_r$), [Squint](#squint) ($\theta_{r,c}$), [Wavelength](#wavelength) ($\lambda$), [Closest-approach range](#closest-approach-range) ($R_0$), [Slant range of delay](#slant-range-of-delay) ($R_0 = c\tau/2$) [Azimuth reference range: Per range bin; Squint correction: Off (RDA)]
-- **To:** [Azimuth matched filter](#azimuth-matched-filter) ($K_a(R_0)$)
+- **To:** [Coherent pulse sum](#coherent-pulse-sum) ($K_a$), [Azimuth matched filter](#azimuth-matched-filter) ($K_a(R_0)$)
 - **Review:** unreviewed
 
 #### Exposure time
@@ -4086,7 +4115,7 @@ $$
 | $f_s$ | sampling rate (Hz) |
 
 - **From:** [Range filtering](#range-filtering) ($S_{rc}$) [Squint correction: Off (RDA)], [Range walk correction](#range-walk-correction) ($S_w$), [Padded length](#padded-length) ($N$), [Sampling rate](#sampling-rate) ($f_s$)
-- **To:** [Azimuth FFT](#azimuth-fft) ($s_{rc}(\tau, \eta)$)
+- **To:** [Azimuth FFT](#azimuth-fft) ($s_{rc}(\tau, \eta)$), [Pulse interpolation](#pulse-interpolation) ($s_{rc}(\tau, \eta)$)
 - **Review:** unreviewed
 
 ### Azimuth processing nodes
@@ -4426,6 +4455,63 @@ $$
 
 - **From:** [Azimuth filtering](#azimuth-filtering) ($S_{ac}(\tau, f_\eta)$), [Padded length](#padded-length) ($N$), [Doppler centre bin](#doppler-centre-bin) ($k_c$), [PRF](#prf) ($\mathrm{PRF}$)
 - **To:** [Peak index](#peak-index) ($s(\tau, \eta)$), [Azimuth demodulation](#azimuth-demodulation) ($s(\eta_n, \tau)$), [Noise floor](#noise-floor) ($s_k$)
+- **Review:** unreviewed
+
+#### Pulse interpolation
+
+Primitive `sinc_interpolate_at` · group processing · code `sar_sim.primitives.processing.backprojection.sinc_interpolate_at` · reference: none
+
+Reads every range-compressed pulse at the fractional sample of $2R_n/c$, without an FFT.
+
+Function: Read row ``k`` of ``lines`` at the fractional columns ``positions[k]``, Kaiser-sinc kernel.
+
+$$
+y[k,p] = \sum_{i=0}^{L-1} x[k, n+i]\, h(u_{kp} - n - i),\quad n = \lfloor u_{kp} \rfloor - \tfrac{L}{2} + 1
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $y$ | interpolated sample |
+| $x$ | input line (0 outside) |
+| $k$ | row of the input |
+| $p$ | output position index |
+| $u_{kp}$ | fractional position to read (samples) |
+| $n$ | first tap sample |
+| $L$ | number of taps |
+| $i$ | tap index |
+| $h$ | interpolation kernel (unit gain Kaiser-sinc) |
+| $\beta$ | Kaiser roll-off of the kernel window |
+
+- **From:** [Range IFFT](#range-ifft) ($s_{rc}(\tau, \eta)$), [Range equation](#range-equation) ($R_n$)
+- **To:** [Coherent pulse sum](#coherent-pulse-sum) ($g_n(2R_n/c)$)
+- **Notes:** [Sinc interpolator](#sinc-interpolator)
+- **Review:** unreviewed
+
+#### Coherent pulse sum
+
+Primitive `backprojection_sum` · group processing · code `sar_sim.primitives.processing.backprojection.backprojection_sum` · reference: Duersch & Long 2015, eq. (22)
+
+Adds the windowed pulses of one pixel with the carrier phase of their range removed.
+
+Function: Coherent sum over the pulses (axis 0): ``gain * sum_n w_n g_n exp(+j 4 pi R_n / lambda)``.
+
+$$
+I_p = G \sum_{n} w_{np}\, g_n\!\left(\tfrac{2R_{np}}{c}\right) e^{+j\frac{4\pi}{\lambda}R_{np}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $I_p$ | image pixel p |
+| $G$ | gain, sqrt(K_a) / PRF |
+| $n$ | pulse |
+| $p$ | pixel |
+| $w_{np}$ | window weight of pulse n at pixel p |
+| $g_n$ | range-compressed pulse n |
+| $R_{np}$ | antenna-to-pixel range (m) |
+| $\lambda$ | wavelength (m) |
+| $c$ | speed of light (m/s) |
+
+- **From:** [Pulse interpolation](#pulse-interpolation) ($g_n(2R_n/c)$), [Range equation](#range-equation) ($R_n$), [Wavelength](#wavelength) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($K_a$)
 - **Review:** unreviewed
 
 ### Quality nodes
@@ -5030,7 +5116,7 @@ The ground is the plane $z = 0$ and the platform flies a straight line at consta
 
 Nodes: [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Closest range](#closest-range), [Platform position](#platform-position), [Nadir point](#nadir-point), [Footprint](#footprint), [Beam angles](#beam-angles), [Range equation](#range-equation), [Range walk correction](#range-walk-correction), [Residual range migration](#residual-range-migration), [Exact azimuth filter](#exact-azimuth-filter), [Ground-range resolution](#ground-range-resolution).
 
-Chapters: 5. Geometry and platform, 6. Resolution and synthetic aperture, 14. Squint correction.
+Chapters: 5. Geometry and platform, 6. Resolution and synthetic aperture, 13. Squint correction.
 
 #### Main lobe only
 
@@ -5094,7 +5180,7 @@ The transmitted chirp is unweighted; the window sits only in the matched filter.
 
 Nodes: [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Replica matched filter](#replica-matched-filter), [Analytic matched filter](#analytic-matched-filter), [Range filtering](#range-filtering), [IRW broadening](#irw-broadening).
 
-Chapters: 2. Pulse compression, 11. Range correlation, 13. Range matched filter.
+Chapters: 2. Pulse compression, 12. Range matched filter, 20. Range correlation.
 
 #### Main-lobe region
 
@@ -5102,7 +5188,7 @@ The quality metrics are measured on $M$ samples around the peak, interpolated $U
 
 Nodes: [Interpolated chip](#interpolated-chip), [IRW](#irw), [PSLR](#pslr), [ISLR](#islr), [2D interpolated chip](#2d-interpolated-chip), [2D ISLR](#2d-islr).
 
-Chapters: 2. Pulse compression, 21. Point-target analysis.
+Chapters: 2. Pulse compression, 22. Point-target analysis.
 
 #### Quadratic phase error model
 
@@ -5150,7 +5236,7 @@ Neither RDA applies a secondary range compression (SRC): the range-azimuth coupl
 
 Nodes: [Range filtering](#range-filtering), [Range cell migration](#range-cell-migration).
 
-Chapters: 11. Range correlation, 13. Range matched filter, 17. RCMC.
+Chapters: 12. Range matched filter, 16. RCMC, 20. Range correlation.
 
 #### Parabolic range migration
 
@@ -5158,7 +5244,7 @@ The RDA corrects $\Delta R(f_\eta) = \lambda^2 R_0 f_\eta^2/(8V_r^2)$, the parab
 
 Nodes: [Range cell migration](#range-cell-migration).
 
-Chapters: 17. RCMC.
+Chapters: 16. RCMC.
 
 #### Azimuth filter from the FM rate
 
@@ -5166,7 +5252,7 @@ The RDA's azimuth filter $\exp\{-j\pi f_\eta^2/K_a\}$ is the stationary-phase sp
 
 Nodes: [Azimuth matched filter](#azimuth-matched-filter).
 
-Chapters: 18. Azimuth matched filter, 20. Azimuth correlation.
+Chapters: 17. Azimuth matched filter, 19. Azimuth correlation.
 
 #### Doppler parameters from the geometry
 
@@ -5174,15 +5260,15 @@ The Doppler centroid $f_{\eta c}$ and the FM rate $K_a$ are computed from the sc
 
 Nodes: [Doppler centre bin](#doppler-centre-bin), [Doppler band](#doppler-band), [Azimuth matched filter](#azimuth-matched-filter).
 
-Chapters: 16. Azimuth FFT, 18. Azimuth matched filter, 20. Azimuth correlation.
+Chapters: 15. Azimuth FFT, 17. Azimuth matched filter, 19. Azimuth correlation, 21. Back-projection.
 
 #### Sinc interpolator
 
 RCMC reads each range line at $\tau + 2\Delta R/c$ with an 8-tap sinc kernel tapered by a Kaiser window ($\beta = 2.5$) and normalised to unit gain; samples outside the range gate count as zero. Its small loss is not in the expected SNR.
 
-Nodes: [Sinc interpolation](#sinc-interpolation).
+Nodes: [Sinc interpolation](#sinc-interpolation), [Pulse interpolation](#pulse-interpolation).
 
-Chapters: 17. RCMC.
+Chapters: 16. RCMC.
 
 #### Processed Doppler band
 
@@ -5190,7 +5276,7 @@ The azimuth window spans $f_{\eta c} \pm \Delta f_{dop}/2$, the 3 dB Doppler ban
 
 Nodes: [Doppler band](#doppler-band).
 
-Chapters: 18. Azimuth matched filter.
+Chapters: 17. Azimuth matched filter.
 
 #### Squint-corrected geometry
 
@@ -5198,7 +5284,7 @@ After the Squint correction each range column's $R_0$ is mapped back assuming it
 
 Nodes: [Range walk correction](#range-walk-correction), [Corrected column range](#corrected-column-range), [Corrected focus position](#corrected-focus-position), [Geometric error](#geometric-error).
 
-Chapters: 14. Squint correction.
+Chapters: 13. Squint correction.
 
 #### Same as Signal
 
@@ -5206,7 +5292,7 @@ Range matched filter follows Signal's window and matched filter, and Azimuth mat
 
 Nodes: [Replica matched filter](#replica-matched-filter), [Analytic matched filter](#analytic-matched-filter), [Range filtering](#range-filtering), [Doppler band](#doppler-band).
 
-Chapters: 11. Range correlation, 13. Range matched filter, 18. Azimuth matched filter, 20. Azimuth correlation.
+Chapters: 12. Range matched filter, 17. Azimuth matched filter, 19. Azimuth correlation, 20. Range correlation, 21. Back-projection.
 
 #### Noise floor estimate
 
@@ -5214,7 +5300,7 @@ The noise floor is $\mathrm{median}|s|^2/\ln 2$ over $\pm 64$ samples per axis a
 
 Nodes: [Noise floor](#noise-floor).
 
-Chapters: 21. Point-target analysis.
+Chapters: 22. Point-target analysis.
 
 #### Zero padding
 
@@ -5222,7 +5308,7 @@ The Range and Azimuth FFT blocks pad every line to $N \ge 2n$ by default, so the
 
 Nodes: [Padded length](#padded-length), [Range FFT](#range-fft), [Azimuth FFT](#azimuth-fft).
 
-Chapters: 12. Range FFT, 16. Azimuth FFT.
+Chapters: 11. Range FFT, 15. Azimuth FFT.
 
 #### Expected image SNR
 
@@ -5230,7 +5316,7 @@ The 2D analysis compares the measured SNR with $\mathrm{SNR}_{exp} = \mathrm{SNR
 
 Nodes: [Matched-filter SNR loss](#matched-filter-snr-loss), [Measured image SNR](#measured-image-snr).
 
-Chapters: 21. Point-target analysis.
+Chapters: 22. Point-target analysis.
 
 ### Constraints
 
@@ -5272,7 +5358,7 @@ The PRF (or $\mathrm{PRF}/k$ after a presum) must exceed the Doppler bandwidth, 
 
 Nodes: [PRF](#prf), [Doppler bandwidth](#doppler-bandwidth), [Azimuth oversampling](#azimuth-oversampling), [Presum filter](#presum-filter), [Doppler centre bin](#doppler-centre-bin).
 
-Chapters: 7. PRF and timing, 10. Presum, 16. Azimuth FFT.
+Chapters: 7. PRF and timing, 10. Presum, 15. Azimuth FFT.
 
 #### Element spacing below a wavelength
 
@@ -5304,11 +5390,11 @@ The 2D analysis looks for each target's peak within 32 samples of its expected p
 
 Nodes: [Sample index](#sample-index), [Peak index](#peak-index).
 
-Chapters: 21. Point-target analysis.
+Chapters: 22. Point-target analysis.
 
 ## Review status
 
-4 ok, 0 issue, 170 unreviewed, of 174 nodes.
+4 ok, 0 issue, 172 unreviewed, of 176 nodes.
 
 | Node | Status | Date | Note |
 | --- | --- | --- | --- |

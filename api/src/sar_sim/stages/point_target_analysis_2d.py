@@ -125,7 +125,7 @@ def _metric(fn: Callable[..., float], *args: Any) -> float | None:
         return None
 
 
-def _cell(
+def target_cell(
     target: PointTarget,
     data: ProcessingData,
     scene_ground_range: float,
@@ -134,7 +134,7 @@ def _cell(
     squint: float,
     scene_closest_range: float,
 ) -> tuple[float, float, int, int]:
-    """Expected focus (x, R) of a target and its nearest image cell (row, column)."""
+    """Expected focus (x, R) of a target and its nearest image cell (row, column); helper."""
     x, y = (
         float(v)
         for v in target_position(target.along_track, target.cross_track, scene_ground_range)[:2]
@@ -514,7 +514,9 @@ def point_target_analysis_2d(
     scene_ground_range = ground_range(altitude, look_angle)
     scene_closest_range = closest_approach_range(altitude, look_angle)
     cells = [
-        _cell(target, data, scene_ground_range, altitude, velocity, squint, scene_closest_range)
+        target_cell(
+            target, data, scene_ground_range, altitude, velocity, squint, scene_closest_range
+        )
         for target in targets
     ]
     quality = tuple(

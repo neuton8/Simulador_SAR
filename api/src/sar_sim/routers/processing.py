@@ -16,6 +16,7 @@ from sar_sim.core.machine import Limits, disk_free, read_machine
 from sar_sim.primitives.processing.presum import presum_window
 from sar_sim.render.views import render_analysis, render_image, render_node_view
 from sar_sim.schemas.processing import (
+    BackprojectionNode,
     ImageOut,
     ImageRequest,
     JobOut,
@@ -62,6 +63,16 @@ def _raw_samples(grid: RawDataGrid, presum: int) -> int:
         else grid.num_pulses
     )
     return max(count, 0) * grid.num_samples
+
+
+def _background_reason(request: ProcessingRequest, grid: RawDataGrid, limits: Limits) -> str | None:
+    """Why the graph runs as a background job: ``"samples"`` (the Raw data output is over the
+    live cap), ``"full_backprojection"`` (a Back-projection node sums the full image), or None."""
+    if _raw_samples(grid, _source(request).presum) > limits.live_samples:
+        return "samples"
+    if any(isinstance(n, BackprojectionNode) and n.region == "full" for n in request.nodes):
+        return "full_backprojection"
+    return None
 
 
 def _source(request: ProcessingRequest) -> RawDataNode:
@@ -142,7 +153,8 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
     raw_samples = _raw_samples(grid, _source(request).presum)
-    mode = "background" if raw_samples > limits.live_samples else "live"
+    reason = _background_reason(request, grid, limits)
+    mode = "background" if reason else "live"
 
     results: dict[str, NodeResultOut] = {}
     if mode == "background":
@@ -184,6 +196,7 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
         sampling_rate=scenario.chirp.sampling_rate,
         noise_power=grid.noise_power,
         mode=mode,
+        background_reason=reason,
         request_key=request_key(request),
         raw_samples=raw_samples,
         live_limit=limits.live_samples,
@@ -205,7 +218,7 @@ def node_image(request: ImageRequest) -> ImageOut:
         raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
     grid = raw_data_grid(**scenario_groups(request.scenario))
     limits = current_limits(NODE_STORE)
-    if _raw_samples(grid, _source(request).presum) > limits.live_samples:
+    if _background_reason(request, grid, limits) is not None:
         if request.rows is not None or request.cols is not None:
             raise ValueError("Zoom is not available for background results.")
         if request.component == "magnitude":
@@ -245,7 +258,7 @@ def start_job(request: ProcessingRequest) -> JobOut:
     graph_order(request)
     grid = raw_data_grid(**scenario_groups(request.scenario))
     limits = current_limits(NODE_STORE)
-    if _raw_samples(grid, _source(request).presum) <= limits.live_samples:
+    if _background_reason(request, grid, limits) is None:
         raise ValueError(
             f"This graph fits the live cap of {limits.live_samples} samples; it runs live."
         )

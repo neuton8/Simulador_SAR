@@ -1344,6 +1344,21 @@ AZIMUTH_PROCESSING_NODES: tuple[Node, ...] = (
         node_id="inverse_fourier_transform_axis.azimuth",
         stage="azimuth_ifft",
     ),
+    primitive_node(
+        "sinc_interpolate_at",
+        "Pulse interpolation",
+        "azimuth_processing",
+        13,
+        r"Reads every range-compressed pulse at the fractional sample of $2R_n/c$, without an FFT.",
+        notes=("sinc_interpolator",),
+    ),
+    primitive_node(
+        "backprojection_sum",
+        "Coherent pulse sum",
+        "azimuth_processing",
+        14,
+        r"Adds the windowed pulses of one pixel with the carrier phase of their range removed.",
+    ),
 )
 
 QUALITY_NODES: tuple[Node, ...] = (
@@ -2012,6 +2027,13 @@ EDGES: tuple[Edge, ...] = (
     Edge("input.sampling_rate", "migration_samples", r"f_s"),
     Edge("fourier_transform_axis.azimuth", "sinc_interpolation", r"S(\tau, f_\eta)"),
     Edge("migration_samples", "sinc_interpolation", r"\Delta n"),
+    # Back-projection
+    Edge("inverse_fourier_transform_axis.range", "sinc_interpolate_at", r"s_{rc}(\tau, \eta)"),
+    Edge("range_equation", "sinc_interpolate_at", r"R_n"),
+    Edge("sinc_interpolate_at", "backprojection_sum", r"g_n(2R_n/c)"),
+    Edge("range_equation", "backprojection_sum", r"R_n"),
+    Edge("wavelength", "backprojection_sum", r"\lambda"),
+    Edge("azimuth_fm_rate", "backprojection_sum", r"K_a"),
     # Azimuth matched filter
     Edge("rectangular_window", "step.doppler_band", r"w", branches=(AZ_RECTANGULAR_WINDOW,)),
     Edge("kaiser_window", "step.doppler_band", r"w", branches=(AZ_KAISER_WINDOW,)),

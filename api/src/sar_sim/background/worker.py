@@ -134,6 +134,20 @@ def _run_node(
             report = meta.function(store.open_matrix(parent_key), **kwargs)
             store.save(key, {"analysis.json": render_analysis(report).model_dump_json()})
             return
+        if meta.chunk == "matrix":  # the block gets the whole parent and fills the output itself
+            assert parent_key is not None
+            parent = store.open_matrix(parent_key)
+            rows, cols = parent.data.shape
+            _check_disk(store.root, meta.title, rows, cols)
+            reporter.progress(0.0)
+            result = meta.function(parent, **kwargs, progress=reporter.progress)
+            writer = store.begin(key)
+            out = writer.open_matrix(result.data.shape, False)
+            out[:] = result.data
+            _store_views(writer, spec, replace(result, data=out))
+            writer.commit()
+            writer = None
+            return
         axis = meta.chunk
         if parent_key is None:
             first_out, count = raw_output_rows(
@@ -205,7 +219,9 @@ def run_job(request_json: str, root: str, status_path: str, job_id: str, limits_
     exception ends the job with state ``error``. A source runs ``run_chunked`` over output
     rows. A rows/columns block opens its parent with ``store.open_matrix``; if the parent's
     order differs from the block's axis it uses ``turned_copy`` into ``store.scratch`` (deleted
-    when the node ends). A ``whole`` block (sink) gets the parent memmap directly. Before
+    when the node ends). A ``whole`` block (sink) gets the parent memmap directly; a ``matrix``
+    block gets it too, is given ``progress=`` and returns a whole matrix that is written to the
+    store. Before
     opening an output, ``disk_free(root) < 1.1 * rows * cols * 8`` (rows/cols estimated as the
     input's, doubled along the transform axis for FFT blocks with ``zero_padding``) fails the
     node with ``Not enough disk space for <title>: needs <x> GiB, <y> GiB free.``; an

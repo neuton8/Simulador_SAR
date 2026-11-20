@@ -248,6 +248,54 @@ def test_azimuth_correlation_refuses_squint_corrected_data():
     assert "squint-corrected" in last["error"]
 
 
+SQUINT_THEN_BACKPROJECTION = [
+    {"id": "raw", "block": "raw_data"},
+    {"id": "rf", "block": "range_fft", "input": "raw"},
+    {"id": "rc", "block": "range_compression", "input": "rf"},
+    {"id": "sq", "block": "squint_correction", "input": "rc"},
+    {"id": "ri", "block": "range_ifft", "input": "sq"},
+    {"id": "bp", "block": "backprojection", "input": "ri"},
+    {"id": "pta", "block": "point_target_analysis_2d", "input": "bp"},
+]
+
+
+def _backprojection_graph(region):
+    return [
+        {"id": "raw", "block": "raw_data"},
+        {"id": "rcorr", "block": "range_correlation", "input": "raw"},
+        {"id": "bp", "block": "backprojection", "input": "rcorr", "region": region},
+    ]
+
+
+@pytest.mark.slow
+def test_backprojection_refuses_squint_corrected_data():
+    response = _run(SQUINT_THEN_BACKPROJECTION)
+    assert response.status_code == 200
+    nodes = _by_id(response)
+    assert nodes["bp"]["status"] == "error"
+    assert "backprojection" in nodes["bp"]["error"]
+    assert "squint-corrected" in nodes["bp"]["error"]
+    assert nodes["pta"]["status"] == "blocked"
+
+
+def test_full_backprojection_runs_in_background():
+    response = _run(_backprojection_graph("full"))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "background"
+    assert body["background_reason"] == "full_backprojection"
+    assert _by_id(response)["bp"]["status"] == "pending"
+
+
+@pytest.mark.slow
+def test_targets_backprojection_runs_live():
+    response = _run(_backprojection_graph("targets"))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "live"
+    assert body["background_reason"] is None
+
+
 class TestPhasedArray:
     def test_analysis_follows_the_measured_beam(self):
         scenario = {**SCENARIO, "beam_pattern": "array", "array": TAYLOR}
@@ -496,7 +544,7 @@ class TestSchemaMatchesRegistry:
         for meta in list_blocks():
             fields = set(models[meta.name].model_fields) - {"id", "block", "input"}
             parameters = set(inspect.signature(meta.function).parameters)
-            parameters -= {"data"} | set(meta.scenario)
+            parameters -= {"data", "progress"} | set(meta.scenario)
             assert fields == parameters, meta.name
 
     def test_groups_lead_the_block_signature(self):

@@ -36,7 +36,9 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
   return (
     <GlassPanel radius={16} className="space-y-2 px-4 py-3 text-sm">
       <p className="text-xs text-[var(--color-muted)]">
-        Background mode · {formatSamples(out.raw_samples)} samples, over the live cap of {formatSamples(out.live_limit)}:
+        {out.background_reason === "full_backprojection"
+          ? "Background mode · Back-projection on the full image always runs as a job:"
+          : `Background mode · ${formatSamples(out.raw_samples)} samples, over the live cap of ${formatSamples(out.live_limit)}:`}{" "}
         the graph runs only when you press Run, and its views are static.
       </p>
       {machine && (

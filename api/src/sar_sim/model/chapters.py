@@ -381,6 +381,16 @@ BLOCK_STORIES: dict[str, BlockStory] = {
         ),
         ("azimuth_filter_fm_rate", "same_as_signal", "known_doppler"),
     ),
+    "backprojection": BlockStory(
+        (
+            r"Choose the window (by default Signal's), the region and the patch size. Every "
+            r"pixel sums the pulses of its exposure $T_a$, each read at the exact range $R_n$ "
+            r"with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC and no "
+            r"parabolic approximation. Target patches take seconds; the full image always runs "
+            r"as a background job. Squint-corrected data are refused."
+        ),
+        ("same_as_signal", "known_doppler"),
+    ),
     "point_target_analysis_2d": BlockStory(
         (
             r"Choose the chip size, the interpolation factor and the main-lobe width of the 2D "

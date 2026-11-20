@@ -136,6 +136,22 @@ class AzimuthCorrelationNode(BaseModel, frozen=True):
     replica: AzimuthReplica = "parabolic"
 
 
+class BackprojectionNode(BaseModel, frozen=True):
+    """Time-domain back-projection of range-compressed data: no FFT, exact range history."""
+
+    id: NodeId
+    block: Literal["backprojection"]
+    input: NodeId
+    window: WindowName = "kaiser"
+    kaiser_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+    taylor_nbar: int = Field(4, ge=1, le=20)
+    taylor_sidelobe_level: float = Field(30.0, gt=0, le=120, allow_inf_nan=False)
+    region: Literal["targets", "full"] = "targets"
+    patch_size: int = Field(128, ge=16, le=512)
+    interpolation_taps: int = Field(8, ge=2, le=16, multiple_of=2)
+    interpolation_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+
+
 class PointTargetAnalysis2dNode(BaseModel, frozen=True):
     """Quality of every focused point target (a sink: nothing reads it)."""
 
@@ -159,6 +175,7 @@ ProcessingNode = Annotated[
     | RcmcNode
     | AzimuthCompressionNode
     | AzimuthCorrelationNode
+    | BackprojectionNode
     | PointTargetAnalysis2dNode,
     Field(discriminator="block"),
 ]
@@ -326,6 +343,9 @@ class ProcessingOut(BaseModel):
     sampling_rate: float
     noise_power: float | None  # W, N = k T_sys B (radar_equation); None in normalized
     mode: Literal["live", "background"]  # background: over live_limit, nothing computed here
+    # Why the graph is a background job: "samples" = the raw data are over live_limit,
+    # "full_backprojection" = a Back-projection node has region "full"; None in live mode.
+    background_reason: Literal["samples", "full_backprojection"] | None = None
     request_key: str  # sha256 of the request; a job with the same key ran this graph
     raw_samples: int  # samples of the Raw data output (after presum)
     live_limit: int

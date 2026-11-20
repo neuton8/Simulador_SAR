@@ -30,6 +30,7 @@ const IMAGE_CAPTION: Record<string, string> = {
   rcmc: "Migration removed: curves straightened into vertical lines",
   azimuth_compression: "Azimuth matched filter applied in the range-Doppler domain",
   azimuth_correlation: "Every range column correlated with its azimuth replica: the focused image",
+  backprojection: "Every pixel summed over its exposure at the exact range: the focused image (no FFT)",
   azimuth_ifft: "Back in slow time: the focused image",
 };
 

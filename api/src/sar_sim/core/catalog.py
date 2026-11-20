@@ -22,6 +22,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.processing.correlation",
     "sar_sim.primitives.processing.transforms",
     "sar_sim.primitives.processing.rcmc",
+    "sar_sim.primitives.processing.backprojection",
     "sar_sim.primitives.processing.presum",
     "sar_sim.primitives.processing.squint",
     "sar_sim.primitives.processing.snr_loss",
@@ -45,8 +46,10 @@ MODULES: tuple[str, ...] = (
     "sar_sim.stages.rcmc",
     "sar_sim.stages.azimuth_compression",
     "sar_sim.stages.azimuth_correlation",
+    "sar_sim.stages.backprojection",
     "sar_sim.stages.point_target_analysis_2d",
     "sar_sim.pipelines.rda",
+    "sar_sim.pipelines.backprojection",
 )
 
 

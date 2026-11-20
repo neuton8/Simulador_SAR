@@ -182,6 +182,7 @@ class TestCatalogBlocks:
             "rcmc",
             "azimuth_compression",
             "azimuth_correlation",
+            "backprojection",
             "point_target_analysis_2d",
         }
         assert by_name["raw_data"].accepts is None
@@ -215,6 +216,7 @@ class TestCatalogBlocks:
             "rcmc": "rows",
             "azimuth_compression": "rows",
             "azimuth_correlation": "columns",
+            "backprojection": "matrix",
             "point_target_analysis_2d": "whole",
         }
 

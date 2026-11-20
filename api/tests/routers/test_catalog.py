@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 139
+    assert len(data["primitives"]) == 141
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -30,6 +30,7 @@ def test_catalog_contents():
         "rcmc",
         "azimuth_compression",
         "azimuth_correlation",
+        "backprojection",
         "point_target_analysis_2d",
     }
 
@@ -74,6 +75,7 @@ def test_raw_data_steps():
         "azimuth_compression",
         "range_correlation",
         "azimuth_correlation",
+        "backprojection",
         "point_target_analysis_2d",
     }
     assert all(
@@ -99,6 +101,7 @@ def test_blocks():
         "rcmc",
         "azimuth_compression",
         "azimuth_correlation",
+        "backprojection",
         "point_target_analysis_2d",
     }
     assert blocks["rcmc"]["accepts"] == {"range": "time", "azimuth": "frequency"}
@@ -116,8 +119,13 @@ def test_blocks():
 
 def test_pipelines():
     data = client.get("/catalog").json()
-    assert [p["name"] for p in data["pipelines"]] == ["rda", "rda_squint", "rda_time"]
-    rda = data["pipelines"][0]
+    assert [p["name"] for p in data["pipelines"]] == [
+        "backprojection",
+        "rda",
+        "rda_squint",
+        "rda_time",
+    ]
+    rda = data["pipelines"][1]
     assert rda["blocks"] == [
         "range_fft",
         "range_compression",
@@ -129,8 +137,9 @@ def test_pipelines():
     ]
     assert rda["accepts"] == rda["produces"] == {"range": "time", "azimuth": "time"}
     assert set(rda["blocks"]) <= {b["name"] for b in data["blocks"]}
-    assert data["pipelines"][1]["blocks"] == list(RDA_SQUINT_BLOCKS)
-    assert data["pipelines"][2]["blocks"] == list(RDA_TIME_BLOCKS)
+    assert data["pipelines"][0]["blocks"] == ["range_correlation", "backprojection"]
+    assert data["pipelines"][2]["blocks"] == list(RDA_SQUINT_BLOCKS)
+    assert data["pipelines"][3]["blocks"] == list(RDA_TIME_BLOCKS)
 
 
 def test_raw_data_source_steps():
@@ -163,9 +172,9 @@ def test_model_in_catalog():
     assert len(model["lanes"]) == 10
     assert len(model["branches"]) == 11
     assert len(model["notes"]) == 37
-    assert len(model["nodes"]) == 174
-    assert len(model["edges"]) == 487
-    assert len(model["chapters"]) == 21
+    assert len(model["nodes"]) == 176
+    assert len(model["edges"]) == 493
+    assert len(model["chapters"]) == 22
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]
     assert chirp["kind"] == "primitive"

@@ -17,6 +17,21 @@ import {
 const BLOCKS = Object.keys(DEFAULT_PARAMS) as BlockName[];
 
 describe("newInstance", () => {
+  it("gives back-projection its defaults and follows the Signal window", () => {
+    const instance = newInstance("backprojection");
+    expect(instance.params).toEqual({
+      window: "kaiser",
+      kaiser_beta: 2.5,
+      taylor_nbar: 4,
+      taylor_sidelobe_level: 30,
+      region: "targets",
+      patch_size: 128,
+      interpolation_taps: 8,
+      interpolation_beta: 2.5,
+    });
+    expect(instance.followSignal).toBe(true);
+  });
+
   it("copies the default params of a block", () => {
     const instance = newInstance("range_compression");
     expect(instance.params).toEqual(DEFAULT_PARAMS.range_compression);
@@ -70,6 +85,15 @@ describe("linkedValues", () => {
       taylor_nbar: 4,
       taylor_sidelobe_level: 30,
     });
+  });
+
+  it("returns the window keys of back-projection", () => {
+    expect(Object.keys(linkedValues("backprojection", S))).toEqual([
+      "window",
+      "kaiser_beta",
+      "taylor_nbar",
+      "taylor_sidelobe_level",
+    ]);
   });
 
   it("includes the filter design for the range matched filter", () => {

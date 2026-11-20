@@ -735,6 +735,97 @@
         "title": "AzimuthIfftNode",
         "type": "object"
       },
+      "BackprojectionNode": {
+        "description": "Time-domain back-projection of range-compressed data: no FFT, exact range history.",
+        "properties": {
+          "block": {
+            "const": "backprojection",
+            "title": "Block",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Input",
+            "type": "string"
+          },
+          "interpolation_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Interpolation Beta",
+            "type": "number"
+          },
+          "interpolation_taps": {
+            "default": 8,
+            "maximum": 16.0,
+            "minimum": 2.0,
+            "multipleOf": 2.0,
+            "title": "Interpolation Taps",
+            "type": "integer"
+          },
+          "kaiser_beta": {
+            "default": 2.5,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Kaiser Beta",
+            "type": "number"
+          },
+          "patch_size": {
+            "default": 128,
+            "maximum": 512.0,
+            "minimum": 16.0,
+            "title": "Patch Size",
+            "type": "integer"
+          },
+          "region": {
+            "default": "targets",
+            "enum": [
+              "targets",
+              "full"
+            ],
+            "title": "Region",
+            "type": "string"
+          },
+          "taylor_nbar": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Taylor Nbar",
+            "type": "integer"
+          },
+          "taylor_sidelobe_level": {
+            "default": 30.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Taylor Sidelobe Level",
+            "type": "number"
+          },
+          "window": {
+            "default": "kaiser",
+            "enum": [
+              "rectangular",
+              "kaiser",
+              "hamming",
+              "hann",
+              "taylor"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "input"
+        ],
+        "title": "BackprojectionNode",
+        "type": "object"
+      },
       "BlockOut": {
         "description": "A processing block: the domains it accepts and produces and its explaining stage.",
         "properties": {
@@ -1287,6 +1378,7 @@
                   "azimuth_correlation": "#/components/schemas/AzimuthCorrelationNode",
                   "azimuth_fft": "#/components/schemas/AzimuthFftNode",
                   "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
+                  "backprojection": "#/components/schemas/BackprojectionNode",
                   "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
                   "range_compression": "#/components/schemas/RangeCompressionNode",
                   "range_correlation": "#/components/schemas/RangeCorrelationNode",
@@ -1331,6 +1423,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AzimuthCorrelationNode"
+                },
+                {
+                  "$ref": "#/components/schemas/BackprojectionNode"
                 },
                 {
                   "$ref": "#/components/schemas/PointTargetAnalysis2dNode"
@@ -3026,6 +3121,21 @@
             "title": "Background Limit",
             "type": "integer"
           },
+          "background_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "samples",
+                  "full_backprojection"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Reason"
+          },
           "first_pulse": {
             "title": "First Pulse",
             "type": "integer"
@@ -3126,6 +3236,7 @@
                   "azimuth_correlation": "#/components/schemas/AzimuthCorrelationNode",
                   "azimuth_fft": "#/components/schemas/AzimuthFftNode",
                   "azimuth_ifft": "#/components/schemas/AzimuthIfftNode",
+                  "backprojection": "#/components/schemas/BackprojectionNode",
                   "point_target_analysis_2d": "#/components/schemas/PointTargetAnalysis2dNode",
                   "range_compression": "#/components/schemas/RangeCompressionNode",
                   "range_correlation": "#/components/schemas/RangeCorrelationNode",
@@ -3170,6 +3281,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AzimuthCorrelationNode"
+                },
+                {
+                  "$ref": "#/components/schemas/BackprojectionNode"
                 },
                 {
                   "$ref": "#/components/schemas/PointTargetAnalysis2dNode"

@@ -11,6 +11,7 @@ from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
 from sar_sim.core.scenario import Antenna, Platform
 from sar_sim.primitives.echo.antenna import (
+    PlaneBeam,
     azimuth_beam,
     evaluate_plane,
     sinc_beam_pattern,
@@ -51,7 +52,7 @@ from sar_sim.primitives.signal.window import (
 from sar_sim.stages.rcmc import bin_closest_ranges
 
 
-def _aperture(
+def azimuth_aperture(
     closest_range: float,
     wavelength: float,
     velocity: float,
@@ -61,7 +62,11 @@ def _aperture(
     window: str,
     window_args: Mapping[str, Any],
 ) -> tuple[float, float, np.ndarray, np.ndarray, np.ndarray]:
-    """K_a, eta_c, lags, eta and window weights of the replica of one closest range; helper."""
+    """K_a, eta_c, lags, eta and window weights of the replica of one closest range.
+
+    The lags are integer pulse offsets from the zero-Doppler time of the pixel, centred on the
+    beam-centre crossing ``eta_c``; ``eta = lags / prf`` and the weights follow ``window``.
+    """
     fm_rate = azimuth_fm_rate(velocity, squint, wavelength, closest_range)
     centre = beam_center_crossing_time(closest_range, squint, velocity)
     length = exposure_time(
@@ -71,6 +76,34 @@ def _aperture(
     eta = sample_times(lags, 0, prf)
     weights = evaluate_window(window, eta - centre, length, **window_args)
     return fm_rate, centre, lags, eta, weights
+
+
+def scene_centre_azimuth_loss(
+    platform: Platform,
+    wavelength: float,
+    azimuth: PlaneBeam,
+    prf: float,
+    window: str,
+    window_args: Mapping[str, Any],
+) -> float:
+    """SNR loss L_a (dB) of the window and the beam taper at the scene-centre closest range.
+
+    Also validates ``window`` (it evaluates the aperture once).
+    """
+    r_c = closest_approach_range(platform.altitude, platform.look_angle)
+    fm_c, centre_c, _, eta_c, weights_c = azimuth_aperture(
+        r_c,
+        wavelength,
+        platform.velocity,
+        platform.squint,
+        azimuth.equivalent_length,
+        prf,
+        window,
+        window_args,
+    )
+    offset = instantaneous_frequency(eta_c - centre_c, -fm_c)
+    angle = doppler_beam_angle(offset, wavelength, platform.velocity, platform.squint)
+    return matched_filter_snr_loss(two_way_pattern(evaluate_plane(azimuth, angle), 1.0), weights_c)
 
 
 @block(
@@ -291,20 +324,14 @@ def azimuth_correlation(
         "taylor_sidelobe_level": taylor_sidelobe_level,
     }
     # The SNR loss is taken at the scene-centre R0; this also validates the window.
-    r_c = closest_approach_range(altitude, look_angle)
-    fm_c, centre_c, _, eta_c, weights_c = _aperture(
-        r_c, lam, velocity, squint, az.equivalent_length, prf, window, window_args
-    )
-    offset = instantaneous_frequency(eta_c - centre_c, -fm_c)
-    angle = doppler_beam_angle(offset, lam, velocity, squint)
-    loss = matched_filter_snr_loss(two_way_pattern(evaluate_plane(az, angle), 1.0), weights_c)
+    loss = scene_centre_azimuth_loss(platform, lam, az, prf, window, window_args)
     r0 = bin_closest_ranges(data, reference_range, altitude, look_angle, squint)
     out = np.empty(data.data.shape, dtype=np.complex64)
     last_r: float | None = None
     last: tuple[np.ndarray, np.ndarray, int] | None = None
     for col, r in enumerate(r0):
         if last is None or float(r) != last_r:
-            fm, _, lags, eta, w = _aperture(
+            fm, _, lags, eta, w = azimuth_aperture(
                 float(r), lam, velocity, squint, az.equivalent_length, prf, window, window_args
             )
             rep = (

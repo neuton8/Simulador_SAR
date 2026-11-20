@@ -109,6 +109,29 @@ def migration_samples(range_migration: np.ndarray | float, sampling_rate: float)
     return 2 * migration * sampling_rate / SPEED_OF_LIGHT
 
 
+def sinc_kernel_table(taps: int, beta: float) -> np.ndarray:
+    """Kaiser-windowed sinc kernel at ``KERNEL_STEPS`` sub-sample positions, unit gain per row.
+
+    Parameters
+    ----------
+    taps : int
+        Kernel length L, even and >= 2 (validated by the callers).
+    beta : float
+        Kaiser roll-off, >= 0 (validated by the callers).
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(KERNEL_STEPS + 1, taps)``, float32; row ``q`` holds the L tap weights for a
+        fraction of ``q / KERNEL_STEPS`` of a sample.
+    """
+    half = taps // 2
+    fraction = np.arange(KERNEL_STEPS + 1) / KERNEL_STEPS
+    offsets = fraction[:, None] + (half - 1) - np.arange(taps)[None, :]
+    kernel = np.sinc(offsets) * kaiser_window(offsets, taps, beta)
+    return (kernel / kernel.sum(axis=1, keepdims=True)).astype(np.float32)
+
+
 @primitive(
     name="sinc_interpolation",
     group="processing",
@@ -183,10 +206,7 @@ def sinc_interpolation(
         raise ValueError(f"beta must be >= 0, got {beta}.")
     rows, n = x.shape
     half = taps // 2
-    fraction = np.arange(KERNEL_STEPS + 1) / KERNEL_STEPS
-    offsets = fraction[:, None] + (half - 1) - np.arange(taps)[None, :]
-    kernel = np.sinc(offsets) * kaiser_window(offsets, taps, beta)
-    table = (kernel / kernel.sum(axis=1, keepdims=True)).astype(np.float32)
+    table = sinc_kernel_table(taps, beta)
     padded = np.pad(x.astype(np.complex64), ((0, 0), (taps, taps)))
     out = np.empty((rows, n), dtype=np.complex64)
     columns = np.arange(n)
