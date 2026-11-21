@@ -84,9 +84,12 @@ export function onJobChange(listener: (job: JobOut) => void): () => void {
   };
 }
 
-/** Starts a job; its answer locks the scenario at once. Rejects with the API message (409 while one runs). */
-export async function startBackgroundJob(request: ProcessingRequest): Promise<void> {
-  set(await startJob(request));
+/**
+ * Starts a job; its answer locks the scenario at once. Rejects with the API message (409 while one runs).
+ * `fresh` makes the worker delete the graph's stored nodes except Raw data first.
+ */
+export async function startBackgroundJob(request: ProcessingRequest, fresh = false): Promise<void> {
+  set(await startJob(request, fresh));
   schedule();
 }
 

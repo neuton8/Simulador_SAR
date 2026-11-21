@@ -34,6 +34,7 @@ import {
   type XY,
 } from "@/lib/processing/graph";
 import { BLOCK_H, BLOCK_W, GROUP_H, GROUP_W, type Size } from "@/lib/processing/layout";
+import type { ApiNodeRef } from "@/lib/processing/timing";
 import type { ProcessingRun } from "@/lib/useProcessingRun";
 import { AlgorithmNode } from "./AlgorithmNode";
 import { BlockNode } from "./BlockNode";
@@ -46,6 +47,8 @@ export interface ProcessingCanvasProps {
   graph: ProcessingGraph;
   catalog: ProcessingCatalog | null;
   run: ProcessingRun;
+  /** The API nodes of the request, for the path totals on the cards. */
+  requestNodes: readonly ApiNodeRef[];
   connected: ReadonlySet<string>;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -61,6 +64,7 @@ function Canvas({
   graph,
   catalog,
   run,
+  requestNodes,
   connected,
   selectedId,
   onSelect,
@@ -92,8 +96,8 @@ function Canvas({
   }, [dragKey]);
 
   const nodes = useMemo(
-    () => toFlowNodes(graph, { catalog, run, connected, selectedId, measured, dragged, drag }),
-    [graph, catalog, run, connected, selectedId, measured, dragged, drag],
+    () => toFlowNodes(graph, { catalog, run, requestNodes, connected, selectedId, measured, dragged, drag }),
+    [graph, catalog, run, requestNodes, connected, selectedId, measured, dragged, drag],
   );
   const edges = useMemo(() => toFlowEdges(graph, selectedEdgeId, locked), [graph, selectedEdgeId, locked]);
 

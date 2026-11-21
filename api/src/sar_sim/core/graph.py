@@ -5,6 +5,7 @@ import json
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 
 from sar_sim.core.blocks import (
@@ -26,6 +27,14 @@ class NodeSpec:
     block: str
     input: str | None
     params: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class NodeTiming:
+    """Wall time of one block call and, for Back-projection, the pixels it summed."""
+
+    seconds: float
+    pixels_summed: int | None = None
 
 
 def order_graph(nodes: Sequence[NodeSpec]) -> list[NodeSpec]:
@@ -123,8 +132,17 @@ def evaluate(
     keys: Mapping[str, str],
     scenario: Mapping[str, Any],
     cache: LruCache,
+    *,
+    timings: dict[str, NodeTiming] | None = None,
+    fresh: bool = False,
 ) -> Any:
     """Evaluate a node, reusing cached results of it and of its ancestors.
+
+    ``timings`` (optional) receives, by node key, the wall time of every block call this
+    evaluation made (the block call only: lookups and ancestors' time are excluded, so a parent
+    recomputed here is charged to the parent). With ``fresh`` the cache is not read for any node
+    that has an input, so each is recomputed once per ``timings`` dict (the source still comes
+    from the cache).
 
     Returns
     -------
@@ -136,16 +154,27 @@ def evaluate(
     ValueError
         Whatever a block raises (propagated).
     """
-    cached = cache.get(keys[node_id])
-    if cached is not None:
-        return cached
     spec = nodes[node_id]
+    recompute = fresh and spec.input is not None and not (timings and keys[node_id] in timings)
+    if not recompute:
+        cached = cache.get(keys[node_id])
+        if cached is not None:
+            return cached
     meta = get_block(spec.block)
     kwargs = {name: scenario[name] for name in meta.scenario} | dict(spec.params)
+    upstream = None
     if spec.input is None:
+        start = perf_counter()
         result = meta.function(**kwargs)
     else:
-        upstream = evaluate(spec.input, nodes, keys, scenario, cache)
+        upstream = evaluate(spec.input, nodes, keys, scenario, cache, timings=timings, fresh=fresh)
+        start = perf_counter()
         result = meta.function(upstream, **kwargs)
+    seconds = perf_counter() - start
+    if timings is not None:
+        pixels = getattr(result, "pixels_summed", None)
+        if pixels is not None and pixels == getattr(upstream, "pixels_summed", None):
+            pixels = None  # carried forward by ``replace`` from a Back-projection parent
+        timings[keys[node_id]] = NodeTiming(seconds, pixels)
     cache.put(keys[node_id], result)
     return result

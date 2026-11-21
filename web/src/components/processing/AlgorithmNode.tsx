@@ -5,7 +5,7 @@ import { useContext } from "react";
 import { SaveButton } from "@/components/plots/SaveButton";
 import { childId } from "@/lib/processing/graph";
 import { CanvasActions } from "./CanvasActions";
-import { Thumbnail } from "./BlockNode";
+import { Thumbnail, TimingLines } from "./BlockNode";
 import { dropClass, type AlgorithmFlowNode } from "./flow";
 import { DropZone, InPort, OutPort } from "./Ports";
 import { StatusDot } from "./StatusDot";
@@ -72,6 +72,7 @@ export function AlgorithmNode({ id, data, selected, isConnectable }: NodeProps<A
             </p>
             {toggle}
           </div>
+          <TimingLines timing={data.timing} total={data.total} bpLine={data.bpLine} />
         </>
       )}
       <OutPort connectable={isConnectable} muted={false} />

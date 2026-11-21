@@ -1,10 +1,10 @@
 import type { GraphNodeModel, XY } from "./graph";
 
 export const BLOCK_W = 184;
-export const BLOCK_H = 152;
+export const BLOCK_H = 180;
 /** Collapsed group. */
 export const GROUP_W = 208;
-export const GROUP_H = 152;
+export const GROUP_H = 180;
 /** Between top-level nodes of the default graph. */
 export const COLUMN_GAP = 72;
 /** Between blocks of an expanded group (and of an ungrouped row). */

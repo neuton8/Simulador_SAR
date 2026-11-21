@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from sar_sim.core.blocks import AxisState, Domains, ProcessingData, get_block
+from sar_sim.core.scenario import PointTarget
 from sar_sim.primitives.echo.antenna import azimuth_beam
 from sar_sim.primitives.echo.sampling import sample_index
 from sar_sim.primitives.geometry.acquisition import (
@@ -22,7 +23,7 @@ from sar_sim.primitives.geometry.targets import (
 )
 from sar_sim.stages.azimuth_correlation import azimuth_correlation
 from sar_sim.stages.backprojection import backprojection
-from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d
+from sar_sim.stages.point_target_analysis_2d import point_target_analysis_2d, target_cell
 from sar_sim.stages.range_correlation import range_correlation
 from sar_sim.stages.raw_data import raw_data_source
 from sar_sim.stages.rcmc import rcmc
@@ -191,6 +192,62 @@ class TestRegion:
         out = _tiny_bp(tiny_compressed, region=region)
         assert out.azimuth == tiny_compressed.azimuth
         assert out.range == tiny_compressed.range
+
+
+@pytest.fixture(scope="module")
+def overlapping_compressed():
+    """Broadside default scene with two targets 36.7 m apart along track and 116.6 m across
+    track (about 88 cells in each direction), after the Range correlation."""
+    targets = (PointTarget(0.0, 0.0), PointTarget(36.7, 116.6))
+    raw = raw_data_source(**{**SCENE, "platform": BROADSIDE}, targets=targets)
+    return targets, range_correlation(raw, CHIRP, window="rectangular")
+
+
+@pytest.mark.slow
+class TestPixelsSummed:
+    def test_one_patch(self, default_compressed, default_image):
+        row, col = _cell(default_compressed)
+        rows, cols = default_compressed.data.shape
+        assert 64 <= row <= rows - 64 and 64 <= col <= cols - 64  # the patch is not clipped
+        assert default_image.pixels_summed == 16384  # S6.1: 128 columns x two 64-row tiles
+
+    def test_full_image(self, tiny_compressed):
+        out = _tiny_bp(tiny_compressed, region="full")
+        rows, cols = tiny_compressed.data.shape
+        assert out.pixels_summed == rows * cols  # S6.2
+
+    def test_overlapping_patches(self, overlapping_compressed):
+        targets, compressed = overlapping_compressed
+        scene_ground = ground_range(BROADSIDE.altitude, BROADSIDE.look_angle)
+        scene_closest = closest_approach_range(BROADSIDE.altitude, BROADSIDE.look_angle)
+        cells = [
+            target_cell(
+                t,
+                compressed,
+                scene_ground,
+                BROADSIDE.altitude,
+                BROADSIDE.velocity,
+                BROADSIDE.squint,
+                scene_closest,
+            )[2:]
+            for t in targets
+        ]
+        rows, cols = zip(*cells, strict=True)
+        assert 0 < max(rows) - min(rows) < 128  # the patches overlap, diagonally
+        assert 0 < max(cols) - min(cols) < 128
+        assert min(rows) - 64 >= 0 and max(rows) + 64 <= compressed.data.shape[0]  # unclipped
+        assert min(cols) - 64 >= 0 and max(cols) + 64 <= compressed.data.shape[1]
+        col_span = max(cols) + 64 - (min(cols) - 64)
+        assert col_span <= 256  # one column group
+        out = backprojection(
+            compressed, BROADSIDE, ANTENNA, targets, window="rectangular", region="targets"
+        )
+        row_span = max(rows) + 64 - (min(rows) - 64)
+        assert out.pixels_summed == row_span * col_span  # S6.3
+
+    def test_other_blocks_report_none(self, default_compressed, default_image):
+        assert default_compressed.pixels_summed is None  # S6.4: the Range correlation
+        assert default_image.pixels_summed is not None  # the Back-projection does
 
 
 @pytest.mark.slow

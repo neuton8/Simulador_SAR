@@ -1,4 +1,5 @@
 import dataclasses
+import itertools
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+import sar_sim.background.worker as worker_module
 import sar_sim.routers.processing as processing_module
 from bodies import nest
 from sar_sim.background.limits import current_limits
@@ -18,7 +20,7 @@ from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
 from sar_sim.core.machine import compute_limits, read_machine
 from sar_sim.main import app
 from sar_sim.pipelines.rda import RDA_BLOCKS
-from sar_sim.schemas.processing import JobOut, ProcessingRequest
+from sar_sim.schemas.processing import JobOut, ProcessingRequest, graph_order
 
 client = TestClient(app)
 
@@ -157,6 +159,26 @@ class TestBackgroundMode:
         assert {n["status"] for n in nodes.values()} == {"done"}
         assert nodes["raw"]["view"]["num_rows"] == 4591
         assert len(MATRIX_CACHE) == 0
+
+    @pytest.mark.slow
+    def test_stored_results_carry_timing(self, store, monkeypatch):
+        clock = itertools.count(0, 0.5).__next__
+        monkeypatch.setattr(worker_module, "perf_counter", lambda: float(clock()), raising=False)
+        _store_job(store, CHAIN)
+        nodes = _by_id(_run(CHAIN))
+        for name, node in nodes.items():
+            assert node["status"] == "done", name
+            assert node.get("timing") is not None, f"{name} has no timing"
+            assert node["timing"]["cached"] is True, name  # S4.5
+            assert node["timing"]["compute_seconds"] == 0.5, name  # S4.5
+            assert node["timing"]["measured_in"] == "job", name  # S4.5
+
+        keys = graph_order(ProcessingRequest.model_validate(_body(CHAIN)))[1]
+        (store.root / "nodes" / keys["rc"] / "timing.json").unlink()  # S4.6: an old store
+        old = _by_id(_run(CHAIN))["rc"]
+        assert old.get("timing") is not None, "rc has no timing"
+        assert old["timing"]["cached"] is True
+        assert old["timing"]["compute_seconds"] is None
 
     @pytest.mark.slow
     def test_stored_analysis_is_done(self, store):

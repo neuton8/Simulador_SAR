@@ -81,6 +81,8 @@ export interface paths {
         /**
          * Start Job
          * @description Run the graph in a background worker, storing every node on disk.
+         *
+         *     ``fresh=true`` makes the worker delete the graph's stored nodes except the source first.
          */
         post: operations["start_job"];
         delete?: never;
@@ -161,6 +163,9 @@ export interface paths {
         /**
          * Run Processing
          * @description Run the processing graph on the raw data of the scenario and render every node.
+         *
+         *     Every done node carries its ``timing``: the wall time of its block call, measured by this
+         *     run or stored with the cached result. ``fresh=true`` recomputes every node except the source.
          *
          *     Over the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each
          *     node is reported ``done`` with its stored views or ``pending`` (see the background job
@@ -1030,6 +1035,10 @@ export interface components {
              * @enum {string}
              */
             state: "idle" | "running" | "done" | "error" | "cancelled";
+            /** Timings */
+            timings?: {
+                [key: string]: components["schemas"]["NodeTimingOut"];
+            };
         };
         /**
          * LinkBudgetLatexOut
@@ -1315,7 +1324,25 @@ export interface components {
              * @enum {string}
              */
             status: "done" | "error" | "blocked" | "pending";
+            timing?: components["schemas"]["NodeTimingOut"] | null;
             view?: components["schemas"]["NodeView"] | null;
+        };
+        /**
+         * NodeTimingOut
+         * @description Block computation time of a node: measured now, or stored with a cached result.
+         */
+        NodeTimingOut: {
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
+            /** Compute Seconds */
+            compute_seconds?: number | null;
+            /** Measured In */
+            measured_in?: ("live" | "job") | null;
+            /** Pixels Summed */
+            pixels_summed?: number | null;
         };
         /**
          * NodeView
@@ -2404,7 +2431,9 @@ export interface operations {
     };
     start_job: {
         parameters: {
-            query?: never;
+            query?: {
+                fresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2497,7 +2526,9 @@ export interface operations {
     };
     run_processing: {
         parameters: {
-            query?: never;
+            query?: {
+                fresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -110,3 +110,6 @@ MATRIX_CACHE = LruCache(
     lambda d: d.nbytes,
 )
 NODE_VIEW_CACHE = LruCache(256, 2**28, lambda v: len(v.model_dump_json()))
+# Block time of the live nodes (a NodeTiming by node key): a cached node reports the time of the
+# run that computed it. Kept apart from the two caches above so their hit counters are unchanged.
+NODE_TIMING = LruCache(4096, 2**20, lambda _t: 64)

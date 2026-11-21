@@ -122,6 +122,10 @@ class NodeStore:
     def _nodes(self) -> Path:
         return self.root / "nodes"
 
+    def remove(self, key: str) -> None:
+        """Delete node ``key``'s folder (no error when missing)."""
+        shutil.rmtree(self._nodes / key, ignore_errors=True)
+
     def has(self, key: str) -> bool:
         """True when the node is stored."""
         return (self._nodes / key).is_dir()

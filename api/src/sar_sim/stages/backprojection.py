@@ -512,4 +512,5 @@ def backprojection(
         data=out,
         azimuth=azimuth,
         azimuth_snr_loss=(data.azimuth_snr_loss or 0.0) + loss,
+        pixels_summed=total,
     )

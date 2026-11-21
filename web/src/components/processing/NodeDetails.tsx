@@ -19,10 +19,11 @@ import {
   type ProcessingGraph,
 } from "@/lib/processing/graph";
 import { isConnected, noiseSeed } from "@/lib/processing/request";
+import { formatPerPixel, formatPixels, formatSeconds, fullImageSeconds } from "@/lib/processing/timing";
 import { antennaLabel } from "@/lib/scenario/antennaParams";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue, formatWatts } from "@/lib/units";
-import { currentResult, nodeError, nodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
+import { currentResult, nodeError, nodeStatus, nodeTiming, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
 import { blockData } from "./flow";
@@ -59,7 +60,7 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
   const { graph, scenario, catalog, run, connected, onGraphChange, onSelect } = props;
   const stages = useStageCatalog();
   const locked = useScenarioLocked();
-  const state = { catalog, run, connected, selectedId: null, measured: {}, dragged: {}, drag: null };
+  const state = { catalog, run, requestNodes: [], connected, selectedId: null, measured: {}, dragged: {}, drag: null };
   const statuses = group.blocks.map((_, i) => nodeStatus(run, childId(group.id, i), isConnected(connected, group.id)));
   const lastId = childId(group.id, group.blocks.length - 1);
   const lastEnabled = !run.running && Boolean(currentResult(run, lastId)?.view);
@@ -171,6 +172,29 @@ export function NodeDetails(props: NodeDetailsProps) {
   else if (status === "error") statusLine = nodeError(run, flowId) ?? "Error";
   else if (status === "blocked") statusLine = "Not run: a block upstream failed.";
 
+  const timing = nodeTiming(run, flowId);
+  const timingRows: (readonly [string, string])[] = [];
+  if (status === "done" && timing) {
+    const seconds = timing.compute_seconds;
+    timingRows.push([
+      "Compute time",
+      seconds == null ? "—" : `${formatSeconds(seconds)}${timing.cached ? " (cached)" : ""}`,
+    ]);
+    const measuredIn = timing.measured_in === "live" ? "live" : timing.measured_in === "job" ? "background job" : "—";
+    timingRows.push(["Measured in", measuredIn]);
+    const pixels = timing.pixels_summed;
+    if (instance.block === "backprojection" && pixels && seconds != null && view) {
+      timingRows.push(["Pixels summed", formatPixels(pixels)]);
+      timingRows.push(["Time per pixel", formatPerPixel(seconds, pixels)]);
+      timingRows.push([
+        "Full image (estimated)",
+        pixels === view.num_rows * view.num_cols
+          ? "measured"
+          : formatSeconds(fullImageSeconds(seconds, pixels, view.num_rows, view.num_cols)),
+      ]);
+    }
+  }
+
   const edit = (update: (b: BlockInstance) => BlockInstance) => onGraphChange(updateInstance(graph, flowId, update));
 
   return (
@@ -212,6 +236,7 @@ export function NodeDetails(props: NodeDetailsProps) {
                 ["Azimuth axis", view.domains.azimuth ?? "—"],
                 ["Peak |s|", view.peak_magnitude.toPrecision(4)],
                 ["Image", `${view.image_height} × ${view.image_width} px`],
+                ...timingRows,
               ] as const
             ).map(([label, value]) => (
               <div key={label}>

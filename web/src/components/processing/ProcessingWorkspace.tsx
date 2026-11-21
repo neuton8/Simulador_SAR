@@ -13,6 +13,9 @@ import { BackgroundBar } from "./BackgroundBar";
 import { saveNodeImage } from "./figures";
 import { NodeDetails } from "./NodeDetails";
 
+const BUTTON =
+  "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40 disabled:hover:border-white/15 disabled:hover:text-[var(--color-muted)]";
+
 const ProcessingCanvas = dynamic(() => import("./ProcessingCanvas").then((module) => module.ProcessingCanvas), {
   ssr: false,
   loading: () => (
@@ -73,7 +76,18 @@ export function ProcessingWorkspace() {
               peak). The graph reruns 300 ms after any change.
             </p>
           </div>
-          <span className="text-xs text-[var(--color-muted)]">{state}</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-[var(--color-muted)]">{state}</span>
+            <button
+              type="button"
+              disabled={run.running || !run.out || background.job?.state === "running"}
+              onClick={() => (isBackground ? background.start(request, true) : run.rerunFresh())}
+              title="Recompute every block except Raw data, ignoring the cached results"
+              className={BUTTON}
+            >
+              Re-run without cache
+            </button>
+          </div>
         </div>
       </GlassPanel>
       {run.out && isBackground && <BackgroundBar out={run.out} request={request} background={background} />}
@@ -89,6 +103,7 @@ export function ProcessingWorkspace() {
         graph={scenario.graph}
         catalog={catalog}
         run={view}
+        requestNodes={request.nodes}
         connected={connected}
         selectedId={selection ? selectedId : null}
         onSelect={setSelectedId}

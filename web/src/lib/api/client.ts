@@ -37,6 +37,7 @@ export type GpuOut = components["schemas"]["GpuOut"];
 export type ImageRequest = components["schemas"]["ImageRequest"];
 export type ImageOut = components["schemas"]["ImageOut"];
 export type NodeResultOut = components["schemas"]["NodeResultOut"];
+export type NodeTimingOut = components["schemas"]["NodeTimingOut"];
 export type NodeView = components["schemas"]["NodeView"];
 export type AxisOut = components["schemas"]["AxisOut"];
 export type DomainsOut = components["schemas"]["DomainsOut"];
@@ -147,9 +148,16 @@ export async function runRawDataGrid(body: RawDataParams, signal?: AbortSignal) 
   return unwrap(await api.POST("/stages/raw_data_grid", { body, signal }));
 }
 
-export async function runProcessing(body: ProcessingRequest, signal?: AbortSignal) {
+export async function runProcessing(body: ProcessingRequest, signal?: AbortSignal, fresh = false) {
   // openapi-fetch types the source node's `input?: null` as `undefined`; the source never sends one.
-  return unwrap(await api.POST("/processing/run", { body: body as never, signal }));
+  // `fresh` is a query parameter, never part of the request body (its JSON is the cache key).
+  return unwrap(
+    await api.POST("/processing/run", {
+      body: body as never,
+      params: fresh ? { query: { fresh: true } } : undefined,
+      signal,
+    }),
+  );
 }
 
 export async function runNodeImage(body: ImageRequest, signal?: AbortSignal) {
@@ -157,9 +165,11 @@ export async function runNodeImage(body: ImageRequest, signal?: AbortSignal) {
   return unwrap(await api.POST("/processing/image", { body: body as never, signal }));
 }
 
-export async function startJob(body: ProcessingRequest): Promise<JobOut> {
+export async function startJob(body: ProcessingRequest, fresh = false): Promise<JobOut> {
   // Same cast as runProcessing: the source node's `input?: null`.
-  return unwrap(await api.POST("/processing/jobs", { body: body as never }));
+  return unwrap(
+    await api.POST("/processing/jobs", { body: body as never, params: fresh ? { query: { fresh: true } } : undefined }),
+  );
 }
 
 export async function fetchCurrentJob(signal?: AbortSignal): Promise<JobOut> {

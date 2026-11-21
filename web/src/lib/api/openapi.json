@@ -1581,6 +1581,13 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "timings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodeTimingOut"
+            },
+            "title": "Timings",
+            "type": "object"
           }
         },
         "required": [
@@ -2272,6 +2279,16 @@
             "title": "Status",
             "type": "string"
           },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeTimingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "view": {
             "anyOf": [
               {
@@ -2288,6 +2305,55 @@
           "status"
         ],
         "title": "NodeResultOut",
+        "type": "object"
+      },
+      "NodeTimingOut": {
+        "description": "Block computation time of a node: measured now, or stored with a cached result.",
+        "properties": {
+          "cached": {
+            "default": false,
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "compute_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Seconds"
+          },
+          "measured_in": {
+            "anyOf": [
+              {
+                "enum": [
+                  "live",
+                  "job"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured In"
+          },
+          "pixels_summed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixels Summed"
+          }
+        },
+        "title": "NodeTimingOut",
         "type": "object"
       },
       "NodeView": {
@@ -4906,8 +4972,20 @@
     },
     "/processing/jobs": {
       "post": {
-        "description": "Run the graph in a background worker, storing every node on disk.",
+        "description": "Run the graph in a background worker, storing every node on disk.\n\n``fresh=true`` makes the worker delete the graph's stored nodes except the source first.",
         "operationId": "start_job",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Fresh",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5014,8 +5092,20 @@
     },
     "/processing/run": {
       "post": {
-        "description": "Run the processing graph on the raw data of the scenario and render every node.\n\nOver the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each\nnode is reported ``done`` with its stored views or ``pending`` (see the background job\nendpoints).",
+        "description": "Run the processing graph on the raw data of the scenario and render every node.\n\nEvery done node carries its ``timing``: the wall time of its block call, measured by this\nrun or stored with the cached result. ``fresh=true`` recomputes every node except the source.\n\nOver the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each\nnode is reported ``done`` with its stored views or ``pending`` (see the background job\nendpoints).",
         "operationId": "run_processing",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Fresh",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

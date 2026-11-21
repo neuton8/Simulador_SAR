@@ -63,6 +63,7 @@ class ProcessingData:
     azimuth_snr_loss: float | None = (
         None  # dB against the ideal N_a gain (Azimuth matched filter or Azimuth correlation)
     )
+    pixels_summed: int | None = None  # Back-projection: pixels it summed (tile padding included)
 
     @property
     def domains(self) -> Domains:

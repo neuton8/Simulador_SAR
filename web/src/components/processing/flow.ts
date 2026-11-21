@@ -6,7 +6,17 @@ import { connectionProblem } from "@/lib/processing/domains";
 import { childId, SOURCE_ID, type ProcessingGraph, type XY } from "@/lib/processing/graph";
 import { isConnected } from "@/lib/processing/request";
 import { BLOCK_H, BLOCK_W, childPosition, nodeSize, type Size } from "@/lib/processing/layout";
-import { nodeError, nodeStatus, type NodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
+import {
+  branchEnds,
+  formatPerPixel,
+  formatPixels,
+  formatSeconds,
+  formatTotal,
+  fullImageSeconds,
+  pathTotal,
+  type ApiNodeRef,
+} from "@/lib/processing/timing";
+import { nodeError, nodeStatus, nodeTiming, type NodeStatus, type ProcessingRun } from "@/lib/useProcessingRun";
 
 // Node data must be type aliases (React Flow requires Record<string, unknown>).
 export type BlockNodeData = {
@@ -19,6 +29,12 @@ export type BlockNodeData = {
   isSink: boolean;
   inGroup: boolean;
   drop: DropState | null;
+  /** "2.31 s" or "cached · 2.31 s"; empty when hidden. */
+  timing: string;
+  /** Path total ("total 9.84 s ..."), on the last image node of each branch; empty when hidden. */
+  total: string;
+  /** Back-projection pixels, time per pixel and full-image estimate; empty when hidden. */
+  bpLine: string;
 };
 export type AlgorithmNodeData = {
   title: string;
@@ -29,6 +45,9 @@ export type AlgorithmNodeData = {
   thumbnail: string | null;
   caption: string;
   drop: DropState | null;
+  timing: string;
+  total: string;
+  bpLine: string;
 };
 export type BlockFlowNode = Node<BlockNodeData, "block">;
 // "group" is a built-in React Flow node type, so a group of blocks is an "algorithm" node.
@@ -73,6 +92,8 @@ export function dropClass(drop: DropState | null): string {
 export interface FlowState {
   catalog: ProcessingCatalog | null;
   run: ProcessingRun;
+  /** The API nodes of the request, for the path totals. */
+  requestNodes: readonly ApiNodeRef[];
   connected: ReadonlySet<string>;
   selectedId: string | null;
   measured: Readonly<Record<string, Size>>;
@@ -99,6 +120,13 @@ function viewCaption(view: NodeView): string {
   return `${view.num_rows}×${view.num_cols} · rg ${domainLetter(view.domains.range)} · az ${domainLetter(view.domains.azimuth)}`;
 }
 
+/** "2.31 s", "cached · 2.31 s" or "cached" (stored time unknown). */
+function timingText(seconds: number | null | undefined, cached: boolean): string {
+  const time = seconds == null ? "" : formatSeconds(seconds);
+  if (!cached) return time;
+  return time ? `cached · ${time}` : "cached";
+}
+
 export function blockData(instance: BlockInstance, flowId: string, inGroup: boolean, state: FlowState): BlockNodeData {
   const meta = state.catalog?.blocks.get(instance.block);
   const connected = isConnected(state.connected, flowId);
@@ -115,6 +143,27 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
     const n = good.analysis.targets.length;
     caption = `${n} target${n === 1 ? "" : "s"}`;
   }
+  let timing = "";
+  let total = "";
+  let bpLine = "";
+  if (status === "done") {
+    const own = nodeTiming(state.run, flowId);
+    if (own) timing = timingText(own.compute_seconds, own.cached ?? false);
+    const isSink = (block: string) => state.catalog?.blocks.get(block)?.sink ?? false;
+    if (branchEnds(state.requestNodes, isSink).includes(flowId)) {
+      const timings = Object.fromEntries(state.requestNodes.map((n) => [n.id, nodeTiming(state.run, n.id)]));
+      total = formatTotal(pathTotal(state.requestNodes, flowId, timings));
+    }
+    const pixels = own?.pixels_summed;
+    const view = good?.view;
+    if (instance.block === "backprojection" && pixels && view && own?.compute_seconds != null) {
+      const seconds = own.compute_seconds;
+      bpLine = `${formatPixels(pixels)} · ${formatPerPixel(seconds, pixels)}`;
+      if (pixels < view.num_rows * view.num_cols) {
+        bpLine += ` · full ≈ ${formatSeconds(fullImageSeconds(seconds, pixels, view.num_rows, view.num_cols))}`;
+      }
+    }
+  }
   return {
     title: meta?.title ?? instance.block,
     category: meta?.category ?? "transform",
@@ -125,7 +174,19 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
     isSink: meta?.sink ?? false,
     inGroup,
     drop: null,
+    timing,
+    total,
+    bpLine,
   };
+}
+
+/** Sum of the block times of a collapsed group, "cached · " when every block is cached; empty when none is known. */
+function groupTiming(groupId: string, count: number, state: FlowState): string {
+  const timings = Array.from({ length: count }, (_, i) => nodeTiming(state.run, childId(groupId, i)));
+  const known = timings.filter((t) => t?.compute_seconds != null);
+  if (known.length === 0) return "";
+  const seconds = known.reduce((sum, t) => sum + (t?.compute_seconds ?? 0), 0);
+  return timingText(seconds, timings.every((t) => t?.cached));
 }
 
 export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[] {
@@ -152,6 +213,8 @@ export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[
     const inner = node.blocks.map((b, i) => blockData(b, childId(node.id, i), true, state));
     const failed = inner.find((d) => d.status === "error");
     const drop = dropState(graph, state.catalog, state.drag, node.id);
+    const last = inner[inner.length - 1];
+    const status = aggregateStatus(inner.map((d) => d.status));
     nodes.push({
       ...common,
       type: "algorithm",
@@ -160,10 +223,13 @@ export function toFlowNodes(graph: ProcessingGraph, state: FlowState): FlowNode[
         custom: node.custom,
         expanded: node.expanded,
         count: node.blocks.length,
-        status: aggregateStatus(inner.map((d) => d.status)),
-        thumbnail: inner[inner.length - 1].thumbnail,
+        status,
+        thumbnail: last.thumbnail,
         caption: failed ? `${failed.title}: ${failed.caption}` : `${node.blocks.length} blocks`,
         drop,
+        timing: status === "done" ? groupTiming(node.id, node.blocks.length, state) : "",
+        total: last.total,
+        bpLine: last.bpLine,
       },
     });
     if (!node.expanded) continue;

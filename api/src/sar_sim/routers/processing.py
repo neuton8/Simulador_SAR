@@ -10,8 +10,8 @@ from sar_sim.background.limits import current_limits
 from sar_sim.background.manager import JOBS, JobRunningError
 from sar_sim.background.store import NODE_STORE
 from sar_sim.core.blocks import ProcessingData, get_block
-from sar_sim.core.cache import MATRIX_CACHE, NODE_VIEW_CACHE
-from sar_sim.core.graph import NodeSpec, evaluate
+from sar_sim.core.cache import MATRIX_CACHE, NODE_TIMING, NODE_VIEW_CACHE
+from sar_sim.core.graph import NodeSpec, NodeTiming, evaluate
 from sar_sim.core.machine import Limits, disk_free, read_machine
 from sar_sim.primitives.processing.presum import presum_window
 from sar_sim.render.views import render_analysis, render_image, render_node_view
@@ -22,6 +22,7 @@ from sar_sim.schemas.processing import (
     JobOut,
     MachineOut,
     NodeResultOut,
+    NodeTimingOut,
     NodeView,
     PointTargetAnalysisOut,
     ProcessingOut,
@@ -135,13 +136,24 @@ def _stored_results(
             )
         else:
             result = NodeResultOut(id=spec.id, status="pending")
+        if result.status == "done":
+            text = NODE_STORE.read_text(keys[spec.id], "timing.json")
+            timing = (
+                NodeTimingOut.model_validate_json(text).model_copy(update={"cached": True})
+                if text
+                else NodeTimingOut(cached=True)
+            )
+            result = result.model_copy(update={"timing": timing})
         results[spec.id] = result
     return results
 
 
 @router.post("/run", operation_id="run_processing", response_model=ProcessingOut)
-def run_processing(request: ProcessingRequest) -> ProcessingOut:
+def run_processing(request: ProcessingRequest, fresh: bool = False) -> ProcessingOut:
     """Run the processing graph on the raw data of the scenario and render every node.
+
+    Every done node carries its ``timing``: the wall time of its block call, measured by this
+    run or stored with the cached result. ``fresh=true`` recomputes every node except the source.
 
     Over the live cap (``Limits.live_samples``) of Raw data samples nothing is computed: each
     node is reported ``done`` with its stored views or ``pending`` (see the background job
@@ -161,15 +173,26 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
         results = _stored_results(order, keys, grid, request, limits)
     else:
         live_scenario = _live_scenario(scenario, limits)
+        timings: dict[str, NodeTiming] = {}
         with _RUN_LOCK:
             for spec in order:
                 if spec.input is not None and results[spec.input].status != "done":
                     results[spec.id] = NodeResultOut(id=spec.id, status="blocked")
                     continue
-                cached = NODE_VIEW_CACHE.get(keys[spec.id])
+                cached = (
+                    None if fresh and spec.input is not None else NODE_VIEW_CACHE.get(keys[spec.id])
+                )
                 if cached is None:
                     try:
-                        result = evaluate(spec.id, by_id, keys, live_scenario, MATRIX_CACHE)
+                        result = evaluate(
+                            spec.id,
+                            by_id,
+                            keys,
+                            live_scenario,
+                            MATRIX_CACHE,
+                            timings=timings,
+                            fresh=fresh,
+                        )
                     except ValueError as exc:
                         results[spec.id] = NodeResultOut(id=spec.id, status="error", error=str(exc))
                         continue
@@ -183,6 +206,28 @@ def run_processing(request: ProcessingRequest) -> ProcessingOut:
                     results[spec.id] = NodeResultOut(id=spec.id, status="done", view=cached)
                 else:
                     results[spec.id] = NodeResultOut(id=spec.id, status="done", analysis=cached)
+            for node_id, node in results.items():
+                if node.status != "done":
+                    continue
+                key = keys[node_id]
+                if key in timings:
+                    measured = timings[key]
+                    NODE_TIMING.put(key, measured)
+                    timing = NodeTimingOut(
+                        compute_seconds=measured.seconds,
+                        cached=False,
+                        measured_in="live",
+                        pixels_summed=measured.pixels_summed,
+                    )
+                else:
+                    stored = NODE_TIMING.get(key)
+                    timing = NodeTimingOut(
+                        compute_seconds=stored.seconds if stored else None,
+                        cached=True,
+                        measured_in="live" if stored else None,
+                        pixels_summed=stored.pixels_summed if stored else None,
+                    )
+                results[node_id] = node.model_copy(update={"timing": timing})
 
     simulated = simulated_targets(grid)
     return ProcessingOut(
@@ -253,8 +298,11 @@ def node_image(request: ImageRequest) -> ImageOut:
 
 
 @router.post("/jobs", operation_id="start_job", response_model=JobOut)
-def start_job(request: ProcessingRequest) -> JobOut:
-    """Run the graph in a background worker, storing every node on disk."""
+def start_job(request: ProcessingRequest, fresh: bool = False) -> JobOut:
+    """Run the graph in a background worker, storing every node on disk.
+
+    ``fresh=true`` makes the worker delete the graph's stored nodes except the source first.
+    """
     graph_order(request)
     grid = raw_data_grid(**scenario_groups(request.scenario))
     limits = current_limits(NODE_STORE)
@@ -264,7 +312,7 @@ def start_job(request: ProcessingRequest) -> JobOut:
         )
     _check_background_cap(request, grid, limits)
     try:
-        return JOBS.start(request, limits)
+        return JOBS.start(request, limits, fresh)
     except JobRunningError:
         raise HTTPException(409, "A background job is already running.") from None
 

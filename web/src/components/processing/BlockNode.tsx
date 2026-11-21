@@ -27,6 +27,25 @@ export function Thumbnail({ src, status }: { src: string | null; status: string 
   );
 }
 
+/** Block time, path total and Back-projection line under a card's caption; a line shows only when non-empty. */
+export function TimingLines({ timing, total, bpLine }: { timing: string; total: string; bpLine: string }) {
+  const first = [timing, total].filter(Boolean).join(" · ");
+  return (
+    <>
+      {first && (
+        <p title={first} className="line-clamp-1 text-[10px] text-[var(--color-muted)]">
+          {first}
+        </p>
+      )}
+      {bpLine && (
+        <p title={bpLine} className="line-clamp-1 text-[10px] text-[var(--color-muted)]">
+          {bpLine}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** A processing block: title, status, dB thumbnail and a one-line caption. */
 export function BlockNode({ id, data, selected, isConnectable }: NodeProps<BlockFlowNode>) {
   const actions = useContext(CanvasActions);
@@ -53,6 +72,7 @@ export function BlockNode({ id, data, selected, isConnectable }: NodeProps<Block
       >
         {data.caption}
       </p>
+      <TimingLines timing={data.timing} total={data.total} bpLine={data.bpLine} />
       {!data.isSink && <OutPort connectable={isConnectable} muted={data.inGroup} />}
       <DropZone nodeId={id} drop={data.drop} connectable={isConnectable} />
     </div>

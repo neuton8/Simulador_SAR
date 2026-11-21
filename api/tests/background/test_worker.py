@@ -1,5 +1,6 @@
 import dataclasses
 import errno
+import itertools
 import json
 import os
 
@@ -97,13 +98,15 @@ def _limits(**overrides):
     return compute_limits(read_machine(), 0, 0, env)
 
 
-def _job(disk_tmp, nodes, store=None, limits=None, scenario=SCENARIO):
+def _job(disk_tmp, nodes, store=None, limits=None, scenario=SCENARIO, fresh=False):
     """Run a job inline; returns its final status and the store."""
     request = ProcessingRequest.model_validate({"scenario": nest(scenario), "nodes": nodes})
     store = store or NodeStore(disk_tmp / "store", None)
     status_path = disk_tmp / "status.json"
     limits_json = json.dumps(dataclasses.asdict(limits or _limits()))
-    run_job(request.model_dump_json(), str(store.root), str(status_path), "job1", limits_json)
+    run_job(
+        request.model_dump_json(), str(store.root), str(status_path), "job1", limits_json, fresh
+    )
     return JobOut.model_validate_json(status_path.read_text()), store
 
 
@@ -407,3 +410,55 @@ class TestNoise:
         live = _live(nodes, scenario)["raw"]
         peak = float(np.abs(live.data).max())
         np.testing.assert_allclose(stored.data, live.data, rtol=1e-5, atol=1e-6 * peak)
+
+
+@pytest.fixture
+def fake_clock(monkeypatch):
+    """``perf_counter`` of the worker reads 0.0, 0.5, 1.0, ... so a timed call lasts 0.5 s."""
+    clock = itertools.count(0, 0.5).__next__
+    monkeypatch.setattr(worker_module, "perf_counter", lambda: float(clock()), raising=False)
+
+
+def _timings(status):
+    """The timing of every node of the status; fails when the worker wrote none."""
+    assert set(status.timings) == set(status.nodes), status.timings
+    return status.timings
+
+
+@pytest.mark.slow
+class TestTiming:
+    @pytest.mark.parametrize("nodes", [RDA, BACKPROJECTION], ids=["rda", "backprojection"])
+    def test_job_times_each_node(self, disk_tmp, fake_clock, nodes):
+        status, store = _job(disk_tmp, nodes, scenario=TINY_SCENARIO)
+        assert status.state == "done"
+        assert all(isinstance(v, str) for v in status.nodes.values())  # S4.4
+        assert set(status.nodes.values()) == {"done"}
+        for node, timing in _timings(status).items():
+            assert timing.compute_seconds == 0.5, node  # S4.1
+            assert timing.cached is False, node  # S4.2
+            assert timing.measured_in == "job", node  # S4.2
+        keys = _keys(nodes, TINY_SCENARIO)
+        for node in status.nodes:
+            assert (store.root / "nodes" / keys[node] / "timing.json").is_file(), node
+
+        again, _ = _job(disk_tmp, nodes, store, scenario=TINY_SCENARIO)  # S4.3
+        for node, timing in _timings(again).items():
+            assert timing.cached is True, node
+            assert timing.compute_seconds == 0.5, node
+
+    def test_fresh_job_recomputes(self, disk_tmp, fake_clock):
+        unrelated = disk_tmp / "store" / "nodes" / "unrelated"
+        unrelated.mkdir(parents=True)
+        (unrelated / "note.txt").write_text("kept")
+        _, store = _job(disk_tmp, CHAIN, scenario=TINY_SCENARIO)
+        keys = _keys(CHAIN, TINY_SCENARIO)
+
+        status, _ = _job(disk_tmp, CHAIN, store, scenario=TINY_SCENARIO, fresh=True)
+        assert set(status.nodes.values()) == {"done"}
+        timings = _timings(status)
+        assert timings["raw"].cached is True  # S5.1
+        assert (store.root / "nodes" / keys["raw"]).is_dir()  # S5.1
+        for node in ("rf", "rc", "ri"):
+            assert timings[node].cached is False, node  # S5.2
+            assert timings[node].compute_seconds == 0.5, node
+        assert (unrelated / "note.txt").read_text() == "kept"  # S5.3

@@ -96,10 +96,11 @@ class JobManager:
             self._write(status)
         return True
 
-    def start(self, request: ProcessingRequest, limits: Limits) -> JobOut:
+    def start(self, request: ProcessingRequest, limits: Limits, fresh: bool = False) -> JobOut:
         """Start a worker for ``request`` with ``limits`` (raises JobRunningError while one runs).
 
-        Temporary folders and scratch copies a cancelled job left are deleted first.
+        Temporary folders and scratch copies a cancelled job left are deleted first. ``fresh`` is
+        passed to ``run_job`` (delete the graph's stored nodes except the source first).
         """
         with self._lock:
             if self.running():
@@ -128,6 +129,7 @@ class JobManager:
                     str(self._status_path),
                     job_id,
                     json.dumps(dataclasses.asdict(limits)),
+                    fresh,
                 ),
                 daemon=True,
             )

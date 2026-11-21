@@ -319,6 +319,15 @@ class PointTargetAnalysisOut(BaseModel):
     targets: list[TargetQualityOut]
 
 
+class NodeTimingOut(BaseModel):
+    """Block computation time of a node: measured now, or stored with a cached result."""
+
+    compute_seconds: float | None = None  # wall time of the block call; None when unknown
+    cached: bool = False  # True when this run did not compute the node
+    measured_in: Literal["live", "job"] | None = None  # where compute_seconds was measured
+    pixels_summed: int | None = None  # Back-projection only: pixels actually summed
+
+
 class NodeResultOut(BaseModel):
     """Outcome of one node: its views (or analysis, for a sink), the error that stopped it, or
     ``pending`` (background mode, not stored yet)."""
@@ -328,6 +337,7 @@ class NodeResultOut(BaseModel):
     error: str | None = None
     view: NodeView | None = None
     analysis: PointTargetAnalysisOut | None = None
+    timing: NodeTimingOut | None = None
 
 
 class ProcessingOut(BaseModel):
@@ -360,6 +370,7 @@ class JobOut(BaseModel):
     request_key: str | None = None
     nodes: dict[str, JobNodeStatus] = Field(default_factory=dict)
     errors: dict[str, str] = Field(default_factory=dict)  # node id -> message
+    timings: dict[str, NodeTimingOut] = Field(default_factory=dict)  # node id -> timing
     current_title: str | None = None  # title of the block running now
     progress: float | None = None  # fraction of the running block's chunks done
     started_at: float | None = None  # Unix time, s

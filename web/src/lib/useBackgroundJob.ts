@@ -18,7 +18,8 @@ export interface BackgroundJob {
   machine: MachineOut | undefined;
   /** Last failed start/cancel/clear, shown in the bar. */
   error: string | undefined;
-  start: (request: ProcessingRequest) => void;
+  /** `fresh` recomputes every node except Raw data. */
+  start: (request: ProcessingRequest, fresh?: boolean) => void;
   cancel: () => void;
   clear: () => void;
 }
@@ -76,9 +77,9 @@ export function useBackgroundJob(active: boolean, onRefresh: (key: string) => vo
     });
   }, [active, onRefresh, refetchStore]);
 
-  const start = useCallback((request: ProcessingRequest) => {
+  const start = useCallback((request: ProcessingRequest, fresh = false) => {
     setError(undefined);
-    startBackgroundJob(request).catch((err: unknown) => setError(errorMessage(err)));
+    startBackgroundJob(request, fresh).catch((err: unknown) => setError(errorMessage(err)));
   }, []);
 
   const cancel = useCallback(() => {
