@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset=utf-8><style>
+body{margin:0;width:1600px;height:900px;background:#05070c;font-family:Inter,system-ui,sans-serif;color:#dbe3f0;overflow:hidden}
+.canvas{position:absolute;left:16px;top:16px;right:16px;bottom:16px;border-radius:18px;background:#0b0f17;
+ background-image:radial-gradient(#1b2433 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
+.glass{background:rgba(30,40,60,.55);border:1px solid rgba(255,255,255,.12);border-radius:16px;backdrop-filter:blur(8px)}
+.top{position:absolute;left:24px;right:440px;top:16px;height:48px;display:flex;align-items:center;gap:14px;padding:0 16px}
+.top b{font-size:15px} .muted{color:#8a97ad;font-size:13px}
+.btn{border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 12px;font-size:13px}
+.panel{position:absolute;right:16px;top:16px;bottom:16px;width:400px;padding:18px;box-sizing:border-box;font-size:13px;line-height:1.45}
+.panel h3{margin:4px 0 6px;font-size:16px} .eqbig{font-family:'Latin Modern Math','STIX Two Math',serif;font-size:19px;margin:10px 0;padding:10px;background:#0b0f17;border-radius:10px;text-align:center}
+.note{border:1px solid #b4832b;background:rgba(180,131,43,.12);border-radius:10px;padding:8px;margin:8px 0;color:#f1d39a}
+.node{position:absolute;border-radius:12px;background:#141b28;border:1px solid #2a3547;padding:7px 11px;box-sizing:border-box}
+.node .t{font-size:12px;color:#a9b6cc} .node .e{font-family:'Latin Modern Math','STIX Two Math',serif;font-size:16px;margin-top:3px;white-space:nowrap}
+.cur{border:2px solid #2dd4bf;box-shadow:0 0 0 4px rgba(45,212,191,.18);background:#132226}
+.up{border-color:#2a8f84} .dim{opacity:.55}
+.chip{position:absolute;border-radius:999px;border:1px dashed #5b6b85;background:#111826;padding:6px 12px;font-size:12px;white-space:nowrap}
+.chip i{font-style:normal;color:#8a97ad}
+.lane{position:absolute;border-radius:14px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05)}
+.lane span{position:absolute;top:10px;left:14px;font-size:11px;letter-spacing:.12em;color:#7d8aa3;text-transform:uppercase}
+.tag{position:absolute;left:24px;bottom:24px;font-size:12px;color:#7d8aa3}
+svg{position:absolute;left:0;top:0}
+.lbl{font-family:serif;font-size:13px;fill:#7fe3d6}
+.key{position:absolute;bottom:28px;right:444px}
+</style></head><body>
+<div class=canvas></div><div class="node " style="left:200px;top:224.0px;width:230px;height:60px"><div class=t>Time axis</div><div class=e>t<sub>n</sub> = n/f<sub>s</sub> − τ/2</div></div><div class="node " style="left:200px;top:300.0px;width:230px;height:60px"><div class=t>Frequency axis</div><div class=e>f<sub>k</sub> = (k − N/2)·f<sub>s</sub>/N</div></div><div class="node " style="left:200px;top:376.0px;width:230px;height:60px"><div class=t>Bandwidth</div><div class=e>B = |K|·τ</div></div><div class="node up" style="left:470px;top:110.0px;width:230px;height:60px"><div class=t>Chirp</div><div class=e>s(t) = rect(t/τ)·e<sup>jπKt²</sup></div></div><div class="node up" style="left:470px;top:186.0px;width:230px;height:60px"><div class=t>Rectangular window</div><div class=e>w(x) = rect(x/L)</div></div><div class="node up" style="left:470px;top:262.0px;width:230px;height:60px"><div class=t>Kaiser window</div><div class=e>w = I₀(β√(1−(2x/L)²))/I₀(β)</div></div><div class="node up" style="left:470px;top:338.0px;width:230px;height:60px"><div class=t>Hamming window</div><div class=e>w = 0.54 + 0.46·cos(2πx/L)</div></div><div class="node up" style="left:470px;top:414.0px;width:230px;height:60px"><div class=t>Hann window</div><div class=e>w = 0.5 + 0.5·cos(2πx/L)</div></div><div class="node up" style="left:470px;top:490.0px;width:230px;height:60px"><div class=t>Taylor window</div><div class=e>w = 1 + 2Σ F<sub>m</sub>cos(2πmx/L)</div></div><div class="node cur" style="left:740px;top:224.0px;width:230px;height:60px"><div class=t>Replica matched filter</div><div class=e>H(f) = FFT{ s*(−t)·w(t,T) }</div></div><div class="node " style="left:740px;top:300.0px;width:230px;height:60px"><div class=t>Analytic matched filter</div><div class=e>H(f) = W(f,B)·e<sup>jπf²/K</sup></div></div><div class="node " style="left:740px;top:376.0px;width:230px;height:60px"><div class=t>Matched-filter SNR loss</div><div class=e>L = (Σw)² / (N·Σw²)</div></div><div class="node " style="left:985px;top:300.0px;width:170px;height:60px"><div class=t>Range filtering</div><div class=e>S<sub>rc</sub>(f) = S(f)·H(f)</div></div><div class="chip " style="left:24px;top:330px"><i>Ch 1 · Wave:</i> f<sub>s</sub>, τ, K, N</div><div class="chip " style="left:24px;top:390px"><i>Inputs:</i> window, β</div><div class="chip " style="left:1000px;top:640px"><i>Ch 11 :</i> H</div><div class="chip " style="left:1000px;top:688px"><i>Ch 13 :</i> H</div><div class="chip " style="left:1000px;top:736px"><i>Ch 22 :</i> L<sub>mf</sub></div><div class=muted style="position:absolute;left:200px;top:84px">layer 0 ── layer 1 ── layer 2 ── layer 3   (elkjs layered, left → right)</div><svg width=1600 height=900><path d="M700,140.0 C720.0,140.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><text class=lbl x="700.0" y="193.0">s(t)</text><path d="M700,216.0 C720.0,216.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><text class=lbl x="700.0" y="231.0">w(t,T)</text><path d="M700,292.0 C720.0,292.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><path d="M700,368.0 C720.0,368.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><path d="M700,444.0 C720.0,444.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><path d="M700,520.0 C720.0,520.0 720.0,254.0 740,254.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><path d="M970,254.0 C977.5,254.0 977.5,330.0 985,330.0" stroke="#2dd4bf" stroke-width="1.6" fill="none" opacity=".8"/><text class=lbl x="957.5" y="288.0">H</text></svg>
+<div class="glass top"><span class=btn>‹</span><b>Chapter 12 of 22 · Range matched filter</b><span class=muted>step 10 / 13</span>
+<span class=btn>›</span><span style="flex:1"></span><span class=btn>Chapters ▾</span><span class=btn>Story | Explore</span></div>
+<div class="btn key glass">Key</div>
+<div class="glass panel"><div class=muted>DECIDE</div>
+<div>Build the range reference H(f): from a stored replica of the chirp, or analytically from K, then multiply the spectrum by it.</div>
+<div class=note>⚠ Be aware: the window trades peak sidelobe level for resolution and SNR loss.</div>
+<hr style="border-color:#253045">
+<div class=muted>STEP 10 · PRIMITIVE · range processing</div><h3>Replica matched filter</h3>
+<div>Reference spectrum from the time-reversed, conjugated replica, tapered by the window.</div>
+<div class=eqbig>H(f) = FFT{ s*(−t)·w(t,T) }</div>
+<div class=muted>s — transmitted chirp · w — window · T — pulse length</div>
+<div style="margin-top:12px;display:flex;gap:8px"><span class=btn>Try equation</span><span class=btn>Source</span><span class=btn>Code</span></div>
+<div class=muted style="margin-top:14px">INPUTS ← Chirp s(t), Window w(t,T)<br>OUTPUTS → Range filtering H</div></div>
+<div class=tag>Mockup C-elk-layered · illustrative values</div></body></html>

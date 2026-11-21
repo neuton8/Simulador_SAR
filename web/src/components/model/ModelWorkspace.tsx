@@ -18,7 +18,7 @@ import { ExplorePanel } from "./ExplorePanel";
 import { toModelFlow } from "./flow";
 import { LegendCard } from "./LegendCard";
 import { ModelCanvas } from "./ModelCanvas";
-import { StoryPanel } from "./StoryPanel";
+import { StoryView } from "./StoryView";
 
 const FRAME =
   "fixed inset-x-4 top-24 bottom-4 overflow-hidden rounded-2xl border border-white/10 bg-[var(--color-canvas)]";
@@ -76,8 +76,10 @@ function ModelView({ model }: { model: ModelOut }) {
   const drawnCollapsed = url.mode === "explore" ? collapsed : NO_LANES;
 
   const navigate = useCallback(
-    (next: Partial<{ mode: ModelMode; chapter: string; node: string | null }>) => {
-      router.push(modelUrl({ mode: url.mode, chapter: url.chapter, node: url.node, ...next }), { scroll: false });
+    (next: Partial<{ mode: ModelMode; chapter: string; node: string | null }>, replace?: boolean) => {
+      const href = modelUrl({ mode: url.mode, chapter: url.chapter, node: url.node, ...next });
+      if (replace) router.replace(href, { scroll: false });
+      else router.push(href, { scroll: false });
     },
     [router, url.mode, url.chapter, url.node],
   );
@@ -88,10 +90,6 @@ function ModelView({ model }: { model: ModelOut }) {
   };
   const clearNode = () => {
     if (url.node !== null) navigate({ node: null });
-  };
-  const setChapter = (i: number) => {
-    const target = model.chapters[i];
-    if (target) navigate({ chapter: target.id });
   };
   const setMode = (mode: ModelMode) => {
     if (mode === url.mode) return;
@@ -120,30 +118,19 @@ function ModelView({ model }: { model: ModelOut }) {
     setOverrides({ key: baseKey, values });
   };
 
-  // ←/→ step the chapters in Story; Escape clears the selection and the focused note.
+  // Escape clears the selection and the focused note; StoryView owns the arrow keys.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const origin = event.target;
-      const typing =
-        origin instanceof HTMLElement &&
-        (["INPUT", "SELECT", "TEXTAREA"].includes(origin.tagName) || origin.isContentEditable);
       if (event.key === "Escape") {
         setNoteFocus(null);
         if (url.node !== null) {
           router.push(modelUrl({ mode: url.mode, chapter: url.chapter, node: null }), { scroll: false });
         }
-        return;
       }
-      if (url.mode !== "story" || typing || event.altKey || event.ctrlKey || event.metaKey) return;
-      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      const next = model.chapters[chapter + step];
-      if (step === 0 || !next) return;
-      event.preventDefault();
-      router.push(modelUrl({ mode: url.mode, chapter: next.id, node: url.node }), { scroll: false });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router, model, chapter, url.mode, url.chapter, url.node]);
+  }, [router, url.mode, url.chapter, url.node]);
 
   const layout = useMemo(() => layoutModel(model, index, drawnCollapsed), [model, index, drawnCollapsed]);
   const lights = useMemo(
@@ -168,6 +155,44 @@ function ModelView({ model }: { model: ModelOut }) {
   const chapterNodes = useMemo(() => model.chapters[chapter]?.nodes ?? [], [model, chapter]);
   const laneTitles = useMemo(() => new Map(model.lanes.map((lane) => [lane.id, lane.title])), [model]);
   const selected = url.node !== null ? index.nodes.get(url.node) : undefined;
+
+  if (url.mode === "story") {
+    // The mode toggle lives in StoryView's bar; going to Explore goes through setMode (hover reset, pan or fit).
+    const storyNavigate = (next: Partial<{ mode: ModelMode; chapter: string; node: string | null }>, replace?: boolean) => {
+      if (next.mode !== undefined && next.mode !== url.mode) setMode(next.mode);
+      else navigate(next, replace);
+    };
+    return (
+      <div className={FRAME}>
+        <StoryView
+          model={model}
+          index={index}
+          chapter={chapter}
+          nodeId={url.node}
+          active={active}
+          base={base}
+          catalog={catalog}
+          stages={stages}
+          note={note}
+          onNote={(id) => setNoteFocus(id === null ? null : { chapter: url.chapter, id })}
+          navigate={storyNavigate}
+          legend={
+            <LegendCard
+              model={model}
+              active={active}
+              base={base}
+              onOption={setOption}
+              onReset={() => setOverrides({ key: baseKey, values: NO_OVERRIDES })}
+              catalog={catalog}
+              allEdges={allEdges}
+              onAllEdges={setAllEdges}
+              showAllEdges={false}
+            />
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={FRAME}>
@@ -204,27 +229,15 @@ function ModelView({ model }: { model: ModelOut }) {
                 ))}
               </div>
               <div className="max-h-[52vh] overflow-y-auto pr-1">
-                {url.mode === "story" ? (
-                  <StoryPanel
-                    model={model}
-                    index={index}
-                    chapter={chapter}
-                    note={note}
-                    onChapter={setChapter}
-                    onNote={(id) => setNoteFocus(id === null ? null : { chapter: url.chapter, id })}
-                    onSelect={(id) => selectNode(id, true)}
-                  />
-                ) : (
-                  <ExplorePanel
-                    model={model}
-                    lanes={laneTitles}
-                    query={query}
-                    filters={filters}
-                    onQuery={setQuery}
-                    onFilters={setFilters}
-                    onSelect={(id) => selectNode(id, true)}
-                  />
-                )}
+                <ExplorePanel
+                  model={model}
+                  lanes={laneTitles}
+                  query={query}
+                  filters={filters}
+                  onQuery={setQuery}
+                  onFilters={setFilters}
+                  onSelect={(id) => selectNode(id, true)}
+                />
               </div>
             </div>
           </GlassPanel>

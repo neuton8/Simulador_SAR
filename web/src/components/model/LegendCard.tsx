@@ -47,6 +47,7 @@ export function LegendCard({
   catalog,
   allEdges,
   onAllEdges,
+  showAllEdges = true,
 }: {
   model: ModelOut;
   active: ActiveBranches;
@@ -56,6 +57,7 @@ export function LegendCard({
   catalog: Map<string, PrimitiveOut> | null;
   allEdges: boolean;
   onAllEdges: (on: boolean) => void;
+  showAllEdges?: boolean;
 }) {
   const [open, setOpen] = useState(readOpen);
   const [listed, setListed] = useState<ReadonlySet<"unplaced" | "unused">>(new Set());
@@ -80,19 +82,21 @@ export function LegendCard({
       </button>
       {open && (
         <div className="max-h-[34vh] space-y-3 overflow-y-auto pr-1">
-          <section className="flex items-center justify-between">
-            <h3 className="text-[11px] tracking-wide text-[var(--color-muted)] uppercase">Edges</h3>
-            <button
-              type="button"
-              aria-pressed={allEdges}
-              onClick={() => onAllEdges(!allEdges)}
-              className={`rounded-full border border-white/15 px-2 py-0.5 text-[11px] transition-colors ${
-                allEdges ? "bg-white/15 text-white" : "text-[var(--color-muted)] hover:text-white"
-              }`}
-            >
-              All edges
-            </button>
-          </section>
+          {showAllEdges && (
+            <section className="flex items-center justify-between">
+              <h3 className="text-[11px] tracking-wide text-[var(--color-muted)] uppercase">Edges</h3>
+              <button
+                type="button"
+                aria-pressed={allEdges}
+                onClick={() => onAllEdges(!allEdges)}
+                className={`rounded-full border border-white/15 px-2 py-0.5 text-[11px] transition-colors ${
+                  allEdges ? "bg-white/15 text-white" : "text-[var(--color-muted)] hover:text-white"
+                }`}
+              >
+                All edges
+              </button>
+            </section>
+          )}
           <section className="space-y-1.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] tracking-wide text-[var(--color-muted)] uppercase">Branches</h3>
