@@ -36,12 +36,22 @@ export interface Scenario {
   link: LinkBudgetUi;
   /** Processing graph of the canvas. */
   graph: ProcessingGraph;
+  /** Signal, scene and antenna from before a dataset was picked as the source; null while the source is simulated. */
+  simulatedBackup: SimulatedBackup | null;
+}
+
+/** The parts of the scenario a dataset replaces; "Simulated" puts them back. */
+export interface SimulatedBackup {
+  signal: SignalUiParams;
+  scene: SceneUiParams;
+  antenna: AntennaUiParams;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v8";
-/** v7 had no link budget (it loads with the unitless amplitudes), v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v8 is missing. */
+const STORAGE_KEY = "sar-sim:scenario:v9";
+/** v8 had no simulated backup (it loads with none), v7 had no link budget (it loads with the unitless amplitudes), v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v9 is missing. */
 const LEGACY_KEYS = [
+  "sar-sim:scenario:v8",
   "sar-sim:scenario:v7",
   "sar-sim:scenario:v6",
   "sar-sim:scenario:v5",
@@ -57,6 +67,7 @@ const DEFAULT_SCENARIO: Scenario = {
   flight: DEFAULT_FLIGHT,
   link: DEFAULT_LINK_BUDGET,
   graph: DEFAULT_GRAPH,
+  simulatedBackup: null,
 };
 
 let current: Scenario | null = null;
@@ -85,6 +96,7 @@ export function parseScenario(stored: unknown): Scenario {
     flight?: unknown;
     link?: unknown;
     graph?: unknown;
+    simulatedBackup?: unknown;
   };
   const signal = pick(DEFAULT_SIGNAL_PARAMS, body.signal);
   if (!WINDOW_NAMES.includes(signal.window)) signal.window = DEFAULT_SIGNAL_PARAMS.window;
@@ -109,7 +121,17 @@ export function parseScenario(stored: unknown): Scenario {
     flight: parseFlight(body.flight),
     link: parseLinkBudget(body.link),
     graph: parseGraph(body.graph),
+    simulatedBackup: parseBackup(body.simulatedBackup),
   };
+}
+
+/** A stored backup; null unless it holds the signal, scene and antenna (each one is validated like the scenario's own). */
+function parseBackup(stored: unknown): SimulatedBackup | null {
+  if (typeof stored !== "object" || stored === null) return null;
+  const { signal, scene, antenna } = stored as { signal?: unknown; scene?: unknown; antenna?: unknown };
+  if (!signal || !scene || !antenna) return null;
+  const parsed = parseScenario({ signal, scene, antenna });
+  return { signal: parsed.signal, scene: parsed.scene, antenna: parsed.antenna };
 }
 
 function load(): Scenario {

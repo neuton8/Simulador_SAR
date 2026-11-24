@@ -1,5 +1,6 @@
 import pytest
 
+import sar_sim.stages.backprojection  # noqa: F401  (registers the block for get_block lookups)
 from sar_sim.stages.azimuth_compression import azimuth_compression
 from sar_sim.stages.range_compression import range_compression
 from sar_sim.stages.raw_data import raw_data_source

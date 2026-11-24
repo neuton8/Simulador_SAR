@@ -1,9 +1,9 @@
 import {
   DEFAULT_PARAMS,
   isSink,
+  isSource,
   isValidParam,
   newInstance,
-  SOURCE_BLOCK,
   type BlockInstance,
   type BlockName,
   type ParamValue,
@@ -144,13 +144,18 @@ export function instanceOf(ref: InstanceRef): BlockInstance | null {
   return ref.index === null ? null : ref.node.blocks[ref.index];
 }
 
+/** A new instance of `block` with the params its graph gives it (a real source defaults back-projection to the full region). */
+function instanceFor(graph: ProcessingGraph, block: BlockName): BlockInstance {
+  return { ...newInstance(block), params: defaultParamsFor(graph, block) };
+}
+
 export function addBlockNode(graph: ProcessingGraph, block: BlockName, position: XY): ProcessingGraph {
   const node: BlockNodeModel = {
     kind: "block",
     id: `n${graph.nextId}`,
     input: null,
     position,
-    instance: newInstance(block),
+    instance: instanceFor(graph, block),
   };
   return { nodes: [...graph.nodes, node], nextId: graph.nextId + 1 };
 }
@@ -169,7 +174,7 @@ export function addGroupNode(
     title: pipeline.title,
     expanded: false,
     custom: false,
-    blocks: pipeline.blocks.map(newInstance),
+    blocks: pipeline.blocks.map((block) => instanceFor(graph, block)),
   };
   return { nodes: [...graph.nodes, node], nextId: graph.nextId + 1 };
 }
@@ -342,7 +347,7 @@ function parseNode(stored: unknown): GraphNodeModel | null {
     stored.blocks.length > 0
   ) {
     const blocks = stored.blocks.map(parseInstance);
-    if (blocks.some((b) => b === null || b.block === SOURCE_BLOCK || isSink(b.block))) return null;
+    if (blocks.some((b) => b === null || isSource(b.block) || isSink(b.block))) return null;
     return {
       kind: "group",
       ...common,
@@ -367,7 +372,7 @@ export function parseGraph(stored: unknown): ProcessingGraph {
   }
   const ids = new Set(nodes.map((n) => n.id));
   if (ids.size !== nodes.length) return DEFAULT_GRAPH;
-  const sources = nodes.filter((n) => n.kind === "block" && n.instance.block === SOURCE_BLOCK);
+  const sources = nodes.filter((n) => n.kind === "block" && isSource(n.instance.block));
   if (sources.length !== 1 || sources[0].id !== SOURCE_ID || sources[0].input !== null) return DEFAULT_GRAPH;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   for (const node of nodes) {
@@ -389,4 +394,45 @@ export function parseGraph(stored: unknown): ProcessingGraph {
     if (match) nextId = Math.max(nextId, Number(match[1]) + 1);
   }
   return { nodes, nextId };
+}
+
+/** Name of the source block that reads a stored dataset. */
+export const REAL_SOURCE_BLOCK: BlockName = "real_data";
+
+/** True when the source node of `graph` reads a stored dataset. */
+export function hasRealSource(graph: ProcessingGraph): boolean {
+  const source = findNode(graph, SOURCE_ID);
+  return source?.kind === "block" && source.instance.block === REAL_SOURCE_BLOCK;
+}
+
+/** Id of the dataset the source node reads, or null while the source is simulated. */
+export function sourceDatasetId(graph: ProcessingGraph): string | null {
+  const source = findNode(graph, SOURCE_ID);
+  if (!hasRealSource(graph) || source?.kind !== "block") return null;
+  return String(source.instance.params.dataset);
+}
+
+/** The default graph with a stored dataset as the source: the dataset, the RDA group, no point-target analysis. */
+export function realDataGraph(dataset: string): ProcessingGraph {
+  const source: BlockNodeModel = {
+    kind: "block",
+    id: SOURCE_ID,
+    input: null,
+    position: { x: 0, y: 0 },
+    instance: { ...newInstance(REAL_SOURCE_BLOCK), params: { dataset } },
+  };
+  return { ...DEFAULT_GRAPH, nodes: [source, DEFAULT_GRAPH.nodes[1]] };
+}
+
+/** Why `block` cannot be added to `graph` (a real source has no simulated targets), or null when it can. */
+export function blockDisabledReason(graph: ProcessingGraph, block: BlockName): string | null {
+  return hasRealSource(graph) && block === "point_target_analysis_2d"
+    ? "point-target analysis needs simulated targets"
+    : null;
+}
+
+/** Params of a new `block` node in `graph`: the block's defaults, adjusted to the graph's source. */
+export function defaultParamsFor(graph: ProcessingGraph, block: BlockName): Record<string, ParamValue> {
+  const params: Record<string, ParamValue> = { ...DEFAULT_PARAMS[block] };
+  return hasRealSource(graph) && block === "backprojection" ? { ...params, region: "full" } : params;
 }

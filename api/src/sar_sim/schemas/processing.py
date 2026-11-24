@@ -1,15 +1,18 @@
 """Request and response models of the processing graph."""
 
 import hashlib
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from sar_sim.core.graph import NodeSpec, node_keys, order_graph
+from sar_sim.datasets.store import get_dataset
 from sar_sim.primitives.echo.noise import MAX_NOISE_SEED
 from sar_sim.schemas.catalog import DomainsOut
-from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut
+from sar_sim.schemas.raw_data import RawDataParams, RawTargetOut, scenario_groups, simulated_targets
 from sar_sim.schemas.signal import FilterDesign, WindowName
+from sar_sim.stages.raw_data import raw_data_grid
+from sar_sim.stages.real_data import check_acquisition, first_sample_index
 
 NodeId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ReferenceRange = Literal["per_bin", "scene_centre"]
@@ -31,6 +34,15 @@ class RawDataNode(BaseModel, frozen=True):
     presum: int = Field(1, ge=1, le=16)
     noise: NoiseModel = "none"
     noise_seed: int = Field(0, ge=0, le=MAX_NOISE_SEED)
+
+
+class RealDataNode(BaseModel, frozen=True):
+    """The source: the samples of a stored real data set (``sar-sim-raw/1``)."""
+
+    id: NodeId
+    block: Literal["real_data"]
+    input: None = None
+    dataset: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 
 
 class RangeFftNode(BaseModel, frozen=True):
@@ -165,6 +177,7 @@ class PointTargetAnalysis2dNode(BaseModel, frozen=True):
 
 ProcessingNode = Annotated[
     RawDataNode
+    | RealDataNode
     | RangeFftNode
     | RangeIfftNode
     | AzimuthFftNode
@@ -196,6 +209,71 @@ class ProcessingRequest(BaseModel, frozen=True):
                 "set the Raw data noise to 'none'."
             )
         return self
+
+    @model_validator(mode="after")
+    def _check_real_source(self) -> Self:
+        sources = [n for n in self.nodes if isinstance(n, RealDataNode)]
+        if not sources:
+            return self
+        for source in sources:
+            meta = get_dataset(source.dataset)  # ValueError: unknown or invalid data set
+            check_acquisition(
+                meta.prf,
+                self.scenario.platform.prf,
+                meta.sampling_rate,
+                self.scenario.chirp.sampling_rate,
+                source.dataset,
+            )
+        for node in self.nodes:
+            if isinstance(node, PointTargetAnalysis2dNode):
+                raise ValueError(
+                    "point-target analysis needs simulated targets; remove it with a real "
+                    "data source."
+                )
+            if isinstance(node, BackprojectionNode) and node.region == "targets":
+                raise ValueError(
+                    "Back-projection region targets needs simulated targets; use region full "
+                    "with a real data source."
+                )
+        return self
+
+
+class SourceExtent(NamedTuple):
+    """What the graph's source says about its output matrix, simulated or stored."""
+
+    first_pulse: int
+    num_pulses: int
+    first_sample: int
+    num_samples: int
+    noise_power: float | None  # W, N = k T_sys B; None for a real source or normalized radiometry
+    targets: list[RawTargetOut]  # empty for a real source
+    dataset: str | None  # id of the real data set; None for the simulated source
+
+
+def source_extent(request: ProcessingRequest) -> SourceExtent:
+    """Size and targets of the graph's source: the raw data grid or the stored data set.
+
+    Raises
+    ------
+    ValueError
+        For the errors of ``raw_data_grid``, or an unknown or invalid data set.
+    """
+    real = next((n for n in request.nodes if isinstance(n, RealDataNode)), None)
+    if real is None:
+        grid = raw_data_grid(**scenario_groups(request.scenario))
+        return SourceExtent(
+            grid.first_pulse,
+            grid.num_pulses,
+            grid.first_sample,
+            grid.num_samples,
+            grid.noise_power,
+            simulated_targets(grid),
+            None,
+        )
+    meta = get_dataset(real.dataset)
+    return SourceExtent(
+        0, meta.shape[0], first_sample_index(meta), meta.shape[1], None, [], real.dataset
+    )
 
 
 def graph_order(request: ProcessingRequest) -> tuple[list[NodeSpec], dict[str, str]]:
@@ -341,7 +419,10 @@ class NodeResultOut(BaseModel):
 
 
 class ProcessingOut(BaseModel):
-    """Per-node results plus the raw data grid and the simulated targets."""
+    """Per-node results plus the raw data grid and the simulated targets.
+
+    With a real data source ``dataset`` is its id, ``targets`` is empty and ``noise_power`` None.
+    """
 
     nodes: list[NodeResultOut]
     targets: list[RawTargetOut]
@@ -351,6 +432,7 @@ class ProcessingOut(BaseModel):
     first_sample: int
     prf: float
     sampling_rate: float
+    dataset: str | None = None  # id of the real data set that is the source; None = simulated
     noise_power: float | None  # W, N = k T_sys B (radar_equation); None in normalized
     mode: Literal["live", "background"]  # background: over live_limit, nothing computed here
     # Why the graph is a background job: "samples" = the raw data are over live_limit,

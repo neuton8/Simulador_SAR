@@ -5405,7 +5405,7 @@ Chapters: 22. Point-target analysis.
 
 ## Not yet placed
 
-Used by a stage but not yet in the graph (4): `hyperbolic_azimuth_replica`, `parabolic_azimuth_replica`, `replica_correlation`, `replica_lags`.
+Used by a stage but not yet in the graph (8): `hyperbolic_azimuth_replica`, `look_angle_from_range`, `near_range_sample_index`, `parabolic_azimuth_replica`, `pulse_centre_near_range`, `replica_correlation`, `replica_lags`, `squint_from_doppler_centroid`.
 
 ## Not used by any stage
 

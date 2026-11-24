@@ -86,6 +86,7 @@ export function connectionProblem(
   const target = findNode(graph, targetId);
   if (!source || !target) return "Unknown block.";
   if (target.kind === "block" && target.instance.block === "raw_data") return "Raw data has no input.";
+  if (target.kind === "block" && target.instance.block === "real_data") return "Real data has no input.";
   if (source.kind === "block" && isSink(source.instance.block)) return "Point-target analysis has no output.";
   for (let at: GraphNodeModel | undefined = source; at; at = at.input === null ? undefined : findNode(graph, at.input)) {
     if (at.id === targetId) return "That wire would make a loop.";

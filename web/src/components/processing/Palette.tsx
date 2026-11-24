@@ -5,6 +5,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import type { ProcessingCatalog } from "@/lib/api/CatalogProvider";
 import { useScenarioLocked } from "@/lib/jobStore";
 import { DEFAULT_PARAMS, type BlockName } from "@/lib/processing/blocks";
+import { blockDisabledReason, hasRealSource, type ProcessingGraph } from "@/lib/processing/graph";
 
 export const DRAG_TYPE = "application/x-sar-block";
 
@@ -19,7 +20,18 @@ const SECTIONS = [
   ["analysis", "Analysis"],
 ] as const;
 
-function PaletteButton({ item, label, disabled }: { item: PaletteItem; label: string; disabled: boolean }) {
+function PaletteButton({
+  item,
+  label,
+  disabled,
+  reason,
+}: {
+  item: PaletteItem;
+  label: string;
+  disabled: boolean;
+  /** Why the item is off for this graph; shown as the tooltip and disables it. */
+  reason?: string | null;
+}) {
   const start = (event: DragEvent<HTMLButtonElement>) => {
     event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
     event.dataTransfer.effectAllowed = "move";
@@ -27,11 +39,12 @@ function PaletteButton({ item, label, disabled }: { item: PaletteItem; label: st
   return (
     <button
       type="button"
-      draggable={!disabled}
-      disabled={disabled}
+      draggable={!disabled && !reason}
+      disabled={disabled || Boolean(reason)}
+      title={reason ?? undefined}
       onDragStart={start}
       className={`w-full rounded-lg bg-white/5 px-2.5 py-1.5 text-left text-xs ${
-        disabled ? "cursor-not-allowed opacity-40" : "cursor-grab hover:bg-white/10"
+        disabled || reason ? "cursor-not-allowed opacity-40" : "cursor-grab hover:bg-white/10"
       }`}
     >
       {label}
@@ -42,7 +55,15 @@ function PaletteButton({ item, label, disabled }: { item: PaletteItem; label: st
 const HEADING = "mb-1 text-[11px] font-semibold tracking-wider text-[var(--color-muted)] uppercase";
 
 /** Floating palette: drag a block or an algorithm onto the canvas. */
-export function Palette({ catalog, onReset }: { catalog: ProcessingCatalog | null; onReset: () => void }) {
+export function Palette({
+  catalog,
+  graph,
+  onReset,
+}: {
+  catalog: ProcessingCatalog | null;
+  graph: ProcessingGraph;
+  onReset: () => void;
+}) {
   const locked = useScenarioLocked();
   const blocks = catalog ? [...catalog.blocks.values()] : [];
   const pipelines = catalog
@@ -72,6 +93,7 @@ export function Palette({ catalog, onReset }: { catalog: ProcessingCatalog | nul
                     item={{ kind: "block", block: b.name as BlockName }}
                     label={b.title}
                     disabled={locked}
+                    reason={blockDisabledReason(graph, b.name as BlockName)}
                   />
                 ))}
               </div>
@@ -87,6 +109,10 @@ export function Palette({ catalog, onReset }: { catalog: ProcessingCatalog | nul
                 item={{ kind: "group", pipeline: p.name, title: p.title, blocks: p.blocks as BlockName[] }}
                 label={p.title}
                 disabled={locked}
+                reason={
+                  p.blocks.map((b) => blockDisabledReason(graph, b as BlockName)).find((reason) => reason !== null) ??
+                  null
+                }
               />
             ))}
           </div>
@@ -96,7 +122,9 @@ export function Palette({ catalog, onReset }: { catalog: ProcessingCatalog | nul
           onClick={() => {
             if (
               window.confirm(
-                "Replace the graph with the default Raw data → Range-Doppler algorithm → Point-target analysis?",
+                hasRealSource(graph)
+                  ? "Replace the graph with the default Real data → Range-Doppler algorithm?"
+                  : "Replace the graph with the default Raw data → Range-Doppler algorithm → Point-target analysis?",
               )
             ) {
               onReset();

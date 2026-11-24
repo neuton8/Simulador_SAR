@@ -43,7 +43,8 @@ function blockValues(scenario: Scenario, instances: readonly BlockInstance[], bl
  */
 export function scenarioBranches(scenario: Scenario): ActiveBranches {
   const raw = scenario.graph.nodes.find((n) => n.kind === "block" && n.id === SOURCE_ID);
-  const params = raw && raw.kind === "block" ? raw.instance.params : DEFAULT_PARAMS.raw_data;
+  const params =
+    raw && raw.kind === "block" && raw.instance.block === "raw_data" ? raw.instance.params : DEFAULT_PARAMS.raw_data;
   const noiseOn = scenario.link.radiometry === "radar_equation" && params.noise !== "none";
   const instances = blockInstances(scenario);
   const rangeWindows = blockValues(scenario, instances, "range_compression", "window");

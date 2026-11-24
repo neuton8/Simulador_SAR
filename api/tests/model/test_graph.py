@@ -39,8 +39,13 @@ class TestBuildModel:
 
     def test_primitives_placed(self):
         expected = {name for stage in list_stages() for name in stage.primitives}
-        # Placed by Plan 2 (time-domain compression in the Model diagram).
+        # Placed by Plan 2 (time-domain compression in the Model diagram); the real-data ones with
+        # the Model diagram of the real_data source block.
         expected -= {
+            "pulse_centre_near_range",
+            "near_range_sample_index",
+            "squint_from_doppler_centroid",
+            "look_angle_from_range",
             "replica_lags",
             "replica_correlation",
             "parabolic_azimuth_replica",

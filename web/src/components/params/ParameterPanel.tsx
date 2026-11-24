@@ -1,6 +1,7 @@
 "use client";
 
 import { GlassPanel } from "@/components/glass/GlassPanel";
+import { useDatasetLock } from "@/lib/datasets/useDatasetLock";
 import { UNITS } from "@/lib/units";
 import {
   CHIP_SIZES,
@@ -21,6 +22,7 @@ interface ParameterPanelProps {
 }
 
 export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
+  const lock = useDatasetLock();
   const set = <K extends keyof SignalUiParams>(key: K, next: SignalUiParams[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -47,6 +49,7 @@ export function ParameterPanel({ value, onChange }: ParameterPanelProps) {
             value={value.samplingRateMHz}
             onChange={(v) => set("samplingRateMHz", v)}
             min={0}
+            badge={lock("signal", "samplingRateMHz")}
           />
         </Group>
         <Group title="Compression" help={<ExplainButton title="Compression" help={SIGNAL_SECTION_HELP.compression} />}>

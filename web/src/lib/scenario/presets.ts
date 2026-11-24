@@ -47,6 +47,7 @@ function preset(
       flight: DEFAULT_FLIGHT,
       link,
       graph,
+      simulatedBackup: null,
     },
   };
 }
@@ -90,6 +91,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
       flight: DEFAULT_FLIGHT,
       link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
+      simulatedBackup: null,
     },
   },
   {
@@ -109,6 +111,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
       flight: DEFAULT_FLIGHT,
       link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
+      simulatedBackup: null,
     },
   },
   preset(

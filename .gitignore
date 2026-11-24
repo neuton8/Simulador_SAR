@@ -28,3 +28,7 @@ build/
 
 # Background processing results (SAR_SIM_DATA_DIR default)
 tmp/
+
+# Real raw data (never in git): converted data sets and the source files
+data/
+real_data_ERS1/

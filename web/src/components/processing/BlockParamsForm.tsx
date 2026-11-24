@@ -67,6 +67,7 @@ export function BlockParamsForm({ instance, signal, onParams, onFollowSignal, di
         .filter((field) => !(following && linked.includes(field.key)))
         .map((field) => {
           const value = effective[field.key];
+          if (field.kind === "dataset") return null;
           if (field.kind === "number") {
             return (
               <NumberField

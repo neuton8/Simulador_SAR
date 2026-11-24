@@ -21,6 +21,7 @@ const BUTTON =
 
 const IMAGE_CAPTION: Record<string, string> = {
   raw_data: "Range chirps and azimuth phase history",
+  real_data: "Stored echoes: range chirps and azimuth phase history",
   range_fft: "Range spectrum of every pulse",
   range_compression: "Range spectrum times the matched filter",
   range_correlation: "Every range line correlated with the windowed chirp replica",
@@ -77,9 +78,10 @@ export function NodeViews({
   primitives,
 }: NodeViewsProps) {
   const [window, setWindow] = useState<SampleWindow | null>(null);
+  const showReal = block === "raw_data" || block === "real_data";
   const mag = useNodeImage(runKey, nodeId, "magnitude", window, enabled && window !== null);
   const phase = useNodeImage(runKey, nodeId, "phase", window, enabled);
-  const real = useNodeImage(runKey, nodeId, "real", window, enabled && block === "raw_data");
+  const real = useNodeImage(runKey, nodeId, "real", window, enabled && showReal);
 
   const full = fullMagnitude(view);
   const magnitude = window && mag.image ? mag.image : full;
@@ -98,7 +100,6 @@ export function NodeViews({
 
   const phaseImage = phase.image;
   const realImage = real.image;
-  const showReal = block === "raw_data";
   return (
     <div className="space-y-4">
       {interactive && window && (

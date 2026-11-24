@@ -980,6 +980,187 @@
         "title": "Chirp",
         "type": "object"
       },
+      "DatasetOut": {
+        "description": "One file of the datasets folder: valid with its metadata, or invalid with the reason.",
+        "properties": {
+          "doppler_centroid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doppler Centroid"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "near_range": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near Range"
+          },
+          "near_range_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near Range Ref"
+          },
+          "prf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prf"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sampling_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sampling Rate"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatasetScenarioOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensor"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shape"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "valid"
+        ],
+        "title": "DatasetOut",
+        "type": "object"
+      },
+      "DatasetScenarioOut": {
+        "description": "The scenario a data set implies (SI units, angles in rad): what picking it applies.",
+        "properties": {
+          "antenna": {
+            "$ref": "#/components/schemas/Antenna"
+          },
+          "chirp": {
+            "$ref": "#/components/schemas/Chirp"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          }
+        },
+        "required": [
+          "platform",
+          "antenna",
+          "chirp"
+        ],
+        "title": "DatasetScenarioOut",
+        "type": "object"
+      },
       "DomainsOut": {
         "description": "Domain of each axis of a processing matrix (None: any or unchanged).",
         "properties": {
@@ -1386,6 +1567,7 @@
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
                   "rcmc": "#/components/schemas/RcmcNode",
+                  "real_data": "#/components/schemas/RealDataNode",
                   "squint_correction": "#/components/schemas/SquintCorrectionNode"
                 },
                 "propertyName": "block"
@@ -1393,6 +1575,9 @@
               "oneOf": [
                 {
                   "$ref": "#/components/schemas/RawDataNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RealDataNode"
                 },
                 {
                   "$ref": "#/components/schemas/RangeFftNode"
@@ -3181,7 +3366,7 @@
         "type": "object"
       },
       "ProcessingOut": {
-        "description": "Per-node results plus the raw data grid and the simulated targets.",
+        "description": "Per-node results plus the raw data grid and the simulated targets.\n\nWith a real data source ``dataset`` is its id, ``targets`` is empty and ``noise_power`` None.",
         "properties": {
           "background_limit": {
             "title": "Background Limit",
@@ -3201,6 +3386,17 @@
               }
             ],
             "title": "Background Reason"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset"
           },
           "first_pulse": {
             "title": "First Pulse",
@@ -3310,6 +3506,7 @@
                   "range_ifft": "#/components/schemas/RangeIfftNode",
                   "raw_data": "#/components/schemas/RawDataNode",
                   "rcmc": "#/components/schemas/RcmcNode",
+                  "real_data": "#/components/schemas/RealDataNode",
                   "squint_correction": "#/components/schemas/SquintCorrectionNode"
                 },
                 "propertyName": "block"
@@ -3317,6 +3514,9 @@
               "oneOf": [
                 {
                   "$ref": "#/components/schemas/RawDataNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RealDataNode"
                 },
                 {
                   "$ref": "#/components/schemas/RangeFftNode"
@@ -3872,6 +4072,37 @@
           "input"
         ],
         "title": "RcmcNode",
+        "type": "object"
+      },
+      "RealDataNode": {
+        "description": "The source: the samples of a stored real data set (``sar-sim-raw/1``).",
+        "properties": {
+          "block": {
+            "const": "real_data",
+            "title": "Block",
+            "type": "string"
+          },
+          "dataset": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "title": "Input",
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "block",
+          "dataset"
+        ],
+        "title": "RealDataNode",
         "type": "object"
       },
       "SceneGeometryOut": {
@@ -4872,6 +5103,32 @@
         "summary": "Get Catalog",
         "tags": [
           "catalog"
+        ]
+      }
+    },
+    "/datasets": {
+      "get": {
+        "description": "Every ``*.h5`` file of the datasets folder: valid ones with their metadata and the\nscenario they imply, invalid ones with the reason.",
+        "operationId": "list_datasets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetOut"
+                  },
+                  "title": "Response List Datasets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Datasets",
+        "tags": [
+          "datasets"
         ]
       }
     },

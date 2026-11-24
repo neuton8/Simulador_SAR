@@ -1,9 +1,14 @@
 from sar_sim.model.graph import build_model, unplaced_primitives, unused_primitives
 
 # Used primitives allowed to stay out of the model.
-# Placed by Plan 2 (time-domain compression in the Model diagram).
+# Placed by Plan 2 (time-domain compression in the Model diagram); the four real-data primitives
+# are placed with the Model diagram of the real_data source block.
 NOT_YET_PLACED: frozenset[str] = frozenset(
     {
+        "pulse_centre_near_range",
+        "near_range_sample_index",
+        "squint_from_doppler_centroid",
+        "look_angle_from_range",
         "replica_lags",
         "replica_correlation",
         "parabolic_azimuth_replica",

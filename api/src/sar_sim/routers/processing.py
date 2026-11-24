@@ -28,17 +28,15 @@ from sar_sim.schemas.processing import (
     ProcessingOut,
     ProcessingRequest,
     RawDataNode,
+    RealDataNode,
+    SourceExtent,
     StoreOut,
     graph_order,
     request_key,
+    source_extent,
 )
-from sar_sim.schemas.raw_data import RawDataParams, scenario_groups, simulated_targets
-from sar_sim.stages.raw_data import (
-    MAX_PRESUM_INPUT_SAMPLES,
-    RawDataGrid,
-    raw_data_grid,
-    raw_output_rows,
-)
+from sar_sim.schemas.raw_data import RawDataParams, scenario_groups
+from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_output_rows
 
 router = APIRouter(prefix="/processing", tags=["processing"])
 
@@ -56,29 +54,37 @@ def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, 
     return start, min(stop, size)
 
 
-def _raw_samples(grid: RawDataGrid, presum: int) -> int:
-    """Samples of the Raw data output: the presummed pulses times the range samples."""
+def _presum(request: ProcessingRequest) -> int:
+    """Presum factor of the source: the Raw data node's, 1 for a real data set."""
+    source = _source(request)
+    return source.presum if isinstance(source, RawDataNode) else 1
+
+
+def _raw_samples(extent: SourceExtent, presum: int) -> int:
+    """Samples of the source output: the presummed pulses times the range samples."""
     count = (
-        presum_window(grid.first_pulse, grid.num_pulses, presum)[1]
+        presum_window(extent.first_pulse, extent.num_pulses, presum)[1]
         if presum > 1
-        else grid.num_pulses
+        else extent.num_pulses
     )
-    return max(count, 0) * grid.num_samples
+    return max(count, 0) * extent.num_samples
 
 
-def _background_reason(request: ProcessingRequest, grid: RawDataGrid, limits: Limits) -> str | None:
-    """Why the graph runs as a background job: ``"samples"`` (the Raw data output is over the
+def _background_reason(
+    request: ProcessingRequest, extent: SourceExtent, limits: Limits
+) -> str | None:
+    """Why the graph runs as a background job: ``"samples"`` (the source output is over the
     live cap), ``"full_backprojection"`` (a Back-projection node sums the full image), or None."""
-    if _raw_samples(grid, _source(request).presum) > limits.live_samples:
+    if _raw_samples(extent, _presum(request)) > limits.live_samples:
         return "samples"
     if any(isinstance(n, BackprojectionNode) and n.region == "full" for n in request.nodes):
         return "full_backprojection"
     return None
 
 
-def _source(request: ProcessingRequest) -> RawDataNode:
-    """The Raw data node (graph_order already checked there is exactly one source)."""
-    return next(n for n in request.nodes if isinstance(n, RawDataNode))
+def _source(request: ProcessingRequest) -> RawDataNode | RealDataNode:
+    """The source node (graph_order checks there is exactly one)."""
+    return next(n for n in request.nodes if isinstance(n, RawDataNode | RealDataNode))
 
 
 def _live_scenario(params: RawDataParams, limits: Limits) -> dict[str, Any]:
@@ -90,13 +96,20 @@ def _live_scenario(params: RawDataParams, limits: Limits) -> dict[str, Any]:
     }
 
 
-def _check_background_cap(request: ProcessingRequest, grid: RawDataGrid, limits: Limits) -> None:
-    """Raise ValueError when the Raw data output is over the background cap."""
+def _check_background_cap(request: ProcessingRequest, extent: SourceExtent, limits: Limits) -> None:
+    """Raise ValueError when the source output is over the background cap."""
+    if extent.dataset is not None:  # a stored data set has a fixed size and no presum
+        if extent.num_pulses * extent.num_samples > limits.background_samples:
+            raise ValueError(
+                f"The data set would hold {extent.num_pulses} x {extent.num_samples} samples; "
+                f"the limit is {limits.background_samples}."
+            )
+        return
     raw_output_rows(
-        grid.first_pulse,
-        grid.num_pulses,
-        grid.num_samples,
-        _source(request).presum,
+        extent.first_pulse,
+        extent.num_pulses,
+        extent.num_samples,
+        _presum(request),
         request.scenario.flight is not None,
         limits.background_samples,
         limits.presum_input_samples,
@@ -106,7 +119,7 @@ def _check_background_cap(request: ProcessingRequest, grid: RawDataGrid, limits:
 def _stored_results(
     order: list[NodeSpec],
     keys: Mapping[str, str],
-    grid: RawDataGrid,
+    extent: SourceExtent,
     request: ProcessingRequest,
     limits: Limits,
 ) -> dict[str, NodeResultOut]:
@@ -114,7 +127,7 @@ def _stored_results(
     source is an error and the rest blocked."""
     results: dict[str, NodeResultOut] = {}
     try:
-        _check_background_cap(request, grid, limits)
+        _check_background_cap(request, extent, limits)
     except ValueError as exc:
         for spec in order:
             if spec.input is None:
@@ -160,17 +173,17 @@ def run_processing(request: ProcessingRequest, fresh: bool = False) -> Processin
     endpoints).
     """
     scenario = request.scenario
-    grid = raw_data_grid(**scenario_groups(scenario))
+    extent = source_extent(request)
     limits = current_limits(NODE_STORE)
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
-    raw_samples = _raw_samples(grid, _source(request).presum)
-    reason = _background_reason(request, grid, limits)
+    raw_samples = _raw_samples(extent, _presum(request))
+    reason = _background_reason(request, extent, limits)
     mode = "background" if reason else "live"
 
     results: dict[str, NodeResultOut] = {}
     if mode == "background":
-        results = _stored_results(order, keys, grid, request, limits)
+        results = _stored_results(order, keys, extent, request, limits)
     else:
         live_scenario = _live_scenario(scenario, limits)
         timings: dict[str, NodeTiming] = {}
@@ -229,17 +242,17 @@ def run_processing(request: ProcessingRequest, fresh: bool = False) -> Processin
                     )
                 results[node_id] = node.model_copy(update={"timing": timing})
 
-    simulated = simulated_targets(grid)
     return ProcessingOut(
         nodes=[results[n.id] for n in request.nodes],
-        targets=simulated,
-        num_pulses=grid.num_pulses,
-        num_samples=grid.num_samples,
-        first_pulse=grid.first_pulse,
-        first_sample=grid.first_sample,
+        targets=extent.targets,
+        num_pulses=extent.num_pulses,
+        num_samples=extent.num_samples,
+        first_pulse=extent.first_pulse,
+        first_sample=extent.first_sample,
         prf=scenario.platform.prf,
         sampling_rate=scenario.chirp.sampling_rate,
-        noise_power=grid.noise_power,
+        dataset=extent.dataset,
+        noise_power=extent.noise_power,
         mode=mode,
         background_reason=reason,
         request_key=request_key(request),
@@ -261,9 +274,9 @@ def node_image(request: ImageRequest) -> ImageOut:
         raise ValueError(f"Unknown node {request.node!r}.")
     if get_block(by_id[request.node].block).sink:
         raise ValueError(f"Node {request.node!r} is an analysis block and has no image.")
-    grid = raw_data_grid(**scenario_groups(request.scenario))
+    extent = source_extent(request)
     limits = current_limits(NODE_STORE)
-    if _background_reason(request, grid, limits) is not None:
+    if _background_reason(request, extent, limits) is not None:
         if request.rows is not None or request.cols is not None:
             raise ValueError("Zoom is not available for background results.")
         if request.component == "magnitude":
@@ -304,13 +317,13 @@ def start_job(request: ProcessingRequest, fresh: bool = False) -> JobOut:
     ``fresh=true`` makes the worker delete the graph's stored nodes except the source first.
     """
     graph_order(request)
-    grid = raw_data_grid(**scenario_groups(request.scenario))
+    extent = source_extent(request)
     limits = current_limits(NODE_STORE)
-    if _background_reason(request, grid, limits) is None:
+    if _background_reason(request, extent, limits) is None:
         raise ValueError(
             f"This graph fits the live cap of {limits.live_samples} samples; it runs live."
         )
-    _check_background_cap(request, grid, limits)
+    _check_background_cap(request, extent, limits)
     try:
         return JOBS.start(request, limits, fresh)
     except JobRunningError:

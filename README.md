@@ -68,6 +68,44 @@ After changing an API schema, regenerate the frontend types:
 (cd web && pnpm gen:api)
 ```
 
+## Real raw data
+
+The Processing canvas can start from a stored real scene instead of the simulated echo. A data set is one HDF5 file, `<id>.h5` (`id` matches `^[a-z0-9][a-z0-9-]{0,63}$`), in the datasets folder of the API machine: `data/datasets/` by default, or `SAR_SIM_DATASETS_DIR`. `GET /datasets` lists every file there, with the reason for each invalid one, and the source node of the canvas offers the valid ones. No data is versioned: `data/` and `real_data_ERS1/` are git-ignored.
+
+Format `sar-sim-raw/1`. `/samples` is complex64 of shape `(num_pulses, num_samples)` (rows are azimuth pulses, columns are range samples), gzip-compressed. The root attributes are:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `format` | str | exactly `"sar-sim-raw/1"` |
+| `title`, `sensor`, `source`, `license`, `converter` | str | display and provenance (`converter` = repo path of the script) |
+| `shape` | int[2] | must equal `/samples.shape` |
+| `sha256` | str | hex sha256 of `np.ascontiguousarray(samples, dtype="<c8").tobytes()` |
+| `prf` | float | Hz |
+| `sampling_rate` | float | Hz |
+| `wavelength` | float | m |
+| `pulse_duration` | float | s |
+| `chirp_bandwidth` | float | Hz |
+| `chirp_sign` | int | +1 (up) or -1 (down) |
+| `near_range` | float | m, slant range of column 0 |
+| `near_range_ref` | str | `"window_start"` (the echo of a target at R starts at 2R/c) or `"pulse_centre"` (centred on 2R/c, the simulator's convention) |
+| `doppler_centroid` | float | Hz |
+| `effective_velocity` | float | m/s |
+| `antenna_length` | float | m |
+| `antenna_height` | float, optional | m, default 1.0 |
+| `altitude` | float, optional | m |
+
+Each source gets its own versioned converter under `api/scripts/datasets/`. To convert the ERS-1 course scene (two text files of 2048 x 2048 floats, kept outside git):
+
+```bash
+cd api && uv run python scripts/datasets/convert_ers1_txt.py \
+    --real ../real_data_ERS1/raw_data_ers1_real.txt \
+    --imag ../real_data_ERS1/raw_data_ers1_imag.txt
+```
+
+It writes `data/datasets/ers1.h5` and prints the sha256 of the samples. Expected sha256 of `ers1.h5` samples: `e8369bc78dc50b00f57854a9fbd985ee7e63ea3668165d495d66a2abaf83b6dd`
+
+With Docker, `./data/datasets` is mounted read-only at `/datasets`. The ERS-1 checks (`uv run pytest -m slow tests/stages/test_real_data_ers1.py`) skip until `ers1.h5` exists.
+
 ## Project layout
 
 ```

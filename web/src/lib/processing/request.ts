@@ -71,6 +71,7 @@ export function flattenGraph(graph: ProcessingGraph, signal: SignalUiParams): Pr
 export function noiseSeed(scenario: Scenario): number | null {
   const source = findNode(scenario.graph, SOURCE_ID);
   if (scenario.link.radiometry !== "radar_equation" || source?.kind !== "block") return null;
+  if (source.instance.block !== "raw_data") return null; // a dataset carries its own noise
   const { noise, noise_seed } = source.instance.params;
   return noise === "none" ? null : Number(noise_seed);
 }

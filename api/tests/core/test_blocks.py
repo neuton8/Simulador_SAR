@@ -172,6 +172,7 @@ class TestCatalogBlocks:
         by_name = {b.name: b for b in list_blocks()}
         assert set(by_name) == {
             "raw_data",
+            "real_data",
             "range_fft",
             "range_ifft",
             "azimuth_fft",
@@ -206,6 +207,7 @@ class TestCatalogBlocks:
         load_catalog()
         assert {b.name: b.chunk for b in list_blocks()} == {
             "raw_data": "rows",
+            "real_data": "rows",
             "range_fft": "rows",
             "range_ifft": "rows",
             "azimuth_fft": "columns",

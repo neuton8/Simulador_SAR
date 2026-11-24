@@ -22,11 +22,13 @@ from sar_sim.schemas.processing import (
     JobOut,
     NodeTimingOut,
     ProcessingRequest,
+    SourceExtent,
     graph_order,
     request_key,
+    source_extent,
 )
 from sar_sim.schemas.raw_data import scenario_groups
-from sar_sim.stages.raw_data import RawDataGrid, raw_data_grid, raw_output_rows
+from sar_sim.stages.raw_data import raw_output_rows
 
 PROGRESS_INTERVAL = 0.5  # seconds between two progress writes of the status file
 DISK_MARGIN = 1.1  # free disk wanted over the bytes a node writes
@@ -113,7 +115,7 @@ def _store_views(writer: NodeWriter, spec: NodeSpec, result: ProcessingData) -> 
     writer.write_text(
         "phase.json", render_image(result, "phase", (0, rows), (0, cols)).model_dump_json()
     )
-    if spec.block == "raw_data":
+    if spec.block in ("raw_data", "real_data"):
         writer.write_text(
             "real.json", render_image(result, "real", (0, rows), (0, cols)).model_dump_json()
         )
@@ -126,7 +128,7 @@ def _run_node(
     key: str,
     parent_key: str | None,
     kwargs: dict[str, Any],
-    grid: RawDataGrid,
+    extent: SourceExtent,
     store: NodeStore,
     limits: Limits,
     reporter: _Reporter,
@@ -179,16 +181,19 @@ def _run_node(
             return timing
         axis = meta.chunk
         if parent_key is None:
-            first_out, count = raw_output_rows(
-                grid.first_pulse,
-                grid.num_pulses,
-                grid.num_samples,
-                int(spec.params["presum"]),
-                kwargs["flight"] is not None,
-                kwargs["sample_limit"],
-                kwargs["presum_input_limit"],
-            )
-            rows, cols = count, grid.num_samples
+            if extent.dataset is not None:  # a stored data set: fixed size, no presum
+                count = extent.num_pulses
+            else:
+                _, count = raw_output_rows(
+                    extent.first_pulse,
+                    extent.num_pulses,
+                    extent.num_samples,
+                    int(spec.params["presum"]),
+                    kwargs["flight"] is not None,
+                    kwargs["sample_limit"],
+                    kwargs["presum_input_limit"],
+                )
+            rows, cols = count, extent.num_samples
             _check_disk(
                 store.root, meta.title, *_output_shape_estimate(meta, spec.params, rows, cols)
             )
@@ -300,7 +305,7 @@ def run_job(
     store = NodeStore(Path(root), None)
     path = Path(status_path)
     order, keys = graph_order(request)
-    grid = raw_data_grid(**scenario_groups(request.scenario))
+    extent = source_extent(request)
     scenario = scenario_groups(request.scenario) | {
         "sample_limit": limits.background_samples,
         "presum_input_limit": limits.presum_input_samples,
@@ -350,7 +355,7 @@ def run_job(
             parent_key = None if spec.input is None else keys[spec.input]
             try:
                 timing = _run_node(
-                    spec, meta, keys[spec.id], parent_key, kwargs, grid, store, limits, reporter
+                    spec, meta, keys[spec.id], parent_key, kwargs, extent, store, limits, reporter
                 )
             except (ValueError, MemoryError) as exc:
                 status.nodes[spec.id] = "error"

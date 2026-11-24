@@ -7,6 +7,7 @@ license = "MIT"
 authors = [{ name = "Neuton Severo" }]
 dependencies = [
     "fastapi>=0.162",
+    "h5py>=3.16",
     "numpy>=2.2",
     "scipy>=1.15",
     "uvicorn>=0.54",
@@ -62,6 +63,7 @@ layers = [
     "render",
     "schemas | pipelines | model",
     "stages",
+    "datasets",
     "primitives",
     "core",
 ]
@@ -74,5 +76,11 @@ ancestors = ["sar_sim"]
 [[tool.importlinter.contracts]]
 name = "The physics never imports the web framework"
 type = "forbidden"
-source_modules = ["sar_sim.core", "sar_sim.primitives", "sar_sim.stages", "sar_sim.pipelines"]
+source_modules = [
+    "sar_sim.core",
+    "sar_sim.primitives",
+    "sar_sim.datasets",
+    "sar_sim.stages",
+    "sar_sim.pipelines",
+]
 forbidden_modules = ["fastapi", "starlette"]

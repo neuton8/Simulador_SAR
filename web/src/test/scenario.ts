@@ -17,6 +17,7 @@ export function testScenario(overrides: Partial<Scenario> = {}): Scenario {
     flight: DEFAULT_FLIGHT,
     link: DEFAULT_LINK_BUDGET,
     graph: DEFAULT_GRAPH,
+    simulatedBackup: null,
     ...overrides,
   };
 }

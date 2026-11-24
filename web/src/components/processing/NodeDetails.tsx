@@ -6,6 +6,7 @@ import { GlassPanel } from "@/components/glass/GlassPanel";
 import { Group } from "@/components/params/Group";
 import type { NodeView } from "@/lib/api/client";
 import { useStageCatalog, type ProcessingCatalog } from "@/lib/api/CatalogProvider";
+import { useDatasets } from "@/lib/datasets/useDatasets";
 import { useScenarioLocked } from "@/lib/jobStore";
 import { linkedValues, NOISE_KEYS, NOISE_LABELS, type BlockInstance, type NoiseModel } from "@/lib/processing/blocks";
 import {
@@ -13,6 +14,7 @@ import {
   instanceOf,
   instanceRef,
   restoreGroup,
+  SOURCE_ID,
   ungroup,
   updateInstance,
   type GroupNodeModel,
@@ -26,6 +28,7 @@ import { formatValue, formatWatts } from "@/lib/units";
 import { currentResult, nodeError, nodeStatus, nodeTiming, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
 import { BlockParamsForm } from "./BlockParamsForm";
+import { DatasetPanel, SourceSelect } from "./DatasetPanel";
 import { blockData } from "./flow";
 import { NodeViews } from "./NodeViews";
 import { STATUS_LABEL, StatusDot } from "./StatusDot";
@@ -145,12 +148,14 @@ function GroupDetails({ group, ...props }: NodeDetailsProps & { group: GroupNode
 export function NodeDetails(props: NodeDetailsProps) {
   const { flowId, graph, scenario, catalog, run, connected, onGraphChange } = props;
   const stages = useStageCatalog();
+  const datasets = useDatasets();
   const ref = instanceRef(graph, flowId);
   if (!ref) return null;
   if (ref.node.kind === "group" && ref.index === null) return <GroupDetails {...props} group={ref.node} />;
   const instance = instanceOf(ref);
   if (!instance) return null;
   const presum = Number(instance.params.presum ?? 1);
+  const isSourceNode = ref.node.kind === "block" && ref.node.id === SOURCE_ID;
 
   const meta = catalog?.blocks.get(instance.block);
   const stage = meta ? stages?.get(meta.stage) : undefined;
@@ -251,8 +256,34 @@ export function NodeDetails(props: NodeDetailsProps) {
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         <GlassPanel as="aside" radius={24} className="self-start p-5">
           <Group title="Parameters">
-            {instance.block === "raw_data" ? (
+            {instance.block === "real_data" ? (
               <div className="space-y-3 text-xs">
+                <SourceSelect scenario={scenario} datasets={datasets} />
+                <DatasetPanel
+                  id={String(instance.params.dataset)}
+                  dataset={datasets.data?.find((dataset) => dataset.id === instance.params.dataset)}
+                />
+                <p className="text-[var(--color-muted)]">
+                  PRF, sampling rate, altitude and look angle come from the dataset and are locked. The velocity, pulse
+                  and chirp sign, Doppler centroid (squint), carrier and antenna length stay editable in{" "}
+                  <Link href="/scene" className="text-sky-300 hover:underline">
+                    Scene
+                  </Link>
+                  ,{" "}
+                  <Link href="/signal" className="text-sky-300 hover:underline">
+                    Signal
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/antenna" className="text-sky-300 hover:underline">
+                    Antenna
+                  </Link>
+                  : change one to see the defocus. Point-target analysis and the back-projection region
+                  &quot;targets&quot; need simulated targets, so they are off.
+                </p>
+              </div>
+            ) : instance.block === "raw_data" ? (
+              <div className="space-y-3 text-xs">
+                {isSourceNode && <SourceSelect scenario={scenario} datasets={datasets} />}
                 {out && (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     {(

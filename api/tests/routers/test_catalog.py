@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 141
+    assert len(data["primitives"]) == 145
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -20,6 +20,7 @@ def test_catalog_contents():
         "raw_data",
         "raw_data_grid",
         "raw_data_source",
+        "real_data_source",
         "range_fft",
         "range_ifft",
         "azimuth_fft",
@@ -91,6 +92,7 @@ def test_blocks():
     blocks = {b["name"]: b for b in data["blocks"]}
     assert set(blocks) == {
         "raw_data",
+        "real_data",
         "range_fft",
         "range_ifft",
         "azimuth_fft",
@@ -192,9 +194,13 @@ def test_model_in_catalog():
     assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
     assert model["unplaced"] == [
         "hyperbolic_azimuth_replica",
+        "look_angle_from_range",
+        "near_range_sample_index",
         "parabolic_azimuth_replica",
+        "pulse_centre_near_range",
         "replica_correlation",
         "replica_lags",
+        "squint_from_doppler_centroid",
     ]
     assert model["chapters"][0]["id"] == "waveform"
     assert model["chapters"][-1]["id"] == "point_target_analysis_2d"

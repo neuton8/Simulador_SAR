@@ -155,17 +155,21 @@ EXPECTED_PRIMITIVES = {
     "measured_image_snr",
     "sinc_interpolate_at",
     "backprojection_sum",
+    "pulse_centre_near_range",
+    "near_range_sample_index",
+    "squint_from_doppler_centroid",
+    "look_angle_from_range",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 47
+    assert len(MODULES) == 49
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 141
+    assert len(EXPECTED_PRIMITIVES) == 145
 
 
 def test_stage_names():
@@ -181,6 +185,7 @@ def test_stage_names():
         "raw_data",
         "raw_data_grid",
         "raw_data_source",
+        "real_data_source",
         "range_fft",
         "range_ifft",
         "azimuth_fft",

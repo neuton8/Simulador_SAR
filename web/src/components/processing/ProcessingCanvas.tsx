@@ -22,6 +22,7 @@ import { connectionProblem } from "@/lib/processing/domains";
 import {
   addBlockNode,
   addGroupNode,
+  blockDisabledReason,
   blockCount,
   connect,
   disconnect,
@@ -198,6 +199,13 @@ function Canvas({
     if (!raw) return;
     event.preventDefault();
     const item = JSON.parse(raw) as PaletteItem;
+    const refused = (item.kind === "block" ? [item.block] : item.blocks)
+      .map((block) => blockDisabledReason(graph, block))
+      .find((reason) => reason !== null);
+    if (refused) {
+      showHint(refused);
+      return;
+    }
     const count = item.kind === "block" ? 1 : item.blocks.length;
     if (blockCount(graph) + count > MAX_BLOCKS) {
       showHint(`At most ${MAX_BLOCKS} blocks; a group counts each of its blocks.`);
@@ -261,7 +269,7 @@ function Canvas({
         </ReactFlow>
       </CanvasActions.Provider>
       <div className="absolute top-3 left-3 z-10">
-        <Palette catalog={catalog} onReset={onReset} />
+        <Palette catalog={catalog} graph={graph} onReset={onReset} />
       </div>
       {hint && (
         <div

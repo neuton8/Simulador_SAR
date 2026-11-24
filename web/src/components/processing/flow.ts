@@ -1,7 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { NodeView } from "@/lib/api/client";
 import type { ProcessingCatalog } from "@/lib/api/CatalogProvider";
-import type { BlockInstance } from "@/lib/processing/blocks";
+import { isSource, type BlockInstance } from "@/lib/processing/blocks";
 import { connectionProblem } from "@/lib/processing/domains";
 import { childId, SOURCE_ID, type ProcessingGraph, type XY } from "@/lib/processing/graph";
 import { isConnected } from "@/lib/processing/request";
@@ -170,7 +170,7 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
     status,
     thumbnail: good?.view?.magnitude_png ?? good?.analysis?.targets.find((t) => t.chip_png)?.chip_png ?? null,
     caption,
-    isSource: instance.block === "raw_data",
+    isSource: isSource(instance.block),
     isSink: meta?.sink ?? false,
     inGroup,
     drop: null,

@@ -24,6 +24,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Datasets
+         * @description Every ``*.h5`` file of the datasets folder: valid ones with their metadata and the
+         *     scenario they imply, invalid ones with the reason.
+         */
+        get: operations["list_datasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/primitives/{name}/evaluate": {
         parameters: {
             query?: never;
@@ -833,6 +854,51 @@ export interface components {
             sampling_rate: number;
         };
         /**
+         * DatasetOut
+         * @description One file of the datasets folder: valid with its metadata, or invalid with the reason.
+         */
+        DatasetOut: {
+            /** Doppler Centroid */
+            doppler_centroid?: number | null;
+            /** Id */
+            id: string;
+            /** License */
+            license?: string | null;
+            /** Near Range */
+            near_range?: number | null;
+            /** Near Range Ref */
+            near_range_ref?: string | null;
+            /** Prf */
+            prf?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /** Sampling Rate */
+            sampling_rate?: number | null;
+            scenario?: components["schemas"]["DatasetScenarioOut"] | null;
+            /** Sensor */
+            sensor?: string | null;
+            /** Shape */
+            shape?: [
+                number,
+                number
+            ] | null;
+            /** Source */
+            source?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Valid */
+            valid: boolean;
+        };
+        /**
+         * DatasetScenarioOut
+         * @description The scenario a data set implies (SI units, angles in rad): what picking it applies.
+         */
+        DatasetScenarioOut: {
+            antenna: components["schemas"]["Antenna"];
+            chirp: components["schemas"]["Chirp"];
+            platform: components["schemas"]["Platform"];
+        };
+        /**
          * DomainsOut
          * @description Domain of each axis of a processing matrix (None: any or unchanged).
          */
@@ -995,7 +1061,7 @@ export interface components {
             /** Node */
             node: string;
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RealDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             /** Rows */
             rows?: [
                 number,
@@ -1707,12 +1773,16 @@ export interface components {
         /**
          * ProcessingOut
          * @description Per-node results plus the raw data grid and the simulated targets.
+         *
+         *     With a real data source ``dataset`` is its id, ``targets`` is empty and ``noise_power`` None.
          */
         ProcessingOut: {
             /** Background Limit */
             background_limit: number;
             /** Background Reason */
             background_reason?: ("samples" | "full_backprojection") | null;
+            /** Dataset */
+            dataset?: string | null;
             /** First Pulse */
             first_pulse: number;
             /** First Sample */
@@ -1749,7 +1819,7 @@ export interface components {
          */
         ProcessingRequest: {
             /** Nodes */
-            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
+            nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RealDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
         };
         /**
@@ -2005,6 +2075,23 @@ export interface components {
              * @enum {string}
              */
             reference_range: "per_bin" | "scene_centre";
+        };
+        /**
+         * RealDataNode
+         * @description The source: the samples of a stored real data set (``sar-sim-raw/1``).
+         */
+        RealDataNode: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            block: "real_data";
+            /** Dataset */
+            dataset: string;
+            /** Id */
+            id: string;
+            /** Input */
+            input?: null;
         };
         /**
          * SceneGeometryOut
@@ -2357,6 +2444,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    list_datasets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"][];
                 };
             };
         };

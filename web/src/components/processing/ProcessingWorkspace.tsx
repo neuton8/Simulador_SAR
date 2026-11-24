@@ -4,7 +4,13 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { GlassPanel } from "@/components/glass/GlassPanel";
 import { useProcessingCatalog } from "@/lib/api/CatalogProvider";
-import { DEFAULT_GRAPH, instanceRef, type ProcessingGraph } from "@/lib/processing/graph";
+import {
+  DEFAULT_GRAPH,
+  instanceRef,
+  realDataGraph,
+  sourceDatasetId,
+  type ProcessingGraph,
+} from "@/lib/processing/graph";
 import { connectedIds, toProcessingRequest } from "@/lib/processing/request";
 import { setGraph, useHydrated, useScenario, useScenarioRevision } from "@/lib/scenario/scenarioStore";
 import { useBackgroundJob } from "@/lib/useBackgroundJob";
@@ -47,7 +53,8 @@ export function ProcessingWorkspace() {
     if (remount) setRevision((value) => value + 1);
   };
   const reset = () => {
-    setGraph(DEFAULT_GRAPH);
+    const dataset = sourceDatasetId(scenario.graph);
+    setGraph(dataset === null ? DEFAULT_GRAPH : realDataGraph(dataset));
     setSelectedId(null);
     setRevision((value) => value + 1);
   };

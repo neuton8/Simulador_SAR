@@ -1,19 +1,23 @@
-import { describe, expect, it } from "vitest";
-import { newInstance } from "./blocks";
+import { beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_PARAMS, newInstance } from "./blocks";
 import {
   addBlockNode,
   addGroupNode,
   blockCount,
+  blockDisabledReason,
   childId,
   connect,
   DEFAULT_GRAPH as D,
+  defaultParamsFor,
   disconnect,
   instanceOf,
   instanceRef,
   moveNodes,
   outputId,
   parseGraph,
+  type ProcessingGraph,
   RDA_BLOCKS,
+  realDataGraph,
   RDA_SQUINT_BLOCKS,
   removeNodes,
   restoreGroup,
@@ -442,3 +446,46 @@ describe("parseGraph", () => {
   });
 });
 
+
+describe("graph with a real data source (S5.3)", () => {
+  let real: ProcessingGraph;
+  beforeAll(() => {
+    real = realDataGraph("ers1");
+  });
+
+  it("disables the point-target analysis with the reason", () => {
+    expect(blockDisabledReason(real, "point_target_analysis_2d")).toBe("point-target analysis needs simulated targets");
+  });
+
+  it("allows every other block, and every block on the simulated graph", () => {
+    expect(blockDisabledReason(real, "backprojection")).toBeNull();
+    expect(blockDisabledReason(real, "range_fft")).toBeNull();
+    for (const block of Object.keys(DEFAULT_PARAMS) as (keyof typeof DEFAULT_PARAMS)[]) {
+      expect(blockDisabledReason(D, block)).toBeNull();
+    }
+  });
+
+  it("defaults new back-projection nodes to the full region", () => {
+    expect(defaultParamsFor(real, "backprojection").region).toBe("full");
+    expect(defaultParamsFor(real, "range_fft")).toEqual(DEFAULT_PARAMS.range_fft);
+    expect(defaultParamsFor(D, "backprojection")).toEqual(DEFAULT_PARAMS.backprojection);
+  });
+
+  it("is the dataset, the RDA group and nothing else", () => {
+    expect(real.nodes.map((n) => [n.id, n.input])).toEqual([
+      ["raw", null],
+      ["rda", "raw"],
+    ]);
+    const source = real.nodes[0];
+    expect(source.kind === "block" && [source.instance.block, source.instance.params]).toEqual([
+      "real_data",
+      { dataset: "ers1" },
+    ]);
+  });
+
+  it("round-trips through parseGraph", () => {
+    const parsed = parseGraph(JSON.parse(JSON.stringify(real)));
+    expect(parsed).toEqual(real);
+    expect(parsed).not.toEqual(D);
+  });
+});

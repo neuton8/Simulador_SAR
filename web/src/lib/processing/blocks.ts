@@ -7,8 +7,14 @@ type NodeOf<B extends BlockName> = Extract<ProcessingNode, { block: B }>;
 export type BlockParams<B extends BlockName> = Required<Omit<NodeOf<B>, "id" | "block" | "input">>;
 export type ParamValue = number | string | boolean;
 
+/** The simulated source; the graph's default one. */
 export const SOURCE_BLOCK: BlockName = "raw_data";
+/** Every block that takes no input: the simulated echo or a stored dataset. */
+export const SOURCE_BLOCKS: readonly BlockName[] = ["raw_data", "real_data"];
 export const SINK_BLOCKS: readonly BlockName[] = ["point_target_analysis_2d"];
+
+/** Ids the API accepts for a dataset (the file stem). */
+const DATASET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export const MAX_NOISE_SEED = 2 ** 32 - 1;
 /** Seed of new scenarios, reset and presets: everyone sees the same noise. */
@@ -22,6 +28,7 @@ export const NOISE_KEYS: readonly string[] = ["noise", "noise_seed"];
 export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
   // The web turns the receiver noise on (the API default is "none").
   raw_data: { presum: 1, noise: "gaussian", noise_seed: DEFAULT_NOISE_SEED },
+  real_data: { dataset: "" },
   range_fft: { zero_padding: true },
   range_ifft: {},
   azimuth_fft: { zero_padding: true },
@@ -82,7 +89,9 @@ export type FieldSpec =
       labels?: Record<string, string>;
     })
   | (FieldBase & { kind: "seed"; range: [number, number] })
-  | (FieldBase & { kind: "toggle" });
+  | (FieldBase & { kind: "toggle" })
+  /** The id of a stored dataset, picked in the source node's Source selector, not in the generic form. */
+  | (FieldBase & { kind: "dataset" });
 
 const WINDOW_FIELDS: FieldSpec[] = [
   {
@@ -148,6 +157,7 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
       when: { key: "noise", notEquals: "none" },
     },
   ],
+  real_data: [{ key: "dataset", label: "Dataset", kind: "dataset" }],
   range_fft: [ZERO_PADDING],
   range_ifft: [],
   azimuth_fft: [ZERO_PADDING],
@@ -240,6 +250,7 @@ export function isValidParam(block: BlockName, key: string, value: unknown): val
   if (typeof value !== typeof defaults[key]) return false;
   if (typeof value === "number" && !Number.isFinite(value)) return false;
   const field = FIELDS[block].find((spec) => spec.key === key);
+  if (field?.kind === "dataset") return value === "" || DATASET_ID.test(value as string);
   if (field?.kind === "select") return field.options.includes(value as string | number);
   if (field?.kind === "number" || field?.kind === "seed") {
     const number = value as number;
@@ -247,6 +258,10 @@ export function isValidParam(block: BlockName, key: string, value: unknown): val
     if ((field.kind === "seed" || field.integer) && !Number.isInteger(number)) return false;
   }
   return true;
+}
+
+export function isSource(block: BlockName): boolean {
+  return SOURCE_BLOCKS.includes(block);
 }
 
 export function isSink(block: BlockName): boolean {
