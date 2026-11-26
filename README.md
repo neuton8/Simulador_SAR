@@ -118,7 +118,8 @@ dev.sh          starts both for development
 
 ## Documentation
 
-- [docs/SPEC.md](docs/SPEC.md): the specification (architecture, API, workspaces, numerical conventions).
+- [docs/SPEC.md](docs/SPEC.md): the specification index (purpose, glossary, constraints, areas); each area's numbered requirements are in [docs/spec/](docs/spec/).
+- [docs/theory/](docs/theory/): the equations behind every computed quantity, with their sources.
 - [docs/MODEL.md](docs/MODEL.md): every equation of the simulator as one connected graph, with the design story (generated).
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisions taken and questions still open.
 

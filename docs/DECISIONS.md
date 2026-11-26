@@ -1,101 +1,452 @@
-# Open decisions
+# Decisions
 
-| Topic | Status | Notes |
-|---|---|---|
-| Processing algorithm | Decided | Basic Range-Doppler (C&W Fig. 6.1: sinc RCMC, no SRC) first, as a group on the processing canvas; Chirp Scaling, Omega-K and back-projection come later as other groups and can be compared with it through fan-out. Back-projection added (2026-11-20) as the 'Back-projection' group (Range correlation -> Back-projection, no FFT); in-app timing and a benchmark follow. Plan 2 adds in-app timing (block time per node, path totals, Back-projection per-pixel estimate, Re-run without cache). Plan 3 adds the benchmark script `api/scripts/benchmark_processors.py` (results in `docs/benchmarks/`). |
-| Back-projection region | Decided | `region = targets` (default; patches of `patch_size`², 128, around each target) or `full` (every pixel). A graph with a full Back-projection always runs as a background job; the worker gives the block the whole input matrix (chunk mode `matrix`). NumPy only; Numba later. |
-| Back-projection interpolation and grid | Decided | Pulses read with an 8-tap Kaiser sinc sharing the RCMC kernel table (no FFT upsampling); same exposure and window as the Azimuth matched filter; gain √K_a/PRF; phase referenced to R_0 cos θ_rc; output on the zero-Doppler grid (azimuth axis shifted by round(R_0c tan θ_rc PRF/V_r) rows). |
-| Presets / default parameters | Decided | Whole-scenario presets (Signal, Antenna, Scene, targets, flight, graph) from one "Presets" dialog in the nav: ten built-ins (handout airborne Tables 2, 5, 6; X-band phased array, Taylor -30 dB; drone; ERS-1/2; RADARSAT-1; UAVSAR), plus user-saved ones in `localStorage` (`sar-sim:presets:v1`) with JSON export/import. Defaults remain the airborne X-band column of Table 2 (squint 1 deg). The drone uses L_a = 0.1 m and PRF 500 Hz (0.3 m / 250 Hz migrates only about 6 cells). |
-| System strip | Decided | A glass strip fixed at the top of every page shows the machine running the API (the same PC locally, the server later), read from the API: `/proc`, sysfs, `pci.ids` and `nvidia-smi`, nothing from the browser. It starts with `local · <hostname>` when the API URL's host is localhost, 127.0.0.1 or ::1, else `server · <hostname>` (hover shows the API URL). RAM as free of total with a usage bar, plus the simulator's own memory (API process and, during a job, the worker). GPUs with name, integrated/discrete, VRAM used/total and utilization when the driver reports them (NVIDIA via `nvidia-smi`, AMD via sysfs); integrated reads "integrated, shares system RAM", none reads "none visible". Polled every 5 s while the tab is visible. The simulator does not use the GPU; information only. |
-| Deployment | Deferred | Local-only now; may become an app sent to the advisor. Would add hosting, CORS, persistence decisions. Goal (2026-11-01): connect the app to a remote server that runs the code; the system strip already shows that server's name, RAM and GPUs. Choosing the server at runtime (today `NEXT_PUBLIC_API_URL` is fixed at build time), authentication and CORS get their own plan. |
-| Fidelity beyond point targets | Deferred | Distributed scenes, motion errors (receiver noise is implemented, see the Link budget and thermal noise row). The antenna pattern is covered (sinc2 or phased-array main lobe in azimuth and elevation); sidelobes in the echo and electronic steering are deferred (Antenna workspace). |
-| Frontend tests (Vitest/Playwright) | Decided | Vitest (`cd web && pnpm test`) for the pure modules of `web/src/lib/`; hooks and components are checked visually; a Playwright smoke test is deferred. |
-| Model Story layout | Decided | Story on /model shows one chapter at a time as a notebook: full-width cells in dataflow order (topological, ties in declared order), each with its full equation, the inputs it uses and links to the cells and chapters that feed it or that it feeds; arrow keys walk the cells and mark the current cell's sources and consumers. A per-chapter elkjs graph (docs/changes/model-story-chapters/plan-graph.md) was built first and rejected after a visual check: even a small graph made the student decode arrows instead of reading the derivation. Explore keeps lane plus order. |
-| Matched filter design | Decided | Both `replica` (default) and `analytic`, selected by `filter_design`. |
-| Smoothing windows | Decided | Rectangular, Kaiser (default, beta = 2.5), Hamming, Hann, Taylor. |
-| ISLR main lobe | Decided | `alpha = 2.8` times the IRW; a rectangle in 2D. |
-| Point-target interpolation | Decided | 32-sample chip, FFT zero padding by 16. |
-| Chirp parameterisation | Decided | Pulse duration `T`, signed chirp rate `K`, sampling rate `f_s`; bandwidth is derived. |
-| 2D quality metrics | Decided | Used by the Point-target analysis block of the Processing canvas on the focused image. |
-| Glass library | Decided | `@avenra/liquid-glass` 1.2.0. `liquid-glass-react` reads `navigator` during render (breaks SSR) and positions itself with `top/left 50%` + `translate(-50%,-50%)`, so it cannot be an in-flow panel. |
-| Pulse size limit | Decided | 16384 samples per request (`pulse_duration * sampling_rate`). |
-| Web toolchain | Decided | Node 24 (nvm), pnpm via corepack, TypeScript 5.9.3 pinned because `openapi-typescript` 7.13.0 needs TypeScript 5. |
-| Web typecheck | Decided | `pnpm typecheck` runs `next typegen` first because Next 16 generates the global `LayoutProps` type; bare `tsc` fails on a clean checkout. |
-| Signal workspace UI | Decided for the frontend plan | Sidebar + plot grid layout; live recompute debounced 300 ms, last good plots kept on invalid input; inputs in engineering units (us, MHz, MHz/us) converted to SI client-side. |
-| Quadratic phase error model | Decided | Pure quadratic error on the matched filter, QPE = πΔK(T/2)^2; input ΔK/K in %; sweep of 41 points to max(0.8π, abs(QPE)) with the sign of QPE; abs(QPE) <= 2π; unmeasurable metrics are null. |
-| Dev launcher | Decided | `./dev.sh` loads Node from nvm (`web/.nvmrc`), runs uvicorn `--reload --reload-dir src` and `next dev`, prefixes logs `[api]`/`[web]`, stops both on Ctrl+C or when either exits. |
-| Workspace data flow | Decided | One browser scenario in a `useSyncExternalStore` store persisted to `localStorage` (the `set-state-in-effect` lint rule rules out load-in-effect). Signal edits it; later workspaces read it. Scene inherits only T, K and f_s from Signal, and the carrier and the antenna from Antenna. |
-| Scene geometry model | Decided | Flat Earth, straight track, airborne, rectilinear model with V_s = V_g = V_r (handout 5.8); curved-Earth equations 5.1-5.9 are not used. |
-| Scene 3D view | Decided | Schematic by default (the true-scale figure was unreadable): azimuth stretched (auto, 1-50, true scale on demand), small squints drawn at 6 deg, oversized marks, "Not to scale" badge. Values and "?" live in a side legend with hover highlight; the scene shows symbol tags only. three.js via `@react-three/fiber` 9.8.1 and `@react-three/drei` 10.7.9 (`three` 0.186.1), loaded with `next/dynamic` (`ssr: false`). Exception to "Canvas + D3", which is for plots. On wide screens the legend scrolls within the figure's 640 px height, so no blank space is left under the figure. |
-| Scene pointing and beam | Decided | Look angle `theta_l` (off-nadir) points the beam; the elevation beamwidth is `0.886 lambda/W_a`, by analogy with (5.26) because the handout has no elevation formula. |
-| Scene targets | Decided | Up to 16 point targets as offsets `(Delta x, Delta y)` from the scene centre `(0, G)` with a real amplitude. Placed on a true-scale top-view map (drag, double-click to add, Delete to remove, synced table); the cross-track bound is the footprint near/far 3 dB edges of the current Scene (a target outside is rejected); along-track is unbounded. The elevation weight is applied inside the footprint. |
-| Range resolution in Scene | Decided | Uses the `gamma_w` measured by Signal's point-target analysis, so Scene inherits the window as well as T, K and f_s. |
-| Scenario storage | Decided | One scenario (`signal` + `scene` + `antenna` + `targets` + `flight` + `link` + `graph`) in `localStorage` under `sar-sim:scenario:v8`; `v7` (no link budget; read once and migrated to `normalized`), `v6` (no custom weights), `v5` (the antenna was in the scene; its carrier and ideal aperture migrate), `v4`, `v3`, then `v2`, are read once when `v8` is missing; bump the suffix when its shape changes. |
-| Handout notes | Recorded | Table 2 gives `T_a` in microseconds but the values are seconds. (5.38) `T_a` and (5.51) `L_s` differ by `1/cos theta_rc` for nonzero squint; both are implemented as printed. |
-| Beam pattern | Decided | Selected by name (`beam_pattern`, `sinc2` or `array`; array patterns are measured: theta_3dB and the first minimum). `sinc2`: one-way `sinc(0.886 theta/theta_bw)` in its main lobe, zero from the first null `theta_bw/0.886`, in azimuth (5.26) and in elevation by analogy; two-way weight `w = p_az^2 p_el^2` (5.27). Adding a pattern is one `PlaneBeam` branch in `plane_beam`, `evaluate_plane` and `full_plane_pattern` plus one schema value. |
-| Beam angles | Decided | `theta_az = arctan((x - V_r eta')/sqrt(H^2 + y^2)) - theta_rc`, `theta_el = arctan(y/H) - theta_l`; (5.30) is its small-angle form. The 3D views and the echo use the same primitive. |
-| Beam pattern display | Decided | The Antenna workspace shows the pattern (the card moved from Scene, 2026-11-01) as a rotatable lobe surface with azimuth/elevation cuts (dB or linear) in the Beam pattern card; grids are 101 x 101 JSON. The 3D ground heat map and its Illumination toggle were removed (2026-10-26). |
-| Raw data model | Decided | Handout (5.41) with stop-and-go, flat Earth, straight track, one squint for all targets, `eta = eta' - eta_ca` per target, carrier phase `exp(-j 4 pi f_0 R/c)`, delayed chirp at the exact sample times; receiver noise is optional (Link budget and thermal noise row). Stop-and-go error for the defaults: about 2.5 cm constant azimuth shift. |
-| Raw data grids | Decided | Pulses at `n/PRF` over the targets' azimuth main-lobe intervals; range samples at `m/f_s`, gate fitted to the targets (earliest to latest echo, including the pulse length), or with a manual flight the pulses fired between Start and Stop. |
-| Flight interval | Decided | Target placement sets the platform's recording interval [x_a, x_b] along track; Auto (default) is the union of the targets' main lobes. Pulses ceil(x_a PRF/V_r)..floor(x_b PRF/V_r); each target keeps the lit pulses of its main lobe inside the flight (partial aperture, coarser azimuth resolution); a target with none is rejected (422). The map shows each target's main-lobe interval coloured full/cut/outside from POST /stages/raw_data_grid. A target whose zero-Doppler position lies outside the flight focuses outside the image (the pending focus window would pad the matrix to hold it). |
-| Raw data limits | Decided | At most 16 targets and a gate within the receive window `N_max`; a target outside the footprint or not illuminated is rejected (422). The caps apply to the matrix the Raw data block outputs (after presumming), not to the views, and follow the machine: live cap = largest power of two <= RAM / (48 x 8 B) samples (2^24 on 7 GiB, 2^27 on 64 GiB), background cap = largest power of two <= store budget / 128 B (2^29 here), each overridable by `SAR_SIM_LIVE_SAMPLES` and `SAR_SIM_BACKGROUND_SAMPLES`; with presum the full-rate grid may hold up to 2^27 samples live and 4 times the background cap in a job (`SAR_SIM_PRESUM_INPUT_SAMPLES`). |
-| Raw data display | Superseded | Replaced by Processing display: Raw data is the canvas's source node (dB magnitude and phase, no zoom); its details keep the targets table and the step-by-step "?". `POST /stages/raw_data` and the zoom view were removed in T3. |
-| Stage steps | Decided | Stages can declare ordered `Step`s next to the function; `/catalog` serves them and `StepsButton` renders them with KaTeX. |
-| Raw data views | Decided | `raw_data_grid` gives the sizes and runs the checks; `raw_data` evaluates any sub-grid (`pulse_rows`, `sample_grid`). The Raw data block builds the full matrix (2^24 cap), or streams it in pulse chunks through the azimuth presum. |
-| Azimuth presum | Decided | The Raw data block has a `presum` param k (1..16, default 1, no automatic choice). It simulates the pulses in chunks, low-pass filters them around f_etac (Kaiser-windowed sinc, D = 16, beta = 8) and keeps every k-th one, so the output rate is PRF/k. Chosen over raising the cap (about 5 GiB for a 62 M-sample RDA on a 7 GB machine) and over out-of-core processing in every block. Over the cap, the error names the smallest k that fits. Out-of-core processing is revisited by Background processing (T2). |
-| Processing canvas | Decided | Processing becomes a block-diagram canvas (`@xyflow/react` 12.12.0, pinned) that replaces the stepper. The graph is a DAG with fan-out only: one source (Raw data), every other block has exactly one data input, no cycles. Layout: full-width opaque canvas with a floating glass palette; the selected node's params and views below. |
-| Processing blocks and domains | Decided | A block is a stage that takes and returns processing data (a complex matrix plus the sampling of its axes). Range and azimuth FFT/IFFT are blocks. Each block declares, per axis, the domain (time or frequency) it accepts and produces. The canvas refuses a wire with the wrong domain and shows a hint; the API rejects it with 422. |
-| Algorithm groups | Decided | A complete algorithm is a collapsible group node defined by a backend pipeline. Expanding it shows its blocks inline in a frame (nodes to its right shift). Inner blocks show their output and their params can be edited (the group is marked custom; 'Restore defaults' undoes it); 'Ungroup' turns the group into ordinary wired blocks for structural changes; inner blocks cannot be wired out. Expanding shifts the nodes to its right by the extra width. The browser flattens groups before sending the graph. |
-| Processing transport and cache | Decided | One `POST /processing/run {scenario, nodes}` returns every node's result. Full matrices stay on the server in an LRU keyed by the hash of the node's upstream (scenario, ancestors' blocks and params, own params), bounded by bytes (1 GiB); rendered views are cached too. One graph runs at a time; the browser sends one request at a time and aborts it on change. |
-| Processing display | Decided | Viridis dB magnitude (0 to -40 dB from the node's peak, decimated by block maximum so peaks survive) for every node, gray phase (and gray real part for Raw data), a colorbar on every raster and axes in metres (slant range R = c tau/2, azimuth position x = V_r eta) or MHz/Hz. Drag-to-zoom re-renders a sample window at full resolution through `POST /processing/image`, which replaces `POST /processing/phase` and supersedes the earlier "no zoom"; it is fetched only for the node shown in the details panel. A thumbnail sits on the node; full views for the selected node. The Raw data zoom view, `POST /stages/raw_data`, `RawDataRequest.view`, `RAW_VIEW_CACHE` and `useRawData` were removed in T3. |
-| Block parameters | Decided | Params live on the block and are edited in a panel. Window, beta and filter design offer 'Same as Signal' (default, follows Signal); the browser resolves it to concrete values before sending. Geometry (K_a, R_0, f_etac, lambda, V_r) always comes from the scenario. One 'Same as Signal' switch per block, on by default, on Range matched filter (window, beta, Taylor, filter design), Azimuth matched filter (window, beta, Taylor), Range correlation and Azimuth correlation (window, beta, Taylor); turning it off starts from Signal's values. |
-| Processing execution | Decided | The graph reruns automatically 300 ms after any change. Each node shows idle/running/done/error (blocked when a parent failed); the last good image is kept while running or on error. |
-| Graph persistence | Decided | The graph (nodes, wires, params, positions) is part of the scenario: `sar-sim:scenario:v4` (`v3` read once) and the scenario JSON. Default graph: Raw data -> RDA group -> Point-target analysis, with 'Reset to default'. |
-| Zero padding and Doppler axis | Decided | Range and azimuth FFTs zero-pad each line to the shortest 11-smooth length of at least 2n (`scipy.fft.next_fast_len`), so the matched-filter correlation does not wrap; padding can be turned off to show the circular wrap. The azimuth frequency axis is centred on the bin of the Doppler centroid f_etac so a squinted band is not split by the PRF alias. |
-| Processing result | Decided | A Point-target analysis sink block, attachable to any output. Per target: interpolated chip, range and azimuth cuts, IRW/PSLR/ISLR in both axes against rho_r and rho_a, and the peak position error. Static PNGs and numbers. |
-| Azimuth reference range | Decided | The Doppler centroid comes from the geometry. R_0 is taken per range bin by default, with a block option to use the scene centre only (to show the misregistration of one reference). Doppler centroid estimation and autofocus come later. |
-| Motion compensation | Deferred | Needs a trajectory-error model in the raw data first (cross-track and vertical deviations plus a measured track). The tilt of the raw data is the nominal range cell migration (range walk from the squint plus curvature, about 36 m or 29 cells in the default scene), corrected by RCMC, not by motion compensation. |
-| RCMC interpolator | Decided | 8-tap sinc, Kaiser beta 2.5, unit gain, tabulated every 1/256 sample, zero outside the gate. The shift comes from C&W 6.25 on the absolute Doppler axis; R_0 is taken per range bin or at the scene centre. On squint-corrected data the shift is the exact residual migration of the corrected geometry (0 at 0 Hz) and each column's R_0 is mapped back from its range. |
-| Azimuth matched filter | Decided | `W_a exp(-j pi f^2/K_a(R_0))` with K_a from (5.39) per range bin (or the scene centre) and a window over `f_etac +/- Delta f_dop/2` that takes Signal's window params while its 'Same as Signal' switch is on (its own otherwise). The parabolic phase fits the curvature at `f_etac`; the residual leaves a +0.13 m azimuth shift in the default scene. An exact hyperbolic filter is a possible later option. On squint-corrected data the exact filter of the corrected geometry is used with a window centred on 0 Hz (PSLR_a -27.7 dB in the default scene). |
-| Point-target analysis (2D) | Decided | A sink on a time/time image. Per scenario target: peak within +/-32 samples of `(eta_ca, 2R_0/c)`, Doppler centroid removed before the FFT interpolation, axes in metres, IRW/PSLR/ISLR per axis and the 2D ISLR, position error, compared with the unweighted rho_r and rho_a. Unmeasurable metrics are null; a chip outside the image is a per-target error. On squint-corrected data the expected position is the beam-centre registration `(x_w, R_w)` and the centroid is 0 Hz. |
-| Analysis blocks | Decided | Blocks of category `analysis` are sinks: no node may read them (422), and the API returns `analysis` instead of `view` for them. |
-| Pipelines | Decided | Registered linear chains of non-source, non-analysis blocks with declared accepted and produced domains, checked at registration and served by `/catalog`; the browser expands a group into its blocks. RDA: range FFT, range compression, range IFFT, azimuth FFT, RCMC, azimuth compression, azimuth IFFT. `rda_time` (Time-domain RDA): range correlation, azimuth FFT, RCMC, azimuth IFFT, azimuth correlation. |
-| Canvas editing | Decided | Blocks are dragged from a floating palette and wired by hand; a new wire into a node replaces its input; Delete/Backspace removes the selected block or wire (not Raw data); at most 32 blocks, a group counting each block; only the part connected to Raw data runs; a refused wire shows the API's reason and a fix (e.g. 'Add a Range FFT before it'). |
-| Lazy phase | Decided | `/processing/run` returns only the magnitude PNG of each node; the phase of the node on screen comes from `POST /processing/phase` (now `POST /processing/image`) after the run ends, from the cached matrix, and is cached on the server. The phase PNGs were 4.6 of the 5.2 MB of PNGs in a default RDA run. |
-| Squint correction | Decided | A `squint_correction` block on range-compressed data (range frequency, slow time) removes the linear range walk and the Doppler centroid; targets register at their beam-centre crossing with a skew `x sin(theta_rc)` in range; RCMC and azimuth compression use the exact corrected models; the "Squinted RDA" group (`rda_squint`) holds the chain. Supersedes the focus-window plan (squinted focusing with hyperbolic models), which stays unimplemented. |
-| 3D labels | Decided | Scene and beam-pattern labels are plain DOM in an overlay moved every frame from the camera projection (`ProjectedLabels`), replacing drei `<Html>`, whose per-label React roots logged "synchronously unmount a root" errors in development (the red Issues pill). |
-| Plot style | Decided | Copied from the user's rda.py figure (viridis, -40 dB, colorbars, metre axes, two-line titles); dark theme kept; phase stays gray. |
-| Help windows | Decided | Every "?" (equations, steps, explanations) opens a centered glass window titled after what it explains, in a modal `<dialog>` (top layer, so no stacking context covers it) over a page dimmed to 40%; a click outside, Escape or the close button closes it. Replaces the popover under the button, which other cards' buttons showed through. |
-| Parameter help | Decided | A "?" per Signal panel section and per derived-value card. The text is static in the frontend (`web/src/lib/help/signalHelp.ts`), not catalog metadata: it describes UI fields (engineering units, defaults, badges, which plot shows the effect), while the catalog keeps the math. |
-| Agent harnesses | Decided | `AGENTS.md` holds the shared rules (Codex and Copilot read it natively, Gemini CLI through `context.fileName` in `.gemini/settings.json`); `CLAUDE.md` imports it with `@AGENTS.md` and adds Claude Code notes. Skills stay in `.claude/skills/` (Claude Code, Copilot) and `.agents/skills` is a symlink to it (Codex, Gemini CLI). Skill folders equal their `name` (Agent Skills spec). The git deny rules are enforced only in Claude Code. |
-| Commit workflow | Decided | Agents never run `git add`, `git commit` or `git push`. At the end of a task they post `git add <paths>` and `git commit -F - <<'EOF'` blocks, which the user edits and runs; the quoted heredoc keeps backticks, `$` and `!` literal. Replaces staging by the agent (2026-10-26). Exactly one commit per plan, code, tests and docs together; a task too big for one commit becomes several plans (2026-10-31, replaces "a few logical commits for a big task"). |
-| Planning interview | Decided | Every plan starts with Matt Pocock's `grilling` skill (`/grill-me` calls it; `mattpocock-skills:grilling` in Claude Code, enabled in `.claude/settings.json`) or the same interview from the fallback in `AGENTS.md`, and is skipped with one line when no decision is open. |
-| Docker | Decided | `docker compose up --build` runs production-style images so others can try the app without uv, Node or pnpm: `api` (python:3.14-slim, uv 0.11.3, one uvicorn worker so the LRU cache is shared) and `web` (node:24-slim, Next `output: "standalone"`). The browser calls the API directly at `http://localhost:$API_PORT`, baked into the bundle at build time; ports bind to 127.0.0.1 and follow `API_PORT`/`WEB_PORT` like `./dev.sh`. Images are built from a clone (no registry); `./dev.sh` stays the development loop. Hosting stays deferred (see Deployment). |
-| Backend performance | Decided | Stay in Python/NumPy/SciPy; no Rust rewrite. A profile of the default RDA (10.3 s) found about 22k Python calls and 0.5 s in the FFTs themselves; the rest was full-matrix copies (shifts, rolls, padding, dtype casts), the PNG block maximum and complex128 azimuth filters. Those are gone (7.0 s). RCMC sinc interpolation (about 2.6 s) and the raw echo (about 1.9 s) are next: Numba kernels behind the same primitive signatures, a Rust (PyO3) kernel only if Numba falls short. T2 of Background processing added threads over chunks: RCMC measured 0.79 s to 0.47 s with 4 threads (8 threads were slower), element-wise multiplies are memory-bound and gain nothing, FFTs already use every core; the Numba kernels remain the next step. |
-| Repository standards | Decided | MIT license (2026 Neuton Severo), `CITATION.cff`, `CONTRIBUTING.md` for people (agents keep `AGENTS.md`), `.editorconfig`, and a README with badges, screenshots and features. GitHub Actions CI on pushes to `master` and pull requests: API (ruff check, ruff format --check, pytest) and web (lint, typecheck, build, OpenAPI/types drift); no Docker build in CI. Python pinned to 3.14 (`api/.python-version`, `requires-python >=3.14`). No Dependabot, CHANGELOG or issue/PR templates for now; `.claude/agent-memory/` stays tracked. |
-| Background processing | Decided (T1, T2) | Grilled 2026-10-31 (T1) and 2026-11-01 (T2). T1: jobs, results on disk, static views. Trigger is automatic: a Raw data output (after presum) over the live cap no longer runs live, and a "Run in background" button starts a job; at or under it nothing changes (live, RAM, zoom) and presum stays a suggestion. Folder `<repo>/tmp/data` (NVMe, gitignored; not `/tmp`, which is tmpfs = RAM here), overridable with `SAR_SIM_DATA_DIR`; Docker bind-mounts `./tmp/data` at `/data`. Every node's matrix is kept as `.npy` (complex64) plus `axes.json`, keyed by its upstream hash, surviving API restarts, with least-recently-used eviction and a "Clear stored data" button. The job renders magnitude, phase (and real part for Raw data) at most 1024 px per axis when each block ends; the canvas shows them as static rasters (no zoom). One job at a time in a spawned worker process (a second start is 409, cancel terminates it), status in a JSON file, polled every 1 s; a reload re-attaches and reopening a heavy graph shows what is stored without running anything. Edits in background mode run nothing: edited nodes show as not run and the next run reuses every stored node whose upstream hash is unchanged. T2 decisions: (1) chunk mechanism: `ProcessingData` has `row_offset`/`col_offset`, each `@block` declares `chunk` (`rows`, `columns` or `whole`), the worker slices the input from disk, calls the same block function and writes the output slice, live mode is unchanged and every background job runs in chunks (T1's in-RAM path is gone); (2) corner turn: a node is stored in the order its block writes (row blocks C, column blocks Fortran) and a turned copy goes tile by tile into `<root>/scratch/`, deleted when the consumer ends; (3) no fixed caps: every limit is computed from the machine and overridable by `SAR_SIM_*` variables; (4) four chunks at a time in threads (threads = physical cores; RCMC measured 0.79 s to 0.47 s, FFTs already use every core, multiplies do not gain), no threads in live mode, no process pool, Numba later; (5) live cap = largest power of two <= RAM / (48 x 8 B), live matrix cache = RAM / 8; (6) store budget = 50 % of (free disk + bytes the store holds), recomputed per job and per `/processing/store`; (7) background cap = largest power of two <= store budget / 128 B (the presum may stream 4 times that), a free-disk check before each node and ENOSPC fail the node; (8) the Processing bar shows the machine and limits, the caps in the notes come from the API, and the running block shows its chunk progress in %. |
-| Antenna workspace | Decided (implemented: API, tab (2a), Custom editor (2b)) | Grilled 2026-11-01 (16 questions, recommended answers), split into two plans. Plan 1 (API): `beam_pattern: "array"` with a separable planar phased array (N elements spaced d per plane, real weights, uniform element of width d, same array on transmit and receive, no electronic steering, at most 1024 elements per plane, grating lobes listed not simulated); tapers uniform, Taylor, Chebyshev, Kaiser, Hamming, Hann and custom; the echo keeps the main lobe up to the measured first minimum; theta_3dB is measured and every beam-dependent value follows it through `L_eq = 0.886 lambda/theta_3dB` (a taper widens the beam, raises the Doppler bandwidth and refines rho_a = L_eq/2); `ideal aperture` stays the default `sinc2`; `POST /stages/antenna_design` serves the weights, cuts, PSLR/ISLR, taper efficiency and grating lobes. Plan 2 (web), split in 2a (implemented) and 2b (pending): the Antenna tab (Signal -> Antenna -> Scene -> Processing) owning f0, the mode, L_a/W_a and the array, scenario v6, the 3D card moved out of Scene, one extra built-in preset (X-band phased array, Taylor -30 dB, 64 x 15). Grilled 2026-11-01 (P1-P8): P1 layout of a sidebar plus two plane columns (Azimuth | Elevation) with weights, a +/-90 deg cut, a main-lobe zoom and metrics, then the directivity and warnings, then the two-way 3D card in full width; P2 each mode keeps its own values, the default array (64 x 15.625 mm, 15 x 16 mm) matches the default ideal aperture, and "Match ideal aperture" sets N = round(2L/lambda) and d = L/N; P3 (2b) the Custom editor paints across bars with Mirror on, commits on release and has "Reset to <taper>"; P4 Scene shows a read-only Antenna block with an "Edit in Antenna" link; P5 the new preset runs at PRF 750 Hz (alpha_os,a about 1.33); P6 static "?" help per section and per metric (`lib/help/antennaHelp.ts`); P7 (2b) dragging a bar of a non-custom taper switches the plane to Custom; P8 the split into 2a (this tab) and 2b (the Custom editor). Grilled 2026-11-01 for 2b (Q1-Q9): Q1 the Taper select lists Custom and picking it starts from the shown weights of the current taper (all ones when not loaded for this N), which becomes the Reset target; Q2 leaving Custom (Reset, or another taper) discards the painted weights; Q3 painted values are clamped to [0, 1] and saved as painted, without renormalisation, with the y axis at 0..1.05, and a stroke that would leave every weight at 0 is not saved (a note says so); Q4 a paste box besides painting; Q5 the paste box sits on the plane card, toolbar "Mirror, Reset to ..., Copy, Paste...", the textarea under the bars with Apply and Cancel; Q6 pasted values are divided by their maximum and a negative or non-numeric value is rejected with a message; Q7 a paste that changes N keeps d, so L = N d changes; Q8 a Copy button puts the shown weights on the clipboard as `0.1234, 0.5000, ...` (4 decimals) for any taper; Q9 decimals use a point only, and commas, semicolons, spaces, tabs and newlines separate values. Also scenario v7 (planes gain `weights` and `resetTaper`). |
-| Link budget and thermal noise | Decided (A1, A2, B and B2 implemented) | Grilled 2026-11-01 (the to-do items on noise and on energy loss are one design), split into Plan A1 (API: radiometry, `POST /stages/link_budget`, per-target SNR; implemented), A2 (web: scenario v8, the Link budget card in Scene, target columns, presets) and B (noise). Two radiometries: `normalized` (today's unitless `A_0`) is the API default; `radar_equation` is the web default for new scenarios, reset and presets, and a stored v7 scenario migrates to `normalized` (A2). Target strength in radar mode is the RCS `sigma` (m^2 in the API, dBsm in the UI, default 10 dBsm); `A_0` stays for `normalized`. Gain `G = D`, the aperture directivity of the Antenna workspace (taper efficiency included), the same antenna on transmit and receive (`G^2`); ohmic losses go in `L_s`. Propagation: `1/R^4` at every pulse plus a homogeneous medium `L_atm = 10^(2 alpha R/10)` (`alpha` one-way, dB/km in the UI, dB/m in the API); known to overestimate satellite paths (revisit with the satellite scene). Data unit in radar mode: sqrt(W) at the receiver input (`|s|^2 = P_r` over 1 ohm, no receiver gain). Noise: `T_sys = T_ant + T_0 (F - 1)`, `T_0` = 290 K, `N = k T_sys B` with `B = |K| T`. Defaults: `P_t` = 1 kW, `L_s` = 3 dB, `alpha` = 0.013 dB/km, `F` = 3 dB, `T_ant` = 290 K, `sigma` = 10 dBsm. The budget ("expected SNR" is the theoretical prediction) is a card for a reference target at the scene centre (`G`, `P_r`, `T_sys`, `N`, `SNR_in`, `BT`, `N_a`, ideal image SNR) plus `SNR_in` and image SNR per target in the target tables; the card shows the symbolic equation in KaTeX from the catalog, a symbol table with editable fields (`P_t`, `L_s`, `alpha`, `F`, `T_ant`, `sigma_ref`) or inherited values with links (`G`, `lambda` from Antenna; `R` from Scene; `B`, `T` from Signal), then the equation with the numbers filled in (generated by the API). It sits in Scene; the noise on/off, distribution and seed stay on the Raw data block (Plan B). Presets carry published hardware values for ERS-1/2, RADARSAT-1 and UAVSAR (sources in comments) and generic defaults for the others (A2). Grilled 2026-11-02 for A2: the radiometry is a select "Amplitude model" on the card, and in `normalized` the card still computes the budget with an amber note that the raw data ignores it; targets show the field of the current mode (`sigma` in dBsm or `A_0`, the other value stays stored), with `SNR_in` and image SNR in the Scene row and the Processing Targets table in radar mode; the satellites use an effective `alpha` with `2 alpha R` of about 0.1 dB (ERS 6e-5 dB/km, RADARSAT-1 5e-5, UAVSAR 0.006), because the homogeneous 0.013 dB/km would give 22 dB; the card sits after Target placement. Sources: peak power ERS-1/2 4.8 kW, RADARSAT-1 5 kW, UAVSAR 3.1 kW; UAVSAR `F` = 2.25 dB (Chamberlain and Sadowy, "The UAVSAR Transmit/Receive Module", IEEE Aerospace Conference 2008); `F`, `L_s` and `T_ant` of ERS and RADARSAT-1 are not published, so they get the generic values. Plan B: noise only in `radar_equation` (422 in `normalized`); band-limited to `B` by an ideal receiver filter `|f| <= B/2` applied to every distribution; complex circular white Gaussian noise plus a registry where a new distribution is one primitive; seed per pulse `(seed, n)` so live runs, chunks and presum overlaps agree, with a "New realization" button; added before the presum; on by default in the web radar mode, `none` in the API. Grilled 2026-11-02 for B: one `noise` field (`none` | `gaussian`) plus `noise_seed` (0 to 2^32 - 1) on the Raw data node; the web select is 'Receiver noise', with the seed and 'New realization' (a random seed) shown while noise is on; seed 1 for new scenarios, reset and presets; stored v8 graphs and saved presets get noise on through the default fill (no version bump); in normalized the noise controls are disabled under an amber note and the request sends `none`; the filter acts on the noise only; each sample has exactly N (rescaled by the kept-bin fraction, white with power N when f_s <= B); the Raw data details show distribution, N and seed; the Link budget card says whether the block adds the noise; PSLR and ISLR are measured on the noisy image with a note in the analysis view; `test_focuses` stays noise-free and `test_focuses_with_noise` allows the noise to move each peak by 0.1 IRW from the noise-free run (the X-band presets keep their noise-free +0.13 m azimuth bias). Grilled 2026-11-02 for B2: the noise floor is the median of |s|^2 / ln 2 over ±64 samples per axis around the coarse peak, without the bands within 16 samples of the peak and of every other target's expected cell (a global median reads 1 to 3.5 dB low); the expected SNR is the ideal plus the losses that Range compression and Azimuth compression record on `ProcessingData`; the display is a separate "Image SNR" card under "Quality per target" (#, Ideal, Expected, Measured, Measured − expected, in dB to 2 decimals), shown only while receiver noise is on; Raw data sets a `thermal_noise` flag on its output, and without it `measured_snr` is null; `SNR = 10 log10((P − F)/F)`, null when P <= F; the web adds expected = ideal + range loss + azimuth loss and the analysis "?" gets a step with that equation; background nodes use the same code path with the new fields in `axes.json`, and nodes stored before B2 load with defaults and show "—"; tests are unit, stage and store tests plus every preset within 1 dB of expected except the drone (and UAVSAR, already excluded); the gap cell turns amber above 3 dB, with a muted lower-bound line; a cut aperture (manual flight) and the RCMC interpolation loss are not modelled, and the card says so. |
-| Simulation lock | Decided | Grilled 2026-11-02 (8 questions, recommended answers). While a background job runs, every scenario edit is locked on every page: Signal, Antenna and Scene fields, target and flight editing on the map, the link budget, adding, deleting and wiring blocks, block params, Ungroup, Restore defaults, Reset to default and loading a preset; switching tabs, selecting blocks, viewing results, zoom/pan, help, saving, deleting, exporting and importing presets, and Cancel stay allowed. A glass pill fixed at the bottom centre of every page (clear of the sticky sidebars, also on Processing, where its Open Processing link is hidden) shows progress and Cancel (with `window.confirm`; the BackgroundBar Cancel stays unconfirmed) and, once the job ends, the outcome (done, error, cancelled or interrupted) until the user dismisses it; the dismissed job id is kept in `localStorage`. Enforcement: a `useScenarioLocked()` hook in the field components and custom controls, plus a guard in `scenarioStore.commit()` and `setScenario()` that drops writes changing `toProcessingRequest`, so moving blocks and expanding groups stay allowed. An API restart kills the job (the worker is a daemon of the API); the job left `running` is then reported as `error` with "The API restarted while the job ran; finished blocks are kept: press Run in background to continue." Defaults taken: the job is polled app-wide (1 s running, 5 s otherwise, paused while the tab is hidden), a failed poll keeps the last state, and live runs never lock. |
-| Ambiguities and PRF timing | Open | Not modelled. Today the PRF only has to exceed the Doppler bandwidth (the `alpha_os,a` badge) and leave the echo of the swath inside `1/PRF - T` (`raw_data_grid`); the echo comes from the antenna main lobe only, and pulses in flight are a note. A real design picks the PRF in a timing diagram that avoids transmit eclipsing and the nadir echo, trading the azimuth ambiguity-to-signal ratio (AASR, wants a high PRF) against the range ambiguity-to-signal ratio (RASR) and the swath (want a low PRF), with the multiplicative noise ratio (MNR: ambiguities + ISLR + quantization) as the image-quality target. Needs the antenna sidelobes; central for the satellite scene. To grill: computed ratios only, or ambiguous echoes in the raw data. |
-| Distributed-target sensitivity (NESZ) | Open | Not modelled. The link budget is for point targets (RCS `sigma`, ideal image SNR); there is no `sigma0` and no noise-equivalent sigma zero, the sensitivity figure SAR specifications quote. It depends on the average power (see Average power and duty cycle), `G^2`, `lambda^3`, `R^3`, `V_r`, `T_sys`, the losses and the incidence angle. To grill: where it shows (Link budget card, across the swath) and whether it waits for distributed scenes. |
-| Average power and duty cycle | Open | Not modelled. The link budget uses the peak power `P_t`; the average power `P_avg = P_t T PRF` and the duty cycle `T PRF` (0.6 % for the default 10 us and 600 Hz) are neither computed nor bounded, although they set the NESZ and the transmitter limits. To grill: a derived value only, or a duty-cycle limit with a warning. |
-| ADC and data rate | Open | Not modelled. The raw data are complex floats: no ADC bit depth, quantization noise, saturation of strong echoes or receiver gain, and no raw data rate or volume (about `2 N_bits f_s T_win PRF` bit/s). To grill: quantization in the raw data (and BAQ compression), or only a data-rate budget. |
-| Hardware errors | Open | Only the matched filter's chirp-rate error is modelled (QPE, the Phase error analysis in Signal). Phase noise, amplitude and phase ripple across the band (paired echoes), I/Q imbalance, chirp nonlinearity, and per-element amplitude/phase errors or failed T/R modules of the array are not; in real systems they set the achievable PSLR and ISLR. To grill: which errors, where they enter (transmit, receive, array) and whether they get a sweep like the QPE. |
-| Radiometric calibration | Open | Not modelled. The processor corrects neither the elevation pattern nor the range spreading loss, so a uniform scene would vary in brightness across the swath, and no calibration constant converts image values (sqrt(W) at the receiver in radar mode) to `sigma` or `sigma0`. The 2D analysis measures the peak magnitude for radiometric calibration, but nothing uses it yet. To grill: correction blocks in the processing chain and the calibration constant. |
-| Image geometry and terrain | Open | Not modelled. The focused image stays in slant range and azimuth (skewed after the Squint correction); there is no ground-range projection or geocoding, and with a flat Earth (see Scene geometry model) and targets at `z = 0` there is no terrain, so foreshortening, layover and shadow, which bound the incidence angle in a real design, do not appear. To grill: a ground-range resampling block and terrain heights for targets. |
-| Imaging modes and products | Open | A scope question, not missing physics: only stripmap is simulated (other focusing algorithms are planned, see Processing algorithm). Spotlight, ScanSAR and TOPS (resolution against swath width), polarimetry and interferometry are neither planned nor ruled out. To grill: which, if any, belong to the thesis scope. |
-| Save figures (PNG) | Decided (implemented) | Grilled 2026-11-09 (12 questions, recommended answers): the full figure (axes, colorbar), not the bare API raster; buttons on canvas cards (full magnitude or chip; a collapsed group saves its last block) and on the details plot cards (as shown, zoom included); a direct browser download (client side, so files land on the user's machine with a remote API); iTXt metadata with the request JSON; a light theme; fixed 1920 × 1200 px; magnitude, phase, real part, chip and both cuts (tables excluded); no title; sar-sim_<block>_<component>[_zoom]_<stamp>.png; sans-serif; the icon is always shown when the card has a thumbnail; the cuts are saved over the visible x range. |
-| Canvas wiring | Decided (implemented) | Grilled 2026-11-09 (8 questions, then 4 for the edge strips, recommended answers): the default 6 px handles were 3-4 px on screen after fitView; now a 16 px grab strip along each side of a card (full height, centred on the edge; both sides start a wire) with a 14 px round port at mid-height; while a wire is dragged the whole card is the drop zone; cards that accept it get a sky ring, refused ones fade; a selected wire shows grab dots at its ends to move it, and dropping one off every card removes it; no "Input from" dropdown and no auto-wire on palette drop (possible follow-ups); inner ports of an expanded group are muted 6 px dots; ports follow the scenario lock. |
-| Window placement | Decided (implemented) | Grilled 2026-11-09 (8 questions, recommended answers). The smoothing window is a reception setting: the transmitted pulse and the echo are never weighted (a saturated power amplifier sends a constant envelope; shaping the spectrum on transmit would be nonlinear FM, not modelled). It stays inside the matched filters of Range compression (replica weighted over T in time, or analytic H(f) over B) and Azimuth compression (over f_etac +/- Delta f_dop/2), not in a standalone block. Signal keeps one "Matched-filter window" in its Compression section: it drives Signal's 1D point-target and phase-error analyses and Scene's gamma_w, and through 'Same as Signal' (unchanged, on by default) it is the default window of both compression blocks. The Kaiser tapers of the RCMC interpolator (8 taps, beta 2.5) and the presum low-pass filter (D = 16, beta 8) are kernel tapers that cut a sinc short, not image windows, and stay fixed. Later options: azimuth antenna-pattern compensation (divide out the two-way beam weighting over the Doppler band before the azimuth window) and multilook (one window per look sub-band). |
-| Time-domain compression | Decided (Plan 1 implemented; Plan 2 Model diagram pending) | Grilled 2026-11-09 (recommended answers, except the azimuth replica, clarified first). New time-domain blocks only: `range_correlation` and `azimuth_correlation` (titles "Range correlation" and "Azimuth correlation"); the frequency path stays Range FFT, product, Range IFFT, and the two are compared by fan-out on the canvas. The titles of the multiplication blocks become "Range matched filter" and "Azimuth matched filter" (ids unchanged, so no scenario migration; lowercase "range/azimuth compression" stays where it names the process). Direct O(N M) correlation (`np.correlate`), not overlap-add (about 1.6 s range and 4 s azimuth on the default matrix). Azimuth `replica` param: `parabolic` (default, reproduces the frequency path) or `hyperbolic` (exact range history, removes the 0.13 m azimuth shift). Group "Time-domain RDA" (`rda_time`): in the palette only, the default graph is unchanged. Params: the window uses 'Same as Signal' (on by default), no filter design in time (it is always the replica), Azimuth also takes `reference_range` and `replica`; both blocks record L_r / L_a. Squint-corrected data are refused by Azimuth correlation for now (the node ends in `error`, the nodes below are `blocked`). Out of scope: the Signal workspace is unchanged and there is no extra cost limit. Design choices from the facts: the replica spans `[eta_c - T_a/2, eta_c + T_a/2)` for both replicas (`T_a = Delta f_dop/K_a`), the azimuth replica gain is `sqrt(K_a)`, and L_a is computed once at the scene-centre `R_0`. Delivered as two plans: Plan 1 (blocks, pipeline, schema, chapters, docs; the four new primitives stay in `NOT_YET_PLACED`) and Plan 2 (nodes, edges and branches of compression domain frequency | time and azimuth replica parabolic | hyperbolic in the Model diagram). |
-| Squint-corrected data in Azimuth correlation | Open (deferred) | `azimuth_correlation` refuses data flagged `squint_corrected`; its parabolic and hyperbolic replicas assume the uncorrected geometry (zero-Doppler focus and the Doppler centroid in the replica). A replica for the corrected geometry (the exact filter of `squint_corrected_azimuth_matched_filter` in time) is not designed yet. |
-| Parameter objects | Decided (implemented) | Grilled 2026-11-10 (recommended answers, except the nested JSON). Option B of the 2026-11-09 review: frozen dataclasses (`core/scenario.py`) whose fields carry unit, symbol and bounds (`core/quantity.py`), validated by Pydantic, read by the stages and the block engine, and turned into catalog Params. Groups by workspace: Platform (with PRF), Antenna, Chirp, Hardware, Flight, plus PointTarget. API JSON nested to the groups; catalog Param names unchanged; cross-field checks in `__post_init__`, bounds by Pydantic. Four plans: P1 core + processing scenario contract; P2 the other requests (scene, antenna, link budget, Signal) and the flat Pydantic groups deleted; P3 raw data stages take the objects; P4 the processing blocks and the engine. P2 (2026-11-10): the scene, antenna, link budget and Signal requests take whole groups (an unused `prf` or `sampling_rate` is validated, not passed); `antenna_design` is `{antenna}`; Signal's window and analysis settings, `broadening_factor` and `rcs` stay top-level. P3 (2026-11-10): the raw data stages take `platform, antenna, chirp, targets` plus keyword-only `flight`, `radiometry`, `hardware`; `RAW_DATA_FIELDS` is gone; `stage_fields()` carries the objects and the flat fields until P4; `point_target_analysis_2d` takes `PointTarget` targets; a stage Param is an argument or a field of a parameter object it takes. P4 (2026-11-10): the processing blocks take the groups they read (`platform`, `antenna`, `chirp`, `targets`) positionally after the data, with their own settings keyword-only; the engine map is `scenario_groups()` plus the run settings and `stage_fields()` is gone; their scenario Params come from `field_param`; `antenna_beams`/`azimuth_beam` (`primitives/echo/antenna.py`) hand the phased array to the beam helpers. |
-| Import layers | Decided (implemented) | Grilled 2026-11-10 (recommended answers). Plan 1 of 4 maintainability plans found with an import graph and a git change-coupling graph; next: typed stage results for the raw-data cluster, then the other 7 dict-returning stages, then one shared web fetch hook. import-linter (`[tool.importlinter]` in `api/pyproject.toml`, `uv run lint-imports` in CI): layers openapi_export > main > routers > background > render > schemas \| pipelines \| model > stages > primitives > core, no cycles between siblings, and core/primitives/stages/pipelines never import fastapi (pydantic allowed). Web: ESLint `no-restricted-imports` keeps `src/lib/` below `components/` and `app/`, and `components/` below `app/`. Fixed: `MAX_ARRAY_ELEMENTS` moved to `core/scenario.py` and the primitives derive `BEAM_PATTERNS`/`ARRAY_TAPERS` from its Literals; the store is given its eviction budget (`NodeStore.budget()` removed), which breaks the store/limits cycle. |
-| Typed stage results | Implemented | Grilled 2026-11-10 (recommended answers). Plans 2 and 3 of 4 maintainability plans. A stage with several named outputs returns a frozen dataclass defined next to it, never a dict (rule in the `primitive-function` skill; `tests/stages/test_stage_results.py` checks every registered stage). Plan 2: `raw_data_grid` returns `RawDataGrid` (every field of the old dict) with `targets: tuple[TargetIllumination, ...]`, one per target (array of structs: every consumer loops per target; it copies the input's cross_track, amplitude and rcs); `raw_data` returns `RawData(grid, data, slow_time, fast_time, pulse_rows, sample_grid)`. Values the normalized radiometry lacks are None, not NaN. `simulated_targets(grid)` reads `RawTargetOut` with `model_validate(..., from_attributes=True)`, and a test checks the API fields are `TargetIllumination` fields. `raw_output_rows` keeps its int arguments. Plan 3: the 7 other stages return a frozen dataclass named after the stage (`SignalDesign`, `PointTargetAnalysis`, `PhaseErrorAnalysis`, `SceneGeometry`, `AntennaPattern`, `AntennaDesign` with one `AntennaPlane` per plane, `LinkBudget`), one field per key of the old dict, same name and value; the phase-error sweep stays parallel columns (tuples), as the chart reads it. `SceneGeometryOut` reads its result with `model_validate(..., from_attributes=True)` and `LinkBudgetOut` with `dataclasses.asdict`, each with a field test; the other routers map explicitly. `link_budget_latex` takes `LinkBudget`. API, stage values and catalog unchanged (except source line numbers). |
-| Shared fetch hook | Implemented | Grilled 2026-11-10 (recommended answers). Plan 4 of 4 maintainability plans. `useApiResult(input, fetcher, { keepOnError })` (`web/src/lib/useApiResult.ts`) holds the fetch, abort and kept result that 8 hooks copied: the 7 stage hooks (`useAntennaDesign`, `useAntennaPattern`, `useLinkBudget`, `useRawDataGrid`, `useSignalDesign`, `useSignalWorkspace`, `useSceneGeometry`) and `useNodeImage`, now thin wrappers with unchanged return fields, so no component changed. The JSON of the input is the key; the fetcher reads only its arguments, and a `useEffectEvent` hands it the latest input, so no `eslint-disable`; a null input fetches nothing. One request in flight; a superseded request writes nothing, on success or failure. A failure keeps the last good result (`useNodeImage` passes `keepOnError: false`, so a failed zoom window shows its error, not the previous image); the old error stays while the next request loads and a success clears it. The state transitions and `errorMessage` are pure (`web/src/lib/apiResult.ts`, Vitest). `useProcessingRun` (debounce, lastGood), `useSystemStatus` (polling) and `useBackgroundJob` (job store) keep their own effects but use `errorMessage`, and `useProcessingRun` also ignores a superseded success. `useSceneGeometry` keys on the whole Signal parameters. |
+## Open
+
+- Ambiguities and PRF timing are not modelled: the PRF only has to exceed the Doppler bandwidth and leave the swath echo inside 1/PRF - T, the echo comes from the antenna main lobe only, and a real design picks the PRF in a timing diagram trading AASR against RASR and swath with MNR as the image-quality target; to grill: computed ratios only, or ambiguous echoes in the raw data (needs the antenna sidelobes) (raised 2026-11-25, area RAW)
+- Distributed-target sensitivity (NESZ) is not modelled: the link budget covers point targets only, with no sigma0 and no noise-equivalent sigma zero; to grill: where it shows (Link budget card, across the swath) and whether it waits for distributed scenes (raised 2026-11-25, area LNK)
+- Average power and duty cycle are not modelled: the link budget uses the peak power P_t and neither computes nor bounds P_avg = P_t T PRF or the duty cycle, although they set the NESZ and the transmitter limits; to grill: a derived value only, or a duty-cycle limit with a warning (raised 2026-11-25, area LNK)
+- ADC and data rate are not modelled: the raw data are complex floats, with no ADC bit depth, quantization noise, saturation, receiver gain or raw data rate and volume; to grill: quantization in the raw data (and BAQ compression), or only a data-rate budget (raised 2026-11-25, area RAW)
+- Hardware errors beyond the matched filter's chirp-rate error (QPE) are not modelled: phase noise, amplitude and phase ripple, I/Q imbalance, chirp nonlinearity, per-element errors or failed T/R modules of the array, which set the achievable PSLR and ISLR in real systems; to grill: which errors, where they enter (transmit, receive, array) and whether they get a sweep like the QPE (raised 2026-11-25, area SIG)
+- Radiometric calibration is not modelled: the processor corrects neither the elevation pattern nor the range spreading loss, and no calibration constant converts image values to sigma or sigma0 (the 2D analysis measures the peak magnitude but nothing uses it); to grill: correction blocks in the processing chain and the calibration constant (raised 2026-11-25, area FOC)
+- Image geometry and terrain are not modelled: the focused image stays in slant range and azimuth with no ground-range projection or geocoding, and with a flat Earth and targets at z = 0 there is no foreshortening, layover or shadow; to grill: a ground-range resampling block and terrain heights for targets (raised 2026-11-25, area FOC)
+- Imaging modes and products are a scope question, not missing physics: only stripmap is simulated, and spotlight, ScanSAR, TOPS, polarimetry and interferometry are neither planned nor ruled out; to grill: which, if any, belong to the thesis scope (raised 2026-11-25, area FOC)
+- Squint-corrected data in Azimuth correlation is deferred: azimuth_correlation refuses data flagged squint_corrected because its parabolic and hyperbolic replicas assume the uncorrected geometry, and a time-domain replica for the corrected geometry (the exact filter of squint_corrected_azimuth_matched_filter) is not designed yet (raised 2026-11-25, area FOC)
 
 ## D-01: Adopt constitution v1.0 (2026-11-25)
 Status: accepted
 Refs: AGENTS.md, docs/changes/archive/2026-11-25-constitution-adopt/
 The rules already in AGENTS.md became numbered principles C-01 to C-18, all MUST, so agents and principia's /grill and /verify can cite and check them; principia's /grill and plan format come first, with Matt Pocock's grilling and docs/PLANNING_TEMPLATE.md as fallbacks for collaborators without the plugin. C-19 (Theory first) was added so every new computed quantity starts from equations the user approved against their papers; the PDFs stay out of git because the repo is shared.
+
+## D-02: Processing algorithm (2026-11-20)
+Status: accepted
+Refs: area FOC, area PRC
+Basic Range-Doppler (C&W Fig. 6.1: sinc RCMC, no SRC) comes first, as a group on the processing canvas; Chirp Scaling, Omega-K and back-projection follow as other groups and are compared with it through fan-out. Back-projection was added as its own group (Range correlation -> Back-projection, no FFT), with in-app block timing and a benchmark script.
+
+## D-03: Back-projection region (2026-11-25)
+Status: accepted
+Refs: area FOC, area BG
+`region = targets` (default, patches around each target) or `full` (every pixel); a graph with a full Back-projection always runs as a background job, where the worker gives the block the whole input matrix (chunk mode `matrix`). The block is NumPy only for now; Numba comes later.
+
+## D-04: Back-projection interpolation and grid (2026-11-25)
+Status: accepted
+Refs: area FOC
+Pulses are read with the 8-tap Kaiser sinc that already serves the RCMC (shared kernel table), not with FFT upsampling, and the block uses the same exposure and window as the Azimuth matched filter. The output sits on the zero-Doppler grid.
+
+## D-05: Presets and default parameters (2026-11-25)
+Status: accepted
+Refs: area PRE
+Presets cover the whole scenario (Signal, Antenna, Scene, targets, flight, graph) from one "Presets" dialog, with built-ins plus user-saved ones in `localStorage` and JSON export/import; the defaults stay the airborne X-band column of Table 2 (squint 1 deg). The drone preset uses L_a = 0.1 m and PRF 500 Hz because 0.3 m and 250 Hz migrate only about 6 cells.
+
+## D-06: System strip (2026-11-25)
+Status: accepted
+Refs: area APP, area API
+A glass strip on every page shows the machine running the API (the same PC locally, the server later), read from the API and never from the browser, so it stays true when the app connects to a remote server. It is information only: the simulator does not use the GPU.
+
+## D-07: Deployment is deferred (2026-11-01)
+Status: accepted
+Refs: area API
+The app stays local-only for now; hosting, CORS, persistence, authentication and choosing the server at runtime (today `NEXT_PUBLIC_API_URL` is fixed at build time) get their own plan. The stated goal is to connect the app to a remote server that runs the code.
+
+## D-08: Fidelity beyond point targets is deferred (2026-11-25)
+Status: accepted
+Refs: area RAW, area ANT
+Distributed scenes and motion errors are not modelled yet; receiver noise is implemented and the antenna main lobe is covered, but sidelobes in the echo and electronic steering wait for the Antenna workspace to need them.
+
+## D-09: Frontend tests with Vitest (2026-11-25)
+Status: accepted
+Refs: area API
+Vitest (`cd web && pnpm test`) covers the pure modules of `web/src/lib/`, while hooks and components are checked visually. A Playwright smoke test is deferred.
+
+## D-10: Model Story as a notebook (2026-11-25)
+Status: accepted
+Refs: area MDL, docs/changes/model-story-chapters/plan-graph.md
+Story on /model shows one chapter at a time as a notebook of full-width cells in dataflow order, each with its equation, the inputs it uses and links to the cells that feed it or that it feeds. Explore keeps lane plus order.
+Considered: a per-chapter elkjs graph was built first and rejected after a visual check, because even a small graph made the student decode arrows instead of reading the derivation.
+
+## D-11: Matched filter design (2026-11-25)
+Status: accepted
+Refs: area SIG
+Both `replica` (default) and `analytic` matched filters exist, selected by `filter_design`.
+
+## D-12: Smoothing windows (2026-11-25)
+Status: accepted
+Refs: area SIG
+The offered windows are rectangular, Kaiser (default, beta = 2.5), Hamming, Hann and Taylor.
+
+## D-13: ISLR main lobe (2026-11-25)
+Status: accepted
+Refs: area PTA, area SIG
+The main lobe for ISLR is `alpha = 2.8` times the IRW, and a rectangle in 2D.
+
+## D-14: Point-target interpolation (2026-11-25)
+Status: accepted
+Refs: area PTA
+The point-target chip is 32 samples, interpolated by FFT zero padding by 16.
+
+## D-15: Chirp parameterisation (2026-11-25)
+Status: accepted
+Refs: area SIG
+The chirp is defined by pulse duration `T`, signed chirp rate `K` and sampling rate `f_s`; the bandwidth is derived.
+
+## D-16: 2D quality metrics (2026-11-25)
+Status: accepted
+Refs: area PTA
+The 2D quality metrics are used by the Point-target analysis block of the Processing canvas, on the focused image.
+
+## D-17: Glass library (2026-11-25)
+Status: accepted
+Refs: area APP
+The glass chrome uses `@avenra/liquid-glass` 1.2.0.
+Considered: `liquid-glass-react`, rejected because it reads `navigator` during render (breaks SSR) and positions itself with `top/left 50%` plus a translate, so it cannot be an in-flow panel.
+
+## D-18: Pulse size limit (2026-11-25)
+Status: accepted
+Refs: area SIG, area API
+A request is limited to 16384 samples per pulse (`pulse_duration * sampling_rate`).
+
+## D-19: Web toolchain (2026-11-25)
+Status: accepted
+Refs: area API
+The web side uses Node 24 (nvm) and pnpm via corepack, with TypeScript pinned at 5.9.3 because `openapi-typescript` 7.13.0 needs TypeScript 5.
+
+## D-20: Web typecheck runs next typegen first (2026-11-25)
+Status: accepted
+Refs: area API
+`pnpm typecheck` runs `next typegen` before `tsc` because Next 16 generates the global `LayoutProps` type, and bare `tsc` fails on a clean checkout.
+
+## D-21: Signal workspace UI (2026-11-25)
+Status: accepted
+Refs: area SIG
+Signal is a sidebar plus plot grid with live recompute debounced 300 ms, keeping the last good plots on invalid input; inputs use engineering units (us, MHz, MHz/us) converted to SI client-side.
+
+## D-22: Quadratic phase error model (2026-11-25)
+Status: accepted
+Refs: area SIG
+The error is a pure quadratic phase on the matched filter, QPE = πΔK(T/2)^2, with ΔK/K as the input in percent; abs(QPE) is limited to 2π and unmeasurable metrics are null.
+
+## D-23: Dev launcher (2026-11-25)
+Status: accepted
+Refs: area API
+`./dev.sh` runs uvicorn (with reload) and `next dev` together, prefixes their logs `[api]` and `[web]`, and stops both when either exits or on Ctrl+C.
+
+## D-24: Workspace data flow (2026-11-25)
+Status: accepted
+Refs: area API, area SIG
+One browser scenario lives in a `useSyncExternalStore` store persisted to `localStorage`, because the `set-state-in-effect` lint rule rules out load-in-effect. Signal edits it and later workspaces read it; Scene inherits only T, K and f_s from Signal, and the carrier and antenna from Antenna.
+
+## D-25: Scene geometry model (2026-11-25)
+Status: accepted
+Refs: area SCN
+The scene is a flat Earth with a straight, airborne track and the rectilinear model V_s = V_g = V_r (handout 5.8); the curved-Earth equations 5.1-5.9 are not used.
+
+## D-26: Scene 3D view is schematic (2026-11-25)
+Status: accepted
+Refs: area SCN, area APP
+The 3D view is schematic by default (azimuth stretched, small squints exaggerated, oversized marks, a "Not to scale" badge), with values and "?" in a side legend and only symbol tags in the scene. It uses three.js through `@react-three/fiber`, loaded with `next/dynamic` (`ssr: false`), an exception to "Canvas + D3", which is for plots.
+Considered: the true-scale figure, which was unreadable (true scale stays available on demand).
+
+## D-27: Scene pointing and beam (2026-11-25)
+Status: accepted
+Refs: area SCN, area ANT
+The look angle `theta_l` (off-nadir) points the beam, and the elevation beamwidth is `0.886 lambda/W_a`, by analogy with (5.26), because the handout gives no elevation formula.
+
+## D-28: Scene targets (2026-11-25)
+Status: accepted
+Refs: area TGT
+Up to 16 point targets are offsets `(Delta x, Delta y)` from the scene centre with a real amplitude, placed on a true-scale top-view map with a synced table. The cross-track bound is the footprint's near/far 3 dB edges (a target outside is rejected); along-track is unbounded.
+
+## D-29: Range resolution in Scene (2026-11-25)
+Status: accepted
+Refs: area SCN, area SIG
+Scene uses the `gamma_w` measured by Signal's point-target analysis, so it inherits the window as well as T, K and f_s.
+
+## D-30: Scenario storage (2026-11-25)
+Status: accepted
+Refs: area API
+One scenario (signal, scene, antenna, targets, flight, link, graph) is stored in `localStorage` under a versioned key (`sar-sim:scenario:v8`); older versions are read once when the current one is missing and migrated, and the suffix is bumped whenever the shape changes.
+
+## D-31: Handout notes (2026-11-25)
+Status: accepted
+Refs: area SCN
+Table 2 gives `T_a` in microseconds but the values are seconds, and (5.38) `T_a` and (5.51) `L_s` differ by `1/cos theta_rc` for nonzero squint; both formulas are implemented as printed.
+
+## D-32: Beam pattern selected by name (2026-11-25)
+Status: accepted
+Refs: area ANT
+The pattern is selected by `beam_pattern` (`sinc2` or `array`); `sinc2` is the one-way `sinc(0.886 theta/theta_bw)` main lobe in azimuth (5.26) and, by analogy, in elevation, combined as the two-way weight `w = p_az^2 p_el^2` (5.27). A new pattern is one `PlaneBeam` branch plus one schema value, and array patterns are measured (theta_3dB and first minimum).
+
+## D-33: Beam angles (2026-11-25)
+Status: accepted
+Refs: area ANT, area SCN
+Azimuth and elevation angles come from exact arctangents of the geometry, and (5.30) is only their small-angle form. The 3D views and the echo use the same primitive.
+
+## D-34: Beam pattern display lives in Antenna (2026-11-01)
+Status: accepted
+Refs: area ANT
+The Antenna workspace shows the pattern (the card moved from Scene) as a rotatable lobe surface with azimuth/elevation cuts. The 3D ground heat map and its Illumination toggle were removed.
+
+## D-35: Raw data model (2026-11-25)
+Status: accepted
+Refs: area RAW
+The echo follows handout (5.41) with stop-and-go, flat Earth, a straight track and one squint for all targets, with a carrier phase and a delayed chirp at the exact sample times; receiver noise is optional.
+Consequences: stop-and-go costs about 2.5 cm of constant azimuth shift in the default scene.
+
+## D-36: Raw data grids (2026-11-25)
+Status: accepted
+Refs: area RAW
+Pulses are fired at `n/PRF` over the targets' azimuth main-lobe intervals and range samples sit at `m/f_s`, with the gate fitted to the targets (earliest to latest echo, pulse length included); with a manual flight the pulses are those fired between Start and Stop.
+
+## D-37: Flight interval (2026-11-25)
+Status: accepted
+Refs: area TGT, area RAW
+Target placement sets the platform's recording interval along track, with Auto (default) the union of the targets' main lobes; each target keeps the lit pulses of its main lobe inside the flight (partial aperture, coarser azimuth resolution), and a target with none is rejected (422).
+Consequences: a target whose zero-Doppler position lies outside the flight focuses outside the image.
+
+## D-38: Raw data limits follow the machine (2026-11-25)
+Status: accepted
+Refs: area RAW, area BG
+At most 16 targets, a gate within the receive window `N_max`, and sample-count caps on the matrix the Raw data block outputs (after presumming), not on the views. The caps are computed from the machine (live cap from RAM, background cap from the store budget) and overridable by `SAR_SIM_LIVE_SAMPLES` and `SAR_SIM_BACKGROUND_SAMPLES`.
+
+## D-39: Raw data display (2026-11-25)
+Status: superseded by D-47
+Refs: area RAW, area PRC
+Raw data became the canvas's source node, shown through Processing display, so `POST /stages/raw_data` and the zoom view were removed.
+
+## D-40: Stage steps (2026-11-25)
+Status: accepted
+Refs: area API, area APP
+Stages declare ordered `Step`s next to the function; `/catalog` serves them and `StepsButton` renders them with KaTeX.
+
+## D-41: Raw data views (2026-11-25)
+Status: accepted
+Refs: area RAW
+`raw_data_grid` gives the sizes and runs the checks, and `raw_data` evaluates any sub-grid (`pulse_rows`, `sample_grid`). The Raw data block builds the full matrix, or streams it in pulse chunks through the azimuth presum.
+
+## D-42: Azimuth presum (2026-11-25)
+Status: accepted
+Refs: area RAW
+The Raw data block has a `presum` factor k (1..16, default 1, never chosen automatically) that simulates the pulses in chunks, low-pass filters them around f_etac and keeps every k-th, so the output rate is PRF/k. Over the cap, the error names the smallest k that fits.
+Considered: raising the cap (about 5 GiB for a 62 M-sample RDA on a 7 GB machine) and out-of-core processing in every block; the latter is revisited in D-73.
+
+## D-43: Processing canvas (2026-11-25)
+Status: accepted
+Refs: area PRC
+Processing is a block-diagram canvas (`@xyflow/react` 12.12.0, pinned) that replaces the stepper. The graph is a DAG with fan-out only: one source (Raw data), exactly one data input on every other block, no cycles.
+
+## D-44: Processing blocks and domains (2026-11-25)
+Status: accepted
+Refs: area PRC
+A block is a stage that takes and returns processing data (a complex matrix plus its axes' sampling), and range and azimuth FFT/IFFT are blocks. Each block declares the domain (time or frequency) it accepts and produces per axis; the canvas refuses a wire with the wrong domain and the API rejects it with 422.
+
+## D-45: Algorithm groups (2026-11-25)
+Status: accepted
+Refs: area PRC
+A complete algorithm is a collapsible group node defined by a backend pipeline, expandable in place; inner params can be edited (the group is marked custom, with 'Restore defaults') and 'Ungroup' turns it into ordinary blocks for structural changes. The browser flattens groups before sending the graph.
+
+## D-46: Processing transport and cache (2026-11-25)
+Status: accepted
+Refs: area PRC, area API
+One `POST /processing/run {scenario, nodes}` returns every node's result, while full matrices stay on the server in an LRU keyed by the hash of the node's upstream (scenario, ancestors' blocks and params, own params), bounded by bytes. One graph runs at a time, and the browser sends one request at a time and aborts it on change.
+
+## D-47: Processing display (2026-11-25)
+Status: accepted
+Refs: area PRC, area APP
+Every node shows a viridis dB magnitude (0 to -40 dB from its peak) and a gray phase, with colorbars and metre/MHz/Hz axes; drag-to-zoom re-renders a sample window at full resolution through `POST /processing/image`, fetched only for the node in the details panel. This supersedes the earlier "no zoom" and the old `POST /processing/phase`.
+
+## D-48: Block parameters (2026-11-25)
+Status: accepted
+Refs: area PRC
+Params live on the block and are edited in a panel; window, beta and filter design offer 'Same as Signal' (default), which the browser resolves to concrete values before sending, while geometry always comes from the scenario. Turning the switch off starts from Signal's values.
+
+## D-49: Processing execution (2026-11-25)
+Status: accepted
+Refs: area PRC
+The graph reruns automatically 300 ms after any change, and the last good image is kept while a node runs or fails.
+
+## D-50: Graph persistence (2026-11-25)
+Status: accepted
+Refs: area PRC, area API
+The graph (nodes, wires, params, positions) is part of the scenario and its JSON. The default graph is Raw data -> RDA group -> Point-target analysis, with 'Reset to default'.
+
+## D-51: Zero padding and Doppler axis (2026-11-25)
+Status: accepted
+Refs: area FOC
+Range and azimuth FFTs zero-pad each line to the shortest 11-smooth length of at least 2n so the matched-filter correlation does not wrap, and padding can be turned off to show the circular wrap. The azimuth frequency axis is centred on the bin of the Doppler centroid f_etac so a squinted band is not split by the PRF alias.
+
+## D-52: Processing result (2026-11-25)
+Status: accepted
+Refs: area PTA, area PRC
+The processing result is a Point-target analysis sink block, attachable to any output, that reports static PNGs and numbers per target.
+
+## D-53: Azimuth reference range (2026-11-25)
+Status: accepted
+Refs: area FOC
+The Doppler centroid comes from the geometry, and R_0 is taken per range bin by default, with a block option to use the scene centre only to show the misregistration of one reference. Doppler centroid estimation and autofocus are deferred.
+
+## D-54: Motion compensation is deferred (2026-11-25)
+Status: accepted
+Refs: area FOC, area RAW
+Motion compensation is not done: it needs a trajectory-error model in the raw data first (cross-track and vertical deviations plus a measured track). The tilt of the raw data is the nominal range cell migration, corrected by RCMC, not by motion compensation.
+
+## D-55: RCMC interpolator (2026-11-25)
+Status: accepted
+Refs: area FOC
+RCMC uses an 8-tap sinc with Kaiser beta 2.5, unit gain, tabulated every 1/256 sample and zero outside the gate, with the shift from C&W 6.25 on the absolute Doppler axis and R_0 taken per range bin or at the scene centre.
+
+## D-56: Azimuth matched filter (2026-11-25)
+Status: accepted
+Refs: area FOC
+The filter is `W_a exp(-j pi f^2/K_a(R_0))` with K_a per range bin (or at the scene centre) and a window over `f_etac +/- Delta f_dop/2`; the parabolic phase fits the curvature at `f_etac`. An exact hyperbolic filter is a possible later option.
+Consequences: the parabolic residual leaves a +0.13 m azimuth shift in the default scene.
+
+## D-57: Point-target analysis (2D) (2026-11-25)
+Status: accepted
+Refs: area PTA
+A sink on a time/time image measures, per scenario target, the peak near its expected cell, with the Doppler centroid removed before the FFT interpolation, and compares IRW/PSLR/ISLR per axis with the unweighted rho_r and rho_a. Unmeasurable metrics are null and a chip outside the image is a per-target error.
+
+## D-58: Analysis blocks are sinks (2026-11-25)
+Status: accepted
+Refs: area PRC
+Blocks of category `analysis` are sinks: no node may read them (422), and the API returns `analysis` instead of `view` for them.
+
+## D-59: Pipelines (2026-11-25)
+Status: accepted
+Refs: area PRC, area FOC
+A pipeline is a registered linear chain of non-source, non-analysis blocks with declared accepted and produced domains, checked at registration and served by `/catalog`; the browser expands a group into its blocks. RDA and the Time-domain RDA (`rda_time`) are such chains.
+
+## D-60: Canvas editing (2026-11-25)
+Status: accepted
+Refs: area PRC
+Blocks are dragged from a floating palette and wired by hand, and a new wire into a node replaces its input. There are at most 32 blocks (a group counts each block), only the part connected to Raw data runs, and a refused wire shows the API's reason and a fix.
+
+## D-61: Lazy phase (2026-11-25)
+Status: accepted
+Refs: area PRC, area API
+`/processing/run` returns only the magnitude PNG of each node, and the phase of the node on screen is fetched after the run from the cached matrix (now `POST /processing/image`), because phase PNGs were 4.6 of the 5.2 MB of PNGs in a default RDA run.
+
+## D-62: Squint correction (2026-11-25)
+Status: accepted
+Refs: area FOC
+A `squint_correction` block on range-compressed data removes the linear range walk and the Doppler centroid, so targets register at their beam-centre crossing with a skew in range; RCMC and azimuth compression then use the exact corrected models, chained in the "Squinted RDA" group (`rda_squint`).
+Considered: the focus-window plan (squinted focusing with hyperbolic models), superseded and left unimplemented.
+
+## D-63: 3D labels as a DOM overlay (2026-11-25)
+Status: accepted
+Refs: area SCN, area ANT
+Scene and beam-pattern labels are plain DOM in an overlay moved every frame from the camera projection (`ProjectedLabels`).
+Considered: drei `<Html>`, replaced because its per-label React roots logged "synchronously unmount a root" errors in development.
+
+## D-64: Plot style (2026-11-25)
+Status: accepted
+Refs: area APP
+Plots copy the user's rda.py figure (viridis, -40 dB, colorbars, metre axes, two-line titles), keeping the dark theme and gray phase.
+
+## D-65: Help windows (2026-11-25)
+Status: accepted
+Refs: area APP
+Every "?" opens a centered glass window in a modal `<dialog>` (top layer, so no stacking context covers it) over a dimmed page, closed by a click outside, Escape or the close button.
+Considered: the popover under the button, replaced because other cards' buttons showed through it.
+
+## D-66: Parameter help (2026-11-25)
+Status: accepted
+Refs: area APP, area SIG
+Parameter help text is static in the frontend (`web/src/lib/help/signalHelp.ts`), not catalog metadata, because it describes UI fields (units, defaults, badges, which plot shows the effect) while the catalog keeps the math.
+
+## D-67: Agent harnesses (2026-11-25)
+Status: accepted
+Refs: AGENTS.md
+`AGENTS.md` holds the shared rules and `CLAUDE.md` imports it with `@AGENTS.md` and adds Claude Code notes, so every harness reads the same file. Skills stay in `.claude/skills/` with `.agents/skills` as a symlink to it, and the git deny rules are enforced only in Claude Code.
+
+## D-68: Commit workflow (2026-10-26)
+Status: accepted
+Refs: AGENTS.md
+Agents never run `git add`, `git commit` or `git push`; they post the commit commands as a quoted-heredoc block (which keeps backticks, `$` and `!` literal) for the user to edit and run. Each plan or minor change is exactly one commit, code, tests and docs together, and a task too big for one commit becomes several plans.
+Considered: staging by the agent, and "a few logical commits for a big task", both replaced.
+
+## D-69: Planning interview (2026-11-25)
+Status: accepted
+Refs: AGENTS.md
+Every plan starts with the `grilling` skill or the same interview from the fallback in `AGENTS.md`, and it is skipped with one line when no decision is open.
+
+## D-70: Docker (2026-11-25)
+Status: accepted
+Refs: area API
+`docker compose up --build` runs production-style images so others can try the app without uv, Node or pnpm: `api` with one uvicorn worker so the LRU cache is shared, and `web` with Next `output: "standalone"`. The browser calls the API directly at a URL baked into the bundle at build time, images are built from a clone (no registry), and `./dev.sh` stays the development loop.
+
+## D-71: Backend performance stays in Python (2026-11-25)
+Status: accepted
+Refs: area FOC, area BG
+The backend stays in Python/NumPy/SciPy because a profile of the default RDA (10.3 s) found only 0.5 s in the FFTs; the rest was full-matrix copies and casts, now removed (7.0 s). Numba kernels behind the same primitive signatures are next for RCMC and the raw echo, and threads over chunks gave RCMC 0.79 s to 0.47 s with 4 threads.
+Considered: a Rust rewrite, rejected; a Rust (PyO3) kernel only if Numba falls short.
+
+## D-72: Repository standards (2026-11-25)
+Status: accepted
+Refs: AGENTS.md, area API
+The repository carries an MIT license, `CITATION.cff`, `CONTRIBUTING.md` for people (agents keep `AGENTS.md`), `.editorconfig` and a README with badges and screenshots, and Python is pinned to 3.14. GitHub Actions CI runs API (ruff, pytest) and web (lint, typecheck, build, OpenAPI/types drift) checks on pushes to `master` and pull requests, with no Docker build in CI.
+
+## D-73: Background processing (2026-10-31)
+Status: accepted
+Refs: area BG, area RAW, area PRC
+A Raw data output over the live cap no longer runs live: a "Run in background" button starts one job at a time in a spawned worker process, which stores every node's matrix as `.npy` keyed by its upstream hash under `tmp/data` (NVMe, not the tmpfs `/tmp`) and renders static views, so edits reuse unchanged nodes. Every job runs in chunks (`ProcessingData` carries row/col offsets and each block declares its chunk mode), a corner turn goes tile by tile to scratch space, and every limit is computed from the machine and overridable by `SAR_SIM_*` variables.
+Considered: a process pool (not used; four chunks run in threads, one per physical core, with Numba later) and T1's in-RAM path (gone).
+Consequences: live mode is unchanged, and an API restart kills the job.
+
+## D-74: Antenna workspace (2026-11-01)
+Status: accepted
+Refs: area ANT
+`beam_pattern: "array"` is a separable planar phased array (real weights, uniform element of width d, same array on transmit and receive, no electronic steering, grating lobes listed not simulated) with uniform, Taylor, Chebyshev, Kaiser, Hamming, Hann and custom tapers. Theta_3dB is measured and every beam-dependent value follows through `L_eq = 0.886 lambda/theta_3dB`, so a taper widens the beam and refines rho_a, while the ideal aperture stays the default `sinc2`; the Antenna tab owns f0, the mode, L_a/W_a and the array, and each mode keeps its own values.
+
+## D-75: Link budget and thermal noise (2026-11-01)
+Status: accepted
+Refs: area LNK, area RAW
+Two radiometries exist: `normalized` (the unitless `A_0`, the API default) and `radar_equation` (target strength as RCS `sigma`, gain `G = D` from the Antenna workspace, `1/R^4` with a homogeneous medium, data in sqrt(W) at the receiver input; the web default for new scenarios). Receiver noise exists only in `radar_equation`: `N = k T_sys B` with `T_sys = T_ant + T_0 (F - 1)`, complex circular white Gaussian band-limited to `B` by an ideal receiver filter, seeded per pulse so live runs, chunks and presum overlaps agree.
+Considered: the homogeneous 0.013 dB/km for satellites, rejected because it would give 22 dB of path loss; the ERS, RADARSAT-1 and UAVSAR presets use an effective `alpha` worth about 0.1 dB over the path.
+Consequences: a cut aperture (manual flight) and the RCMC interpolation loss are not modelled in the measured-versus-expected image SNR.
+
+## D-76: Simulation lock (2026-11-02)
+Status: accepted
+Refs: area BG, area APP
+While a background job runs, every scenario edit is locked on every page (fields, map, link budget, blocks, params, presets), while viewing, navigation, zoom, help, preset management and Cancel stay allowed. Enforcement is a `useScenarioLocked()` hook in the controls plus a guard in `scenarioStore.commit()` and `setScenario()`, and a job left running by an API restart is reported as `error` so the user can press Run in background to continue.
+
+## D-77: Save figures as PNG (2026-11-09)
+Status: accepted
+Refs: area APP
+Figures are saved as the full figure (axes and colorbar), not the bare API raster, in a light theme at a fixed 1920 x 1200 px with the request JSON in iTXt metadata. The download is client side so files land on the user's machine even with a remote API.
+
+## D-78: Canvas wiring (2026-11-09)
+Status: accepted
+Refs: area PRC
+Each card gets a 16 px grab strip along both sides with a round port, and the whole card is the drop zone while a wire is dragged, because the default 6 px handles were only 3-4 px on screen after fitView. A selected wire can be moved by its end dots and dropping one off every card removes it.
+Considered: an "Input from" dropdown and auto-wire on palette drop, left as possible follow-ups.
+
+## D-79: Window placement (2026-11-09)
+Status: accepted
+Refs: area SIG, area FOC
+The smoothing window is a reception setting: the transmitted pulse and echo are never weighted, because a saturated power amplifier sends a constant envelope and shaping the spectrum on transmit would be nonlinear FM, which is not modelled. It stays inside the matched filters of Range and Azimuth compression, not in a standalone block, with Signal keeping one "Matched-filter window" that is the default through 'Same as Signal'; the Kaiser tapers of the RCMC interpolator and presum filter are kernel tapers and stay fixed.
+Considered: a standalone window block; azimuth antenna-pattern compensation and multilook stay later options.
+
+## D-80: Time-domain compression (2026-11-09)
+Status: accepted
+Refs: area FOC
+New time-domain blocks `range_correlation` and `azimuth_correlation` sit beside the unchanged frequency path and are compared by fan-out, and the multiplication blocks are retitled "Range matched filter" and "Azimuth matched filter" (ids unchanged, so no scenario migration). The correlation is direct O(N M), and the azimuth replica is `parabolic` (default, reproduces the frequency path) or `hyperbolic` (exact range history, removes the 0.13 m shift), grouped as "Time-domain RDA" (`rda_time`) in the palette only.
+Considered: overlap-add, rejected for the direct `np.correlate` (about 1.6 s range and 4 s azimuth on the default matrix).
+
+## D-81: Parameter objects (2026-11-10)
+Status: accepted
+Refs: area API
+Frozen dataclasses (`core/scenario.py`) whose fields carry unit, symbol and bounds (`core/quantity.py`) are validated by Pydantic, read by the stages and the block engine, and turned into catalog Params. Groups follow the workspaces (Platform with PRF, Antenna, Chirp, Hardware, Flight, plus PointTarget), the API JSON nests to the groups, and catalog Param names stay unchanged.
+
+## D-82: Import layers (2026-11-10)
+Status: accepted
+Refs: area API
+Import-linter layers in `api/pyproject.toml` (`uv run lint-imports`, run in CI) keep imports going down from `openapi_export` to `core`, with no cycles between siblings and no `fastapi` below the routers; on the web side ESLint `no-restricted-imports` keeps `src/lib/` below `components/` and `app/`. Shared facts moved down a layer to fix the violations (`MAX_ARRAY_ELEMENTS` into `core/scenario.py`, the store given its eviction budget).
+
+## D-83: Typed stage results (2026-11-10)
+Status: accepted
+Refs: area API
+A stage with several named outputs returns a frozen dataclass defined next to it, never a dict (rule in the `primitive-function` skill, checked by `tests/stages/test_stage_results.py`). `raw_data_grid` returns `RawDataGrid` with one `TargetIllumination` per target (array of structs, since every consumer loops per target), and values the normalized radiometry lacks are None, not NaN.
+
+## D-84: Shared fetch hook (2026-11-10)
+Status: accepted
+Refs: area APP
+`useApiResult(input, fetcher, { keepOnError })` holds the fetch, abort and kept result that 8 hooks copied, keyed by the JSON of the input and handed the latest input through `useEffectEvent`, so no `eslint-disable`. One request is in flight and a superseded one writes nothing; a failure keeps the last good result, except `useNodeImage`, which shows its error.
