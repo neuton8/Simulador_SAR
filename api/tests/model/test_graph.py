@@ -21,17 +21,17 @@ class TestBuildModel:
     def test_counts(self):
         g = build_model()
         assert len(g.lanes) == 10
-        assert len(g.branches) == 11
+        assert len(g.branches) == 12
         assert len(g.notes) == 37
-        assert len(g.nodes) == 176
-        assert len(g.edges) == 493
+        assert len(g.nodes) == 192
+        assert len(g.edges) == 542
         assert len(g.chapters) == 22
         assert len(g.reviews) == 4
 
     def test_kinds(self):
         kinds = [n.kind for n in build_model().nodes]
-        assert kinds.count("input") == 34
-        assert kinds.count("primitive") == 137
+        assert kinds.count("input") == 38
+        assert kinds.count("primitive") == 149
         assert kinds.count("step") == 5
 
     def test_cached(self):
@@ -188,6 +188,16 @@ class TestBuildModel:
         assert per_bin.branches == (BranchTag("rcmc_reference", "per_bin"),)
         centre = edges[("closest_approach_range", "range_cell_migration")]
         assert centre.branches == (BranchTag("rcmc_reference", "scene_centre"),)
+
+    def test_trajectory_branch(self):
+        """The model has a trajectory branch on the raw data trajectory kind (S9.1).
+
+        Refs: R-MDL-17, R-MDL-89.
+        """
+        branch = next((b for b in build_model().branches if b.id == "trajectory"), None)
+        assert branch is not None
+        assert (branch.stage, branch.param) == ("raw_data_source", "trajectory_kind")
+        assert tuple(o.id for o in branch.options) == ("straight", "circular", "helical")
 
     def test_block_branch(self):
         branch = next(b for b in build_model().branches if b.id == "squint")

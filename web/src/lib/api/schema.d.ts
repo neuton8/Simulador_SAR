@@ -1168,7 +1168,10 @@ export interface components {
          * @description Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).
          *
          *     ``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;
-         *     ``chirp.sampling_rate`` is not used.
+         *     ``chirp.sampling_rate`` is not used. ``trajectory`` is the platform path: None (and the
+         *     straight kind, mapped to None) is the straight track and is left out of the JSON, so the
+         *     straight request keeps its cache key (R-API-29); a curved one sets the reference range and the
+         *     pulses of the arc (R-LNK-37).
          */
         LinkBudgetParams: {
             antenna: components["schemas"]["Antenna"];
@@ -1180,6 +1183,7 @@ export interface components {
              * @default 1
              */
             rcs: number;
+            trajectory?: components["schemas"]["Trajectory"] | null;
         };
         /**
          * MachineOut
@@ -1392,6 +1396,8 @@ export interface components {
             status: "done" | "error" | "blocked" | "pending";
             timing?: components["schemas"]["NodeTimingOut"] | null;
             view?: components["schemas"]["NodeView"] | null;
+            /** Warning */
+            warning?: string | null;
         };
         /**
          * NodeTimingOut
@@ -1590,6 +1596,11 @@ export interface components {
             amplitude: number;
             /** Cross Track */
             cross_track: number;
+            /**
+             * Height
+             * @default 0
+             */
+            height: number;
             /**
              * Rcs
              * @default 10
@@ -1941,23 +1952,29 @@ export interface components {
          */
         RawDataGridOut: {
             /** Auto Flight Start */
-            auto_flight_start: number;
+            auto_flight_start: number | null;
             /** Auto Flight Stop */
-            auto_flight_stop: number;
+            auto_flight_stop: number | null;
             /** Background Limit */
             background_limit: number;
+            /** Doppler Bandwidth */
+            doppler_bandwidth?: number | null;
             /** First Pulse */
             first_pulse: number;
             /** First Sample */
             first_sample: number;
             /** Flight Start */
-            flight_start: number;
+            flight_start: number | null;
             /** Flight Stop */
-            flight_stop: number;
+            flight_stop: number | null;
             /** Num Pulses */
             num_pulses: number;
             /** Num Samples */
             num_samples: number;
+            /** Placement Radius */
+            placement_radius?: number | null;
+            /** Prf Below Doppler Bandwidth */
+            prf_below_doppler_bandwidth?: boolean | null;
             /** Sample Limit */
             sample_limit: number;
             /** Targets */
@@ -2000,7 +2017,10 @@ export interface components {
          *
          *     ``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.
          *     ``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with
-         *     ``hardware`` (``radar_equation``).
+         *     ``hardware`` (``radar_equation``). ``trajectory`` is the platform path; None (and the straight
+         *     kind, mapped to None) is the straight track along x. A straight scenario dumps without the
+         *     ``trajectory`` key and its targets without ``height`` while it is 0, so its JSON (the cache
+         *     key) is the one from before curved tracks (R-API-29).
          */
         RawDataParams: {
             antenna: components["schemas"]["Antenna"];
@@ -2016,6 +2036,7 @@ export interface components {
             radiometry: "normalized" | "radar_equation";
             /** Targets */
             targets: components["schemas"]["PointTarget"][];
+            trajectory?: components["schemas"]["Trajectory"] | null;
         };
         /**
          * RawTargetOut
@@ -2029,7 +2050,7 @@ export interface components {
             /** Aperture Fraction */
             aperture_fraction: number;
             /** Beam Center Time */
-            beam_center_time: number;
+            beam_center_time: number | null;
             /** Closest Range */
             closest_range: number;
             /** Cross Track */
@@ -2041,9 +2062,9 @@ export interface components {
             /** Ground Range */
             ground_range: number;
             /** Illumination End */
-            illumination_end: number;
+            illumination_end: number | null;
             /** Illumination Start */
-            illumination_start: number;
+            illumination_start: number | null;
             /** Image Snr */
             image_snr: number | null;
             /** Rcs */
@@ -2053,7 +2074,7 @@ export interface components {
             /** Snr In */
             snr_in: number | null;
             /** Zero Doppler Time */
-            zero_doppler_time: number;
+            zero_doppler_time: number | null;
         };
         /**
          * RcmcNode
@@ -2405,6 +2426,35 @@ export interface components {
             pslr_range?: number | null;
             /** Range Error */
             range_error?: number | null;
+        };
+        /**
+         * Trajectory
+         * @description Platform path around the scene centre (0, G); curved tracks steer the beam at the centre.
+         */
+        Trajectory: {
+            /**
+             * Arc Span
+             * @default 6.283185307179586
+             */
+            arc_span: number;
+            /**
+             * Kind
+             * @default straight
+             * @enum {string}
+             */
+            kind: "straight" | "circular" | "helical";
+            /** Pitch */
+            pitch?: number | null;
+            /**
+             * Radius
+             * @default 300
+             */
+            radius: number;
+            /**
+             * Start Angle
+             * @default 0
+             */
+            start_angle: number;
         };
         /** ValidationError */
         ValidationError: {

@@ -2,9 +2,15 @@ import dataclasses
 import math
 
 import pytest
+from fastapi.testclient import TestClient
 
+from sar_sim.core.scenario import PointTarget
+from sar_sim.main import app
 from sar_sim.schemas.link_budget import LinkBudgetOut
+from sar_sim.schemas.raw_data import RawDataParams, scenario_groups
 from sar_sim.stages.link_budget import LinkBudget, link_budget
+from sar_sim.stages.raw_data import raw_data_grid
+from scenes import CD
 
 # Airborne X-band example (handout Table 2, aircraft column) with the aircraft chirp
 AIRCRAFT = dict(
@@ -135,3 +141,28 @@ class TestValidation:
     def test_array_mode_needs_the_array(self):
         with pytest.raises(ValueError, match="array"):
             link_budget(**AIRCRAFT, beam_pattern="array")
+
+
+def test_curved_reference_range_and_gain():
+    """S7.1, S7.2, S7.3, R-LNK-37, R-LNK-38: the reference range is R_c and N_a counts the arc.
+
+    Hand calculation (CD): R_c = sqrt(300^2 + 200^2) = 360.5551275 m (eq. 8); the arc of one turn
+    has floor(2 pi / 0.05 * 400) + 1 = 50 266 pulses (eq. 5). For the centre target of CD, the
+    raw data grid sees the same range R_c and the two-way weight 1, so its received power is the
+    link budget's for the same RCS (10 m^2).
+    """
+    scene = {**CD, "radiometry": "radar_equation"}
+    body = {
+        "platform": dataclasses.asdict(CD["platform"]),
+        "antenna": dataclasses.asdict(CD["antenna"]),
+        "chirp": dataclasses.asdict(CD["chirp"]),
+        "trajectory": dataclasses.asdict(CD["trajectory"]),
+        "rcs": 10.0,
+    }
+    response = TestClient(app).post("/stages/link_budget", json=body)
+    assert response.status_code == 200
+    budget = response.json()
+    assert budget["beam_center_range"] == pytest.approx(360.5551275464, rel=1e-9)
+    assert budget["azimuth_samples"] == 50266
+    grid = raw_data_grid(**scenario_groups(RawDataParams(**scene, targets=[PointTarget(0.0, 0.0)])))
+    assert grid.targets[0].received_power == pytest.approx(budget["received_power"], rel=1e-9)

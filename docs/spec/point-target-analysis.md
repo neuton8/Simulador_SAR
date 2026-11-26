@@ -66,6 +66,7 @@ The measurement of a compressed or focused point target: the 1D analysis and the
 - **R-PTA-49** THE SYSTEM SHALL compute the expected image SNR of the Image SNR card from the ideal image SNR and the range and azimuth losses by docs/theory/point-target-analysis.md eq. (23).
 - **R-PTA-50** IF the measured minus expected image SNR of a target exceeds 3 dB in magnitude THEN THE SYSTEM SHALL show that value in amber.
 - **R-PTA-51** IF the data carry no range or no azimuth loss THEN THE SYSTEM SHALL show "—" for the expected image SNR and the gap.
+- **R-PTA-52** IF the trajectory is curved THEN THE SYSTEM SHALL report each target of a Point-target analysis with the per-target error "A curved trajectory needs Back-projection with grid = ground.".
 
 ## Assumptions
 

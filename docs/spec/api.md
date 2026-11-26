@@ -10,7 +10,7 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 - **R-API-02** THE SYSTEM SHALL take every request body in SI units (Hz, s, m, m/s, rad).
 - **R-API-03** THE SYSTEM SHALL group scenario fields in requests as `platform`, `antenna`, `chirp`, `hardware`, `radiometry`, `targets` and `flight`, each validated by its parameter object.
 - **R-API-04** THE SYSTEM SHALL take `{platform, antenna, chirp, broadening_factor}` in `scene_geometry`, `{platform, antenna}` in `antenna_pattern`, `{antenna}` in `antenna_design`, `{platform, antenna, chirp, hardware, rcs}` in `link_budget` and `{chirp, ...}` with the window and analysis settings at the top level in the Signal stages.
-- **R-API-05** THE SYSTEM SHALL take `RawDataParams` `{platform, antenna, chirp, hardware, radiometry, targets, flight}` as the processing scenario, with `hardware` optional (defaults), `radiometry` `normalized` by default, 1 to 16 `targets` and `flight` `{start, stop}` or null for Auto.
+- **R-API-05** THE SYSTEM SHALL take `RawDataParams` `{platform, antenna, chirp, hardware, radiometry, targets, flight, trajectory}` as the processing scenario, with `hardware` optional (defaults), `radiometry` `normalized` by default, 1 to 16 `targets`, `flight` `{start, stop}` or null for Auto, and `trajectory` `{kind, radius, start_angle, arc_span, pitch}` or null for a straight track.
 - **R-API-06** IF a pulse holds more than 16384 samples (`pulse_duration * sampling_rate`) THEN THE SYSTEM SHALL return 422.
 - **R-API-07** IF a stage raises a domain `ValueError` THEN THE SYSTEM SHALL return 422 with `{"detail": str}`.
 - **R-API-08** THE SYSTEM SHALL return 1D stage results as JSON profiles: complex data split into real and imaginary parts, magnitude in dB, and phase in radians (null outside the band).
@@ -18,6 +18,7 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 - **R-API-10** THE SYSTEM SHALL read the allowed CORS origins from `SAR_SIM_CORS_ORIGINS` (comma-separated, default `http://localhost:3000`) and allow only GET and POST.
 - **R-API-11** THE SYSTEM SHALL read the API URL of the web app from `NEXT_PUBLIC_API_URL`.
 - **R-API-12** THE SYSTEM SHALL write its OpenAPI schema with `python -m sar_sim.openapi_export <path>`, from which the frontend API types are generated.
+- **R-API-29** WHEN a scenario has no trajectory, a null one or `{kind: "straight"}` THE SYSTEM SHALL serialise and hash it exactly as a scenario without the `trajectory` field and without the targets' zero `height`.
 
 ### System status
 

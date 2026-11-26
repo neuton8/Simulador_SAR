@@ -13,7 +13,7 @@ from typing import Any
 
 from sar_sim.background.chunks import chunk_spans, run_chunked, turned_copy
 from sar_sim.background.store import NodeStore, NodeWriter
-from sar_sim.core.blocks import BlockMeta, ProcessingData, get_block
+from sar_sim.core.blocks import WARNING_FILE, BlockMeta, ProcessingData, get_block, track_warning
 from sar_sim.core.catalog import load_catalog
 from sar_sim.core.graph import NodeSpec
 from sar_sim.core.machine import Limits, disk_free
@@ -132,8 +132,11 @@ def _run_node(
     store: NodeStore,
     limits: Limits,
     reporter: _Reporter,
+    warning: str | None = None,
 ) -> NodeTimingOut:
     """Compute one node and store it (raises ValueError, MemoryError or OSError).
+
+    A ``warning`` (see ``track_warning``) is stored beside the views as ``WARNING_FILE``.
 
     Returns the block time: the wall time of the block call (or of ``run_chunked``), without the
     corner turn, the views and the commit; also stored as ``timing.json`` in the node.
@@ -149,13 +152,13 @@ def _run_node(
             timing = NodeTimingOut(
                 compute_seconds=perf_counter() - start, cached=False, measured_in="job"
             )
-            store.save(
-                key,
-                {
-                    "analysis.json": render_analysis(report).model_dump_json(),
-                    "timing.json": timing.model_dump_json(),
-                },
-            )
+            files = {
+                "analysis.json": render_analysis(report).model_dump_json(),
+                "timing.json": timing.model_dump_json(),
+            }
+            if warning:
+                files[WARNING_FILE] = warning
+            store.save(key, files)
             return timing
         if meta.chunk == "matrix":  # the block gets the whole parent and fills the output itself
             assert parent_key is not None
@@ -176,6 +179,8 @@ def _run_node(
             out[:] = result.data
             _store_views(writer, spec, replace(result, data=out))
             writer.write_text("timing.json", timing.model_dump_json())
+            if warning:
+                writer.write_text(WARNING_FILE, warning)
             writer.commit()
             writer = None
             return timing
@@ -237,6 +242,8 @@ def _run_node(
         )
         _store_views(writer, spec, result)
         writer.write_text("timing.json", timing.model_dump_json())
+        if warning:
+            writer.write_text(WARNING_FILE, warning)
         writer.commit()
         writer = None
         return timing
@@ -355,7 +362,16 @@ def run_job(
             parent_key = None if spec.input is None else keys[spec.input]
             try:
                 timing = _run_node(
-                    spec, meta, keys[spec.id], parent_key, kwargs, extent, store, limits, reporter
+                    spec,
+                    meta,
+                    keys[spec.id],
+                    parent_key,
+                    kwargs,
+                    extent,
+                    store,
+                    limits,
+                    reporter,
+                    track_warning(meta, scenario["trajectory"] is not None),
                 )
             except (ValueError, MemoryError) as exc:
                 status.nodes[spec.id] = "error"

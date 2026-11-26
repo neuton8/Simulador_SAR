@@ -114,6 +114,7 @@ def scene_centre_azimuth_loss(
     produces=Domains(None, None),
     scenario=("platform", "antenna"),
     chunk="columns",
+    straight_track=True,
 )
 @stage(
     name="azimuth_correlation",

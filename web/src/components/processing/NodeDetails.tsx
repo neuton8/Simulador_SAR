@@ -232,6 +232,7 @@ export function NodeDetails(props: NodeDetailsProps) {
           </div>
         </div>
         {statusLine && <p className="mt-3 text-xs text-amber-300">{statusLine}</p>}
+        {good?.warning && <p className="mt-3 text-xs text-amber-300">{good.warning}</p>}
         {view && (
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3 xl:grid-cols-5">
             {(

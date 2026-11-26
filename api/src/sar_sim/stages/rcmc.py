@@ -76,6 +76,7 @@ def bin_closest_ranges(
     produces=Domains(None, None),
     scenario=("platform", "antenna"),
     chunk="rows",
+    straight_track=True,
 )
 @stage(
     name="rcmc",

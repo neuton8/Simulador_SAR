@@ -10,6 +10,7 @@ The unprocessed, demodulated baseband echo $s_0(\tau,\eta)$ of point targets ove
 |---|---|---|---|
 | $H$ | platform altitude | m | `altitude` |
 | $\Delta x$, $y$ | target along-track offset and ground range | m | `along_track`, `ground_range` |
+| $z$ | target height above the ground plane, 0 by default | m | `height` |
 | $V_r$ | platform velocity | m/s | `velocity` |
 | $R_0$ | slant range at closest approach | m | `closest_range` |
 | $\eta_{ca}$ | zero-Doppler time of the target | s | `zero_doppler_time` |
@@ -45,10 +46,10 @@ The unprocessed, demodulated baseband echo $s_0(\tau,\eta)$ of point targets ove
 
 ## Equations
 $$
-R_0 = \sqrt{H^{2} + y^{2}} \tag{1}
+R_0 = \sqrt{(H - z)^{2} + y^{2}} \tag{1}
 $$
 
-**In words**: The closest-approach range of a target on flat ground is the hypotenuse of the platform altitude and the target's ground range. It is the range at the moment the platform is abeam of the target. In the default scene $R_0 = 29\,957.443$ m for the target at the scene centre.
+**In words**: The closest-approach range of a target is the hypotenuse of the platform's height above the target ($H - z$, with $z$ the target height, 0 on the ground) and the target's ground range. It is the range at the moment the platform is abeam of the target. In the default scene $R_0 = 29\,957.443$ m for the target at the scene centre.
 
 Source: to be found.
 

@@ -69,7 +69,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 **Decide.** Altitude and look angle place the beam on the ground ($G = H\tan\theta_l$, near and far edges); the squint tilts it forward or back; the velocity sets how fast the platform crosses each target. Each target then has its closest range $R_0$, its zero-Doppler time $\eta_{ca}$ and its range history $R(\eta)$. The scene centre's $R_0$ and $R(\eta_c)$, the swath width and the footprint follow.
 
-**Uses.** [Altitude](#altitude), [Velocity](#velocity), [Look angle](#look-angle), [Squint](#squint), [Targets](#targets), [Ground range](#ground-range), [Beam edge angles](#beam-edge-angles), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Platform position](#platform-position), [Beam angles](#beam-angles), [Relative slow time](#relative-slow-time), [Range equation](#range-equation), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Swath width](#swath-width), [Nadir point](#nadir-point), [Footprint](#footprint), [Ground grid](#ground-grid)
+**Uses.** [Altitude](#altitude), [Velocity](#velocity), [Look angle](#look-angle), [Squint](#squint), [Targets](#targets), [Track radius](#track-radius), [Start angle](#start-angle), [Arc span](#arc-span), [Pitch](#pitch), [Ground range](#ground-range), [Beam edge angles](#beam-edge-angles), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Platform position](#platform-position), [Beam angles](#beam-angles), [Relative slow time](#relative-slow-time), [Range equation](#range-equation), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Swath width](#swath-width), [Nadir point](#nadir-point), [Footprint](#footprint), [Ground grid](#ground-grid), [Track angle](#track-angle), [Track altitude](#track-altitude), [Helix climb rate](#helix-climb-rate), [Platform track](#platform-track), [Range from track](#range-from-track), [Boresight](#boresight), [Depression angle](#depression-angle), [Centre range](#centre-range), [Steered beam angles](#steered-beam-angles), [Placement radius](#placement-radius), [Disc Doppler bandwidth](#disc-doppler-bandwidth)
 
 **Be aware.**
 
@@ -93,7 +93,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 **Decide.** Choose the PRF: above the Doppler bandwidth $\Delta f_{dop}$ ($\alpha_{os,a} > 1$), low enough to leave a receive window $1/\mathrm{PRF} - T$ for the echo of the whole swath ($T_{echo}$, $N_{swath}$ samples). The pulses fired while a target is in the main lobe (or inside a manual flight) are recorded, and the range gate runs from the earliest to the latest echo.
 
-**Uses.** [PRF](#prf), [Flight start](#flight-start), [Flight stop](#flight-stop), [Receive window](#receive-window), [Samples in window](#samples-in-window), [Main-lobe interval](#main-lobe-interval), [Pulse window](#pulse-window), [Flight pulse window](#flight-pulse-window), [Sample times](#sample-times), [Range gate](#range-gate), [Pulse support](#pulse-support), [Doppler centroid](#doppler-centroid), [Doppler bandwidth](#doppler-bandwidth), [Azimuth oversampling](#azimuth-oversampling), [Window slant extent](#window-slant-extent), [Echo duration](#echo-duration), [Swath samples](#swath-samples), [Pulses in flight](#pulses-in-flight)
+**Uses.** [PRF](#prf), [Flight start](#flight-start), [Flight stop](#flight-stop), [Receive window](#receive-window), [Samples in window](#samples-in-window), [Main-lobe interval](#main-lobe-interval), [Pulse window](#pulse-window), [Flight pulse window](#flight-pulse-window), [Sample times](#sample-times), [Range gate](#range-gate), [Pulse support](#pulse-support), [Doppler centroid](#doppler-centroid), [Doppler bandwidth](#doppler-bandwidth), [Azimuth oversampling](#azimuth-oversampling), [Window slant extent](#window-slant-extent), [Echo duration](#echo-duration), [Swath samples](#swath-samples), [Pulses in flight](#pulses-in-flight), [Arc pulse count](#arc-pulse-count)
 
 **Be aware.**
 
@@ -274,13 +274,13 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 ```mermaid
 flowchart LR
-  inputs["Inputs (34)"]
+  inputs["Inputs (38)"]
   signal["Signal (18)"]
   antenna["Antenna (18)"]
-  geometry["Geometry (26)"]
+  geometry["Geometry (37)"]
   radiometry["Radiometry (7)"]
   sampling["Sampling (16)"]
-  echo["Echo (7)"]
+  echo["Echo (8)"]
   range_processing["Range processing (11)"]
   azimuth_processing["Azimuth processing (15)"]
   quality["Quality (24)"]
@@ -329,6 +329,7 @@ flowchart LR
   quality --> sampling
   azimuth_processing --> quality
   sampling --> quality
+  echo --> antenna
 ```
 
 ### Signal lane
@@ -489,10 +490,13 @@ flowchart TB
   exposure_time["Exposure time (Geometry)"]
   synthetic_aperture_length["Synthetic aperture (Geometry)"]
   doppler_beam_angle["Doppler beam angle (Geometry)"]
+  placement_radius["Placement radius (Geometry)"]
+  disc_doppler_bandwidth["Disc Doppler bandwidth (Geometry)"]
   received_power["Received power (Radiometry)"]
   main_lobe_interval["Main-lobe interval (Sampling)"]
   range_gate["Range gate (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
+  steered_beam_angles["Steered beam angles (Echo)"]
   matched_filter_snr_loss["Matched-filter SNR loss (Range processing)"]
   range_cell_migration["Range cell migration (Azimuth processing)"]
   squint_corrected_range_migration["Residual range migration (Azimuth processing)"]
@@ -570,8 +574,12 @@ flowchart TB
   wavelength -.-> squint_corrected_azimuth_matched_filter
   wavelength --> doppler_beam_angle
   two_way_pattern --> matched_filter_snr_loss
+  steered_beam_angles -.-> sinc_beam_pattern
+  steered_beam_angles -.-> array_beam_pattern
+  beamwidth -.-> placement_radius
+  wavelength --> disc_doppler_bandwidth
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,received_power,main_lobe_interval,range_gate,point_target_echo,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,backprojection_sum,azimuth_resolution,real_aperture_resolution external
+  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,placement_radius,disc_doppler_bandwidth,received_power,main_lobe_interval,range_gate,point_target_echo,steered_beam_angles,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,backprojection_sum,azimuth_resolution,real_aperture_resolution external
 ```
 
 ### Geometry lane
@@ -605,6 +613,17 @@ flowchart TB
     two_way_delay["Two-way delay"]
     along_track_position["Along-track position"]
     doppler_beam_angle["Doppler beam angle"]
+    track_angle["Track angle"]
+    track_altitude["Track altitude"]
+    helix_climb_rate["Helix climb rate"]
+    platform_track["Platform track"]
+    arc_pulse_count["Arc pulse count"]
+    range_from_track["Range from track"]
+    boresight["Boresight"]
+    depression_angle["Depression angle"]
+    centre_range["Centre range"]
+    placement_radius["Placement radius"]
+    disc_doppler_bandwidth["Disc Doppler bandwidth"]
   end
   wavelength["Wavelength (Antenna)"]
   beamwidth["Beamwidth (Antenna)"]
@@ -615,6 +634,7 @@ flowchart TB
   array_beam_pattern["Array beam pattern (Antenna)"]
   two_way_atmospheric_loss["Atmospheric loss (Radiometry)"]
   received_power["Received power (Radiometry)"]
+  image_snr["Image SNR (Radiometry)"]
   echo_duration["Echo duration (Sampling)"]
   pulses_in_flight["Pulses in flight (Sampling)"]
   main_lobe_interval["Main-lobe interval (Sampling)"]
@@ -626,6 +646,7 @@ flowchart TB
   sample_index["Sample index (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
   presum_filter["Presum filter (Echo)"]
+  steered_beam_angles["Steered beam angles (Echo)"]
   matched_filter_snr_loss["Matched-filter SNR loss (Range processing)"]
   range_walk_correction["Range walk correction (Range processing)"]
   frequency_center_bin["Doppler centre bin (Azimuth processing)"]
@@ -737,8 +758,36 @@ flowchart TB
   slant_range_of_delay --> interpolated_chip_2d
   target_position -.-> step_geometric_error
   target_closest_range -.-> step_geometric_error
+  sample_times --> track_angle
+  sample_times --> track_altitude
+  helix_climb_rate -.-> track_altitude
+  track_angle --> platform_track
+  track_altitude --> platform_track
+  arc_pulse_count --> sample_times
+  arc_pulse_count -.-> image_snr
+  platform_track --> range_from_track
+  target_position --> range_from_track
+  range_from_track --> point_target_echo
+  range_from_track -.-> received_power
+  range_from_track -.-> two_way_atmospheric_loss
+  range_from_track --> range_gate
+  range_from_track --> pulse_support
+  platform_track --> boresight
+  centre_range -.-> received_power
+  centre_range -.-> two_way_atmospheric_loss
+  boresight --> steered_beam_angles
+  platform_track --> steered_beam_angles
+  track_angle --> steered_beam_angles
+  target_position --> steered_beam_angles
+  centre_range --> placement_radius
+  depression_angle --> placement_radius
+  beamwidth -.-> placement_radius
+  placement_radius --> disc_doppler_bandwidth
+  depression_angle --> disc_doppler_bandwidth
+  wavelength --> disc_doppler_bandwidth
+  disc_doppler_bandwidth --> azimuth_oversampling
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,sinc_interpolate_at,backprojection_sum,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error external
+  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,image_snr,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,steered_beam_angles,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,sinc_interpolate_at,backprojection_sum,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error external
 ```
 
 ### Radiometry lane
@@ -760,6 +809,9 @@ flowchart TB
   aperture_directivity["Directivity (Antenna)"]
   beam_center_range["Beam-centre range (Geometry)"]
   range_equation["Range equation (Geometry)"]
+  arc_pulse_count["Arc pulse count (Geometry)"]
+  range_from_track["Range from track (Geometry)"]
+  centre_range["Centre range (Geometry)"]
   azimuth_samples["Azimuth samples (Sampling)"]
   point_target_echo["Point-target echo (Echo)"]
   step_receiver_noise["Add receiver noise (Echo)"]
@@ -780,8 +832,13 @@ flowchart TB
   received_power -.-> pulse_snr
   thermal_noise_power -.-> pulse_snr
   pulse_snr -.-> image_snr
+  arc_pulse_count -.-> image_snr
+  range_from_track -.-> received_power
+  range_from_track -.-> two_way_atmospheric_loss
+  centre_range -.-> received_power
+  centre_range -.-> two_way_atmospheric_loss
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class bandwidth,time_bandwidth_product,wavelength,aperture_directivity,beam_center_range,range_equation,azimuth_samples,point_target_echo,step_receiver_noise external
+  class bandwidth,time_bandwidth_product,wavelength,aperture_directivity,beam_center_range,range_equation,arc_pulse_count,range_from_track,centre_range,azimuth_samples,point_target_echo,step_receiver_noise external
 ```
 
 ### Sampling lane
@@ -820,6 +877,11 @@ flowchart TB
   slant_range_of_delay["Slant range of delay (Geometry)"]
   two_way_delay["Two-way delay (Geometry)"]
   along_track_position["Along-track position (Geometry)"]
+  track_angle["Track angle (Geometry)"]
+  track_altitude["Track altitude (Geometry)"]
+  arc_pulse_count["Arc pulse count (Geometry)"]
+  range_from_track["Range from track (Geometry)"]
+  disc_doppler_bandwidth["Disc Doppler bandwidth (Geometry)"]
   image_snr["Image SNR (Radiometry)"]
   point_target_echo["Point-target echo (Echo)"]
   step_sum_targets["Sum over targets (Echo)"]
@@ -876,8 +938,14 @@ flowchart TB
   sample_index --> peak_index
   sample_times --> azimuth_demodulation
   sample_times --> along_track_position
+  sample_times --> track_angle
+  sample_times --> track_altitude
+  arc_pulse_count --> sample_times
+  range_from_track --> range_gate
+  range_from_track --> pulse_support
+  disc_doppler_bandwidth --> azimuth_oversampling
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class sinc_support_angle,array_main_lobe,two_way_pattern,beam_center_range,target_closest_range,zero_doppler_time,platform_position,relative_slow_time,range_equation,doppler_bandwidth,exposure_time,slant_range_of_delay,two_way_delay,along_track_position,image_snr,point_target_echo,step_sum_targets,step_receiver_noise,presum_lines,padded_length,range_walk_correction,peak_index,squint_corrected_position,azimuth_demodulation external
+  class sinc_support_angle,array_main_lobe,two_way_pattern,beam_center_range,target_closest_range,zero_doppler_time,platform_position,relative_slow_time,range_equation,doppler_bandwidth,exposure_time,slant_range_of_delay,two_way_delay,along_track_position,track_angle,track_altitude,arc_pulse_count,range_from_track,disc_doppler_bandwidth,image_snr,point_target_echo,step_sum_targets,step_receiver_noise,presum_lines,padded_length,range_walk_correction,peak_index,squint_corrected_position,azimuth_demodulation external
 ```
 
 ### Echo lane
@@ -892,12 +960,20 @@ flowchart TB
     step_receiver_noise["Add receiver noise"]
     presum_filter["Presum filter"]
     presum_lines["Presum"]
+    steered_beam_angles["Steered beam angles"]
   end
   chirp["Chirp (Signal)"]
   bandwidth["Bandwidth (Signal)"]
+  sinc_beam_pattern["Sinc beam pattern (Antenna)"]
+  array_beam_pattern["Array beam pattern (Antenna)"]
   two_way_pattern["Two-way pattern (Antenna)"]
+  target_position["Target position (Geometry)"]
   range_equation["Range equation (Geometry)"]
   doppler_centroid["Doppler centroid (Geometry)"]
+  track_angle["Track angle (Geometry)"]
+  platform_track["Platform track (Geometry)"]
+  range_from_track["Range from track (Geometry)"]
+  boresight["Boresight (Geometry)"]
   step_amplitude["Echo amplitude (Radiometry)"]
   thermal_noise_power["Thermal noise power (Radiometry)"]
   range_gate["Range gate (Sampling)"]
@@ -926,8 +1002,15 @@ flowchart TB
   presum_lines -.-> fourier_transform_axis_range
   step_receiver_noise -.-> fourier_transform_axis_range
   step_sum_targets -.-> fourier_transform_axis_range
+  range_from_track --> point_target_echo
+  boresight --> steered_beam_angles
+  platform_track --> steered_beam_angles
+  track_angle --> steered_beam_angles
+  target_position --> steered_beam_angles
+  steered_beam_angles -.-> sinc_beam_pattern
+  steered_beam_angles -.-> array_beam_pattern
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class chirp,bandwidth,two_way_pattern,range_equation,doppler_centroid,step_amplitude,thermal_noise_power,range_gate,pulse_support,presum_window,fourier_transform_axis_range external
+  class chirp,bandwidth,sinc_beam_pattern,array_beam_pattern,two_way_pattern,target_position,range_equation,doppler_centroid,track_angle,platform_track,range_from_track,boresight,step_amplitude,thermal_noise_power,range_gate,pulse_support,presum_window,fourier_transform_axis_range external
 ```
 
 ### Range processing lane
@@ -1401,7 +1484,7 @@ Input `altitude` of stage `raw_data_source` · set in Scene · symbol: $H$ · un
 
 Platform altitude $H$ above the flat ground.
 
-- **To:** [Ground range](#ground-range) ($H$), [Closest range](#closest-range) ($H$), [Platform position](#platform-position) ($H$), [Closest-approach range](#closest-approach-range) ($H$), [Footprint](#footprint) ($H$), [Ground grid](#ground-grid) ($H$)
+- **To:** [Ground range](#ground-range) ($H$), [Closest range](#closest-range) ($H$), [Platform position](#platform-position) ($H$), [Closest-approach range](#closest-approach-range) ($H$), [Footprint](#footprint) ($H$), [Ground grid](#ground-grid) ($H$), [Track altitude](#track-altitude) ($H$), [Depression angle](#depression-angle) ($h$), [Centre range](#centre-range) ($h$)
 - **Review:** unreviewed
 
 #### Velocity
@@ -1410,7 +1493,7 @@ Input `velocity` of stage `raw_data_source` · set in Scene · symbol: $V_r$ · 
 
 Platform speed $V_r$ along the straight track.
 
-- **To:** [Zero-Doppler time](#zero-doppler-time) ($V_r$), [Beam-centre crossing](#beam-centre-crossing) ($V_r$), [Platform position](#platform-position) ($V_r$), [Range equation](#range-equation) ($V_r$), [Main-lobe interval](#main-lobe-interval) ($V_r$), [Flight pulse window](#flight-pulse-window) ($V_r$), [Doppler centroid](#doppler-centroid) ($V_r$), [Doppler bandwidth](#doppler-bandwidth) ($V_r$), [Azimuth FM rate](#azimuth-fm-rate) ($V_r$), [Exposure time](#exposure-time) ($V_r$), [Range walk correction](#range-walk-correction) ($V_r$), [Range cell migration](#range-cell-migration) ($V_r$), [Residual range migration](#residual-range-migration) ($V_r$), [Exact azimuth filter](#exact-azimuth-filter) ($V_r$), [Doppler beam angle](#doppler-beam-angle) ($V_r$), [Along-track position](#along-track-position) ($V_r$)
+- **To:** [Zero-Doppler time](#zero-doppler-time) ($V_r$), [Beam-centre crossing](#beam-centre-crossing) ($V_r$), [Platform position](#platform-position) ($V_r$), [Range equation](#range-equation) ($V_r$), [Main-lobe interval](#main-lobe-interval) ($V_r$), [Flight pulse window](#flight-pulse-window) ($V_r$), [Doppler centroid](#doppler-centroid) ($V_r$), [Doppler bandwidth](#doppler-bandwidth) ($V_r$), [Azimuth FM rate](#azimuth-fm-rate) ($V_r$), [Exposure time](#exposure-time) ($V_r$), [Range walk correction](#range-walk-correction) ($V_r$), [Range cell migration](#range-cell-migration) ($V_r$), [Residual range migration](#residual-range-migration) ($V_r$), [Exact azimuth filter](#exact-azimuth-filter) ($V_r$), [Doppler beam angle](#doppler-beam-angle) ($V_r$), [Along-track position](#along-track-position) ($V_r$), [Track angle](#track-angle) ($V_r$), [Helix climb rate](#helix-climb-rate) ($V_r$), [Arc pulse count](#arc-pulse-count) ($V_r$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($V_r$)
 - **Review:** unreviewed
 
 #### Look angle
@@ -1437,7 +1520,7 @@ Input `prf` of stage `raw_data_source` · set in Scene · symbol: $\mathrm{PRF}$
 
 Pulse repetition frequency: pulses leave at $\eta'_n = n/\mathrm{PRF}$.
 
-- **To:** [Receive window](#receive-window) ($\mathrm{PRF}$), [Sample times](#sample-times) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($\mathrm{PRF}$), [Flight pulse window](#flight-pulse-window) ($\mathrm{PRF}$), [Presum filter](#presum-filter) ($\mathrm{PRF}$), [Pulses in flight](#pulses-in-flight) ($\mathrm{PRF}$), [Azimuth samples](#azimuth-samples) ($\mathrm{PRF}$), [Azimuth oversampling](#azimuth-oversampling) ($\mathrm{PRF}$), [Shifted frequency axis](#shifted-frequency-axis) ($f_s = \mathrm{PRF}$), [Doppler centre bin](#doppler-centre-bin) ($f_s = \mathrm{PRF}$), [Azimuth FFT](#azimuth-fft) ($\mathrm{PRF}$), [Azimuth IFFT](#azimuth-ifft) ($\mathrm{PRF}$), [Sample index](#sample-index) ($r = \mathrm{PRF}$)
+- **To:** [Receive window](#receive-window) ($\mathrm{PRF}$), [Sample times](#sample-times) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($\mathrm{PRF}$), [Flight pulse window](#flight-pulse-window) ($\mathrm{PRF}$), [Presum filter](#presum-filter) ($\mathrm{PRF}$), [Pulses in flight](#pulses-in-flight) ($\mathrm{PRF}$), [Azimuth samples](#azimuth-samples) ($\mathrm{PRF}$), [Azimuth oversampling](#azimuth-oversampling) ($\mathrm{PRF}$), [Shifted frequency axis](#shifted-frequency-axis) ($f_s = \mathrm{PRF}$), [Doppler centre bin](#doppler-centre-bin) ($f_s = \mathrm{PRF}$), [Azimuth FFT](#azimuth-fft) ($\mathrm{PRF}$), [Azimuth IFFT](#azimuth-ifft) ($\mathrm{PRF}$), [Sample index](#sample-index) ($r = \mathrm{PRF}$), [Arc pulse count](#arc-pulse-count) ($\mathrm{PRF}$)
 - **Notes:** [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth)
 - **Review:** unreviewed
 
@@ -1597,6 +1680,52 @@ Input `main_lobe_factor` of stage `point_target_analysis_2d` · set in Processin
 Width $\alpha\,\mathrm{IRW}$ of the main-lobe region of the 2D ISLRs.
 
 - **To:** [ISLR](#islr) ($\alpha$), [2D ISLR](#2d-islr) ($\alpha$)
+- **Review:** unreviewed
+
+#### Track radius
+
+Input `radius` of stage `raw_data_source` · set in Scene · symbol: $r_c$ · unit: m
+
+Description: ground radius of the track.
+
+Ground radius $r_c$ of the circular or helical track around the scene centre.
+
+- **To:** [Track angle](#track-angle) ($r_c$), [Helix climb rate](#helix-climb-rate) ($r_c$), [Platform track](#platform-track) ($r_c,\ G$), [Arc pulse count](#arc-pulse-count) ($r_c$), [Boresight](#boresight) ($\mathbf{C} = (0, G, 0)$), [Depression angle](#depression-angle) ($r_c$), [Centre range](#centre-range) ($r_c$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($r_c$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Start angle
+
+Input `start_angle` of stage `raw_data_source` · set in Scene · symbol: $\varphi_0$ · unit: rad
+
+Description: start angle.
+
+Track angle $\varphi_0$ of the platform at the first pulse.
+
+- **To:** [Track angle](#track-angle) ($\varphi_0$)
+- **Review:** unreviewed
+
+#### Arc span
+
+Input `arc_span` of stage `raw_data_source` · set in Scene · symbol: $\Delta\varphi$ · unit: rad
+
+Description: arc span.
+
+Angle $\Delta\varphi$ of the track that is recorded; it may exceed $2\pi$ on a helix.
+
+- **To:** [Arc pulse count](#arc-pulse-count) ($\Delta\varphi$)
+- **Review:** unreviewed
+
+#### Pitch
+
+Input `pitch` of stage `raw_data_source` · set in Scene · symbol: $P$ · unit: m
+
+Description: climb per turn of the helix.
+
+Climb $P$ of the helix per turn.
+
+- **To:** [Helix climb rate](#helix-climb-rate) ($P$)
+- **Branch:** Trajectory: Helical
 - **Review:** unreviewed
 
 ### Signal nodes
@@ -2052,7 +2181,7 @@ $$
 | $f_0$ | carrier frequency (Hz) |
 
 - **From:** [Carrier frequency](#carrier-frequency) ($f_0$)
-- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Coherent pulse sum](#coherent-pulse-sum) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$)
+- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Coherent pulse sum](#coherent-pulse-sum) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\lambda$)
 - **Review:** unreviewed
 
 #### Beamwidth
@@ -2074,7 +2203,7 @@ $$
 | $D$ | antenna dimension in the beam plane (m) |
 
 - **From:** [Antenna length](#antenna-length) ($L_a$), [Antenna height](#antenna-height) ($W_a$), [Wavelength](#wavelength) ($\lambda$)
-- **To:** [Sinc first null](#sinc-first-null) ($\theta_{bw}$), [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{bw}$), [Beam edge angles](#beam-edge-angles) ($\theta_{el}$), [Sinc pattern](#sinc-pattern) ($\theta_{bw}$), [Footprint](#footprint) ($\theta_{bw},\ \theta_{el}$), [Synthetic aperture](#synthetic-aperture) ($\theta_{bw}$), [Real-aperture resolution](#real-aperture-resolution) ($\theta_{bw}$)
+- **To:** [Sinc first null](#sinc-first-null) ($\theta_{bw}$), [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{bw}$), [Beam edge angles](#beam-edge-angles) ($\theta_{el}$), [Sinc pattern](#sinc-pattern) ($\theta_{bw}$), [Footprint](#footprint) ($\theta_{bw},\ \theta_{el}$), [Synthetic aperture](#synthetic-aperture) ($\theta_{bw}$), [Real-aperture resolution](#real-aperture-resolution) ($\theta_{bw}$), [Placement radius](#placement-radius) ($\theta_{3dB,az},\ \theta_{3dB,el}$)
 - **Branch:** Antenna model: Ideal aperture (sinc)
 - **Review:** unreviewed
 
@@ -2421,7 +2550,7 @@ $$
 | $\theta_{bw}$ | half-power beamwidth in that plane (rad) |
 | $\mathrm{sinc}$ | sin(pi u) / (pi u) |
 
-- **From:** [Beamwidth](#beamwidth) ($\theta_{bw}$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$)
+- **From:** [Beamwidth](#beamwidth) ($\theta_{bw}$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$), [Steered beam angles](#steered-beam-angles) ($\theta_{az},\ \theta_{el}$)
 - **To:** [Two-way pattern](#two-way-pattern) ($p_{az},\ p_{el}$)
 - **Branch:** Antenna model: Ideal aperture (sinc)
 - **Notes:** [Main lobe only](#main-lobe-only)
@@ -2448,7 +2577,7 @@ $$
 | $d$ | element width, equal to the spacing (m) |
 | $\lambda$ | wavelength (m) |
 
-- **From:** [Array main lobe](#array-main-lobe) ($\theta_s$), [Array pattern](#array-pattern) ($p(\theta)$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$)
+- **From:** [Array main lobe](#array-main-lobe) ($\theta_s$), [Array pattern](#array-pattern) ($p(\theta)$), [Beam angles](#beam-angles) ($\theta_{az},\ \theta_{el}$), [Steered beam angles](#steered-beam-angles) ($\theta_{az},\ \theta_{el}$)
 - **To:** [Two-way pattern](#two-way-pattern) ($p_{az},\ p_{el}$)
 - **Branch:** Antenna model: Phased array
 - **Notes:** [Main lobe only](#main-lobe-only)
@@ -2602,7 +2731,7 @@ Ground position of each target, offset from the scene centre.
 Function: Position of a point target on the ground, from offsets around the scene centre.
 
 $$
-\mathbf{T}_i = \left(\Delta x_i,\ G + \Delta y_i,\ 0\right)
+\mathbf{T}_i = \left(\Delta x_i,\ G + \Delta y_i,\ z_i\right)
 $$
 
 | Symbol | Meaning |
@@ -2611,9 +2740,10 @@ $$
 | $\Delta x_i$ | along-track offset from the scene centre (m) |
 | $\Delta y_i$ | ground-range offset from the scene centre (m) |
 | $G$ | ground range of the scene centre (m) |
+| $z_i$ | target height above the ground plane, 0 by default (m) |
 
 - **From:** [Targets](#targets) ($\Delta x_i,\ \Delta y_i$), [Ground range](#ground-range) ($G,\ y_{near},\ y_{far}$)
-- **To:** [Closest range](#closest-range) ($y$), [Zero-Doppler time](#zero-doppler-time) ($x$), [Beam angles](#beam-angles) ($x,\ y$), [Corrected focus position](#corrected-focus-position) ($x$), [Geometric error](#geometric-error) ($x$) [Squint correction: Off (RDA)]
+- **To:** [Closest range](#closest-range) ($y$), [Zero-Doppler time](#zero-doppler-time) ($x$), [Beam angles](#beam-angles) ($x,\ y$), [Corrected focus position](#corrected-focus-position) ($x$), [Geometric error](#geometric-error) ($x$) [Squint correction: Off (RDA)], [Range from track](#range-from-track) ($\mathbf{T}$), [Steered beam angles](#steered-beam-angles) ($\mathbf{T}$)
 - **Notes:** [Targets inside the footprint](#targets-inside-the-footprint), [Point targets](#point-targets)
 - **Review:** unreviewed
 
@@ -2623,10 +2753,10 @@ Primitive `target_closest_range` · group geometry · code `sar_sim.primitives.g
 
 Closest-approach slant range $R_0$ of each target.
 
-Function: Slant range from the track to a target at the zero-Doppler time.
+Function: Slant range from the track to a target at the zero-Doppler time (raw-echo.md eq. 1).
 
 $$
-R_0 = \sqrt{H^{2} + y^{2}}
+R_0 = \sqrt{(H - z)^{2} + y^{2}}
 $$
 
 | Symbol | Meaning |
@@ -2634,6 +2764,7 @@ $$
 | $R_0$ | slant range at closest approach (m) |
 | $H$ | platform altitude (m) |
 | $y$ | target ground range (m) |
+| $z$ | target height above the ground plane, 0 by default (m) |
 
 - **From:** [Altitude](#altitude) ($H$), [Target position](#target-position) ($y$)
 - **To:** [Beam-centre crossing](#beam-centre-crossing) ($R_0$), [Main-lobe interval](#main-lobe-interval) ($R_0$), [Range equation](#range-equation) ($R_0$), [Corrected focus position](#corrected-focus-position) ($R_0$), [Two-way delay](#two-way-delay) ($R_0$) [Squint correction: Off (RDA)], [Geometric error](#geometric-error) ($R_0$) [Squint correction: Off (RDA)]
@@ -2792,10 +2923,10 @@ Primitive `beam_angles` · group echo · code `sar_sim.primitives.echo.antenna.b
 
 Azimuth and elevation angles of a target from the beam centre at each pulse.
 
-Function: Azimuth and elevation angles of ground points from the beam centre.
+Function: Azimuth and elevation angles of points from the beam centre (scene-geometry.md eq. 29).
 
 $$
-\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{H^{2} + y^{2}}} - \theta_{r,c}, \qquad \theta_{el} = \arctan\frac{y}{H} - \theta_l
+\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{(H - z)^{2} + y^{2}}} - \theta_{r,c}, \qquad \theta_{el} = \arctan\frac{y}{H - z} - \theta_l
 $$
 
 | Symbol | Meaning |
@@ -2803,6 +2934,7 @@ $$
 | $\theta_{az}$ | azimuth angle of the point from the beam centre (rad) |
 | $\theta_{el}$ | elevation angle of the point from the beam centre (rad) |
 | $x, y$ | ground coordinates of the point (m) |
+| $z$ | height of the point above the ground plane, 0 by default (m) |
 | $\eta'$ | absolute slow time (s) |
 | $V_r$ | platform velocity (m/s) |
 | $H$ | platform altitude (m) |
@@ -3094,6 +3226,275 @@ $$
 - **To:** [Matched-filter SNR loss](#matched-filter-snr-loss) ($\theta_k$)
 - **Review:** unreviewed
 
+#### Track angle
+
+Primitive `track_angle` · group geometry · code `sar_sim.primitives.geometry.trajectory.track_angle` · reference: docs/theory/curved-trajectories.md eq. (1)
+
+Angle $\varphi$ of the platform around the scene centre, growing at $\omega = V_r / r_c$.
+
+Function: Track angle of the platform around the scene centre (R-RAW-54, eq. 1).
+
+$$
+\varphi(\eta) = \varphi_0 + \omega\,\eta, \qquad \omega = \frac{V_r}{r_c}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\varphi$ | track angle of the platform around the scene centre (rad) |
+| $\varphi_0$ | start angle (rad) |
+| $\omega$ | angular rate (rad/s) |
+| $\eta$ | slow time from the first pulse (s) |
+| $V_r$ | horizontal platform speed (m/s) |
+| $r_c$ | ground radius of the track (m) |
+
+- **From:** [Velocity](#velocity) ($V_r$), [Track radius](#track-radius) ($r_c$), [Start angle](#start-angle) ($\varphi_0$), [Sample times](#sample-times) ($\eta'_n$)
+- **To:** [Platform track](#platform-track) ($\varphi$), [Steered beam angles](#steered-beam-angles) ($\varphi$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Track altitude
+
+Primitive `track_altitude` · group geometry · code `sar_sim.primitives.geometry.trajectory.track_altitude` · reference: docs/theory/curved-trajectories.md eq. (3)
+
+Altitude $h(\eta) = H + v_z\eta$ of the platform; $v_z = 0$ on a circle.
+
+Function: Platform altitude along a circle (``climb_rate`` 0) or a helix (R-RAW-54, eq. 3).
+
+$$
+h(\eta) = H + v_z\,\eta
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $h$ | platform altitude (m) |
+| $H$ | start altitude (m) |
+| $v_z$ | vertical speed, 0 for a circle (m/s) |
+| $\eta$ | slow time from the first pulse (s) |
+
+- **From:** [Altitude](#altitude) ($H$), [Sample times](#sample-times) ($\eta'_n$), [Helix climb rate](#helix-climb-rate) ($v_z$) [Trajectory: Helical]
+- **To:** [Platform track](#platform-track) ($h$)
+- **Review:** unreviewed
+
+#### Helix climb rate
+
+Primitive `helix_climb_rate` · group geometry · code `sar_sim.primitives.geometry.trajectory.helix_climb_rate` · reference: docs/theory/curved-trajectories.md eq. (4)
+
+Vertical speed $v_z = P\omega / 2\pi$ that climbs one pitch $P$ per turn.
+
+Function: Vertical speed of a helix from its pitch (R-RAW-55, eq. 4).
+
+$$
+v_z = \frac{P\,\omega}{2\pi}, \qquad \omega = \frac{V_r}{r_c}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $v_z$ | vertical speed (m/s) |
+| $P$ | climb per turn, the pitch (m) |
+| $\omega$ | angular rate (rad/s) |
+| $V_r$ | horizontal platform speed (m/s) |
+| $r_c$ | ground radius of the track (m) |
+
+- **From:** [Pitch](#pitch) ($P$), [Velocity](#velocity) ($V_r$), [Track radius](#track-radius) ($r_c$)
+- **To:** [Track altitude](#track-altitude) ($v_z$) [Trajectory: Helical]
+- **Branch:** Trajectory: Helical
+- **Review:** unreviewed
+
+#### Platform track
+
+Primitive `platform_track` · group geometry · code `sar_sim.primitives.geometry.trajectory.platform_track` · reference: docs/theory/curved-trajectories.md eq. (2)
+
+Position $\mathbf{p}(\eta)$ of the platform on the circle or helix around $(0, G)$.
+
+Function: Platform positions on a circle or helix around the scene centre (R-RAW-54, eq. 2).
+
+$$
+\mathbf{p}(\eta) = \left(r_c\cos\varphi,\ G + r_c\sin\varphi,\ h(\eta)\right), \qquad \varphi = \varphi_0 + \frac{V_r}{r_c}\,\eta, \quad h = H + v_z\,\eta
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathbf{p}$ | platform position (m) |
+| $r_c$ | ground radius of the track (m) |
+| $G$ | ground range of the scene centre (m) |
+| $\varphi$ | track angle (rad) |
+| $\varphi_0$ | start angle (rad) |
+| $V_r$ | horizontal platform speed (m/s) |
+| $h$ | platform altitude (m) |
+| $H$ | start altitude (m) |
+| $v_z$ | vertical speed (m/s) |
+| $\eta$ | slow time from the first pulse (s) |
+
+- **From:** [Track angle](#track-angle) ($\varphi$), [Track altitude](#track-altitude) ($h$), [Track radius](#track-radius) ($r_c,\ G$)
+- **To:** [Range from track](#range-from-track) ($\mathbf{p}(\eta)$), [Boresight](#boresight) ($\mathbf{p}(\eta)$), [Steered beam angles](#steered-beam-angles) ($\mathbf{p}(\eta)$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Arc pulse count
+
+Primitive `arc_pulse_count` · group geometry · code `sar_sim.primitives.geometry.trajectory.arc_pulse_count` · reference: docs/theory/curved-trajectories.md eq. (5)
+
+Pulses $N = \lfloor T_{arc}\,\mathrm{PRF}\rfloor + 1$ fired while the platform flies the arc.
+
+Function: Number of pulses fired over the arc (R-RAW-56, eq. 5).
+
+$$
+T_{arc} = \frac{\Delta\varphi\,r_c}{V_r}, \qquad N = \lfloor T_{arc}\,\mathrm{PRF}\rfloor + 1
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $T_{arc}$ | recording time of the arc (s) |
+| $\Delta\varphi$ | arc span (rad) |
+| $r_c$ | ground radius of the track (m) |
+| $V_r$ | horizontal platform speed (m/s) |
+| $\mathrm{PRF}$ | pulse repetition frequency (Hz) |
+| $N$ | number of pulses (1) |
+
+- **From:** [Arc span](#arc-span) ($\Delta\varphi$), [Velocity](#velocity) ($V_r$), [Track radius](#track-radius) ($r_c$), [PRF](#prf) ($\mathrm{PRF}$)
+- **To:** [Sample times](#sample-times) ($N$), [Image SNR](#image-snr) ($N_a$)
+- **Review:** unreviewed
+
+#### Range from track
+
+Primitive `range_from_track` · group geometry · code `sar_sim.primitives.geometry.trajectory.range_from_track` · reference: docs/theory/curved-trajectories.md eq. (6)
+
+Range $R(\eta)$ from each platform position to a target, which may be raised.
+
+Function: Range from each platform position to a target, stop-and-go (R-RAW-57, eq. 6).
+
+$$
+R(\eta) = \lVert \mathbf{p}(\eta) - \mathbf{T} \rVert
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $R$ | range from the platform to the target (m) |
+| $\mathbf{p}$ | platform position (m) |
+| $\mathbf{T}$ | target position (x, y, z) (m) |
+| $\eta$ | slow time (s) |
+
+- **From:** [Platform track](#platform-track) ($\mathbf{p}(\eta)$), [Target position](#target-position) ($\mathbf{T}$)
+- **To:** [Point-target echo](#point-target-echo) ($R(\eta)$), [Received power](#received-power) ($R(\eta)$), [Atmospheric loss](#atmospheric-loss) ($R(\eta)$), [Range gate](#range-gate) ($R_{min},\ R_{max}$), [Pulse support](#pulse-support) ($R(\eta)$)
+- **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
+- **Review:** unreviewed
+
+#### Boresight
+
+Primitive `boresight` · group geometry · code `sar_sim.primitives.geometry.trajectory.boresight` · reference: docs/theory/curved-trajectories.md eq. (7)
+
+Unit vector $\hat{\mathbf{u}}$ from the platform to the scene centre, the beam axis.
+
+Function: Unit vectors from each platform position to the scene centre (R-RAW-58, eq. 7).
+
+$$
+\hat{\mathbf{u}} = \frac{\mathbf{C} - \mathbf{p}}{\lVert \mathbf{C} - \mathbf{p} \rVert}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\hat{\mathbf{u}}$ | boresight unit vector (1) |
+| $\mathbf{C}$ | scene centre (x_c, y_c, 0) (m) |
+| $\mathbf{p}$ | platform position (m) |
+
+- **From:** [Platform track](#platform-track) ($\mathbf{p}(\eta)$), [Track radius](#track-radius) ($\mathbf{C} = (0, G, 0)$)
+- **To:** [Steered beam angles](#steered-beam-angles) ($\hat{\mathbf{u}}$)
+- **Review:** unreviewed
+
+#### Depression angle
+
+Primitive `depression_angle` · group geometry · code `sar_sim.primitives.geometry.trajectory.depression_angle` · reference: docs/theory/curved-trajectories.md eq. (8)
+
+Angle $\psi = \arctan(h / r_c)$ of the beam axis below the horizon.
+
+Function: Depression angle of the beam toward the scene centre (R-RAW-64, eq. 8).
+
+$$
+\psi = \arctan\frac{h}{r_c}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\psi$ | depression angle of the beam centre (rad) |
+| $h$ | platform altitude (m) |
+| $r_c$ | ground radius of the track (m) |
+
+- **From:** [Track radius](#track-radius) ($r_c$), [Altitude](#altitude) ($h$)
+- **To:** [Placement radius](#placement-radius) ($\psi$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\psi$)
+- **Review:** unreviewed
+
+#### Centre range
+
+Primitive `centre_range` · group geometry · code `sar_sim.primitives.geometry.trajectory.centre_range` · reference: docs/theory/curved-trajectories.md eq. (8)
+
+Slant range $R_c = \sqrt{r_c^2 + h^2}$ from the platform to the scene centre.
+
+Function: Slant range from the platform to the scene centre (R-RAW-64, eq. 8).
+
+$$
+R_c = \sqrt{r_c^{2} + h^{2}}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $R_c$ | slant range to the scene centre (m) |
+| $r_c$ | ground radius of the track (m) |
+| $h$ | platform altitude (m) |
+
+- **From:** [Track radius](#track-radius) ($r_c$), [Altitude](#altitude) ($h$)
+- **To:** [Received power](#received-power) ($R_c$), [Atmospheric loss](#atmospheric-loss) ($R_c$), [Placement radius](#placement-radius) ($R_c$)
+- **Review:** unreviewed
+
+#### Placement radius
+
+Primitive `placement_radius` · group geometry · code `sar_sim.primitives.geometry.trajectory.placement_radius` · reference: docs/theory/curved-trajectories.md eq. (19)
+
+Radius $\rho_{fp}$ of the disc around the centre that stays inside both beamwidths.
+
+Function: Radius of the disc around the scene centre where targets stay lit (R-RAW-59, eq. 19).
+
+$$
+\rho_{fp} = 0.9\,\min\!\left(\frac{R_c\,\theta_{3dB,az}}{2},\ \frac{R_c\,\theta_{3dB,el}}{2\sin\psi}\right)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_{fp}$ | radius of the placement disc around the scene centre (m) |
+| $R_c$ | slant range to the scene centre (m) |
+| $\theta_{3dB,az}$ | azimuth 3 dB beamwidth (rad) |
+| $\theta_{3dB,el}$ | elevation 3 dB beamwidth (rad) |
+| $\psi$ | depression angle of the beam centre (rad) |
+
+- **From:** [Centre range](#centre-range) ($R_c$), [Depression angle](#depression-angle) ($\psi$), [Beamwidth](#beamwidth) ($\theta_{3dB,az},\ \theta_{3dB,el}$)
+- **To:** [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\rho_{fp}$)
+- **Review:** unreviewed
+
+#### Disc Doppler bandwidth
+
+Primitive `disc_doppler_bandwidth` · group geometry · code `sar_sim.primitives.geometry.trajectory.disc_doppler_bandwidth` · reference: docs/theory/curved-trajectories.md eq. (20)
+
+Doppler bandwidth $B_D$ of the placement disc, to compare with the PRF.
+
+Function: Doppler bandwidth of the targets of the placement disc (R-RAW-62, eq. 20).
+
+$$
+B_D = \frac{4\,\omega\,\rho_{fp}\cos\psi}{\lambda}, \qquad \omega = \frac{V_r}{r_c}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $B_D$ | Doppler bandwidth of the placement disc (Hz) |
+| $\omega$ | angular rate (rad/s) |
+| $V_r$ | horizontal platform speed (m/s) |
+| $r_c$ | ground radius of the track (m) |
+| $\rho_{fp}$ | radius of the placement disc (m) |
+| $\psi$ | depression angle of the beam centre (rad) |
+| $\lambda$ | carrier wavelength (m) |
+
+- **From:** [Velocity](#velocity) ($V_r$), [Track radius](#track-radius) ($r_c$), [Placement radius](#placement-radius) ($\rho_{fp}$), [Depression angle](#depression-angle) ($\psi$), [Wavelength](#wavelength) ($\lambda$)
+- **To:** [Azimuth oversampling](#azimuth-oversampling) ($B_D$)
+- **Review:** unreviewed
+
 ### Radiometry nodes
 
 #### Atmospheric loss
@@ -3114,7 +3515,7 @@ $$
 | $\alpha$ | one-way specific attenuation of the medium (dB/m) |
 | $R$ | slant range (m) |
 
-- **From:** [Atmospheric attenuation](#atmospheric-attenuation) ($\alpha$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$)
+- **From:** [Atmospheric attenuation](#atmospheric-attenuation) ($\alpha$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$), [Range from track](#range-from-track) ($R(\eta)$), [Centre range](#centre-range) ($R_c$)
 - **To:** [Received power](#received-power) ($L_{atm}$)
 - **Branch:** Amplitude model: Radar equation
 - **Notes:** [Homogeneous atmosphere](#homogeneous-atmosphere)
@@ -3143,7 +3544,7 @@ $$
 | $L_s$ | system loss, linear, >= 1 |
 | $L_{atm}$ | two-way atmospheric loss, linear, >= 1 |
 
-- **From:** [Transmit power](#transmit-power) ($P_t$), [System loss](#system-loss) ($L_s$), [Target RCS](#target-rcs) ($\sigma$), [Wavelength](#wavelength) ($\lambda$), [Directivity](#directivity) ($G$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$), [Atmospheric loss](#atmospheric-loss) ($L_{atm}$)
+- **From:** [Transmit power](#transmit-power) ($P_t$), [System loss](#system-loss) ($L_s$), [Target RCS](#target-rcs) ($\sigma$), [Wavelength](#wavelength) ($\lambda$), [Directivity](#directivity) ($G$), [Range equation](#range-equation) ($R(\eta)$), [Beam-centre range](#beam-centre-range) ($R(\eta_c)$), [Atmospheric loss](#atmospheric-loss) ($L_{atm}$), [Range from track](#range-from-track) ($R(\eta)$), [Centre range](#centre-range) ($R_c$)
 - **To:** [Echo amplitude](#echo-amplitude) ($P_r$), [Pulse SNR](#pulse-snr) ($P_r$)
 - **Branch:** Amplitude model: Radar equation
 - **Notes:** [Same antenna on transmit and receive](#same-antenna-on-transmit-and-receive)
@@ -3259,7 +3660,7 @@ $$
 | $\vert K\vert T^{2}$ | time-bandwidth product, the range compression gain |
 | $N_a$ | pulses in the exposure time, the azimuth compression gain |
 
-- **From:** [Time-bandwidth product](#time-bandwidth-product) ($|K|T^2$), [Azimuth samples](#azimuth-samples) ($N_a$), [Pulse SNR](#pulse-snr) ($\mathrm{SNR}_{in}$)
+- **From:** [Time-bandwidth product](#time-bandwidth-product) ($|K|T^2$), [Azimuth samples](#azimuth-samples) ($N_a$), [Pulse SNR](#pulse-snr) ($\mathrm{SNR}_{in}$), [Arc pulse count](#arc-pulse-count) ($N_a$)
 - **Branch:** Amplitude model: Radar equation
 - **Notes:** [Ideal image SNR](#ideal-image-snr)
 - **Review:** unreviewed
@@ -3498,8 +3899,8 @@ $$
 | $n$ | sample index within the array |
 | $r$ | sample rate (Hz): PRF in slow time, f_s in fast time |
 
-- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($n_0,\ N_a$), [Flight pulse window](#flight-pulse-window) ($n_0,\ N_a$)
-- **To:** [Relative slow time](#relative-slow-time) ($\eta'_n$), [Platform position](#platform-position) ($\eta'_n$), [Range walk correction](#range-walk-correction) ($\eta$), [Azimuth demodulation](#azimuth-demodulation) ($\eta_n$), [Along-track position](#along-track-position) ($\eta_n$)
+- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Pulse window](#pulse-window) ($n_0,\ N_a$), [Flight pulse window](#flight-pulse-window) ($n_0,\ N_a$), [Arc pulse count](#arc-pulse-count) ($N$)
+- **To:** [Relative slow time](#relative-slow-time) ($\eta'_n$), [Platform position](#platform-position) ($\eta'_n$), [Range walk correction](#range-walk-correction) ($\eta$), [Azimuth demodulation](#azimuth-demodulation) ($\eta_n$), [Along-track position](#along-track-position) ($\eta_n$), [Track angle](#track-angle) ($\eta'_n$), [Track altitude](#track-altitude) ($\eta'_n$)
 - **Review:** unreviewed
 
 #### Azimuth samples
@@ -3542,7 +3943,7 @@ $$
 | $\mathrm{PRF}$ | pulse repetition frequency (Hz) |
 | $\Delta f_{dop}$ | Doppler bandwidth (Hz) |
 
-- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Doppler bandwidth](#doppler-bandwidth) ($\Delta f_{dop}$)
+- **From:** [PRF](#prf) ($\mathrm{PRF}$), [Doppler bandwidth](#doppler-bandwidth) ($\Delta f_{dop}$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($B_D$)
 - **Notes:** [PRF above the Doppler bandwidth](#prf-above-the-doppler-bandwidth)
 - **Review:** unreviewed
 
@@ -3568,7 +3969,7 @@ $$
 | $T$ | pulse duration (s) |
 | $f_s$ | range sampling rate (Hz) |
 
-- **From:** [Pulse duration](#pulse-duration) ($T$), [Sampling rate](#sampling-rate) ($f_s$), [Two-way pattern](#two-way-pattern) ($w > 0$), [Range equation](#range-equation) ($R_{min},\ R_{max}$), [Samples in window](#samples-in-window) ($N_{max}$)
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Sampling rate](#sampling-rate) ($f_s$), [Two-way pattern](#two-way-pattern) ($w > 0$), [Range equation](#range-equation) ($R_{min},\ R_{max}$), [Samples in window](#samples-in-window) ($N_{max}$), [Range from track](#range-from-track) ($R_{min},\ R_{max}$)
 - **To:** [Pulse support](#pulse-support) ($m_0$), [Sum over targets](#sum-over-targets) ($m_0,\ N_r$), [Add receiver noise](#add-receiver-noise) ($N_r$), [Padded length](#padded-length) ($n = N_r$), [Slant range of delay](#slant-range-of-delay) ($\tau_m = (m_0 + m)/f_s$), [Sample index](#sample-index) ($n_0 = m_0$)
 - **Notes:** [Echoes fit the receive window](#echoes-fit-the-receive-window), [Pulses in flight not modelled](#pulses-in-flight-not-modelled), [Centred pulse](#centred-pulse)
 - **Review:** unreviewed
@@ -3596,7 +3997,7 @@ $$
 | $m_g$ | first gate column of the output grid |
 | $s$ | stride of the output grid (samples) |
 
-- **From:** [Pulse duration](#pulse-duration) ($T$), [Sampling rate](#sampling-rate) ($f_s$), [Range equation](#range-equation) ($R(\eta)$), [Range gate](#range-gate) ($m_0$)
+- **From:** [Pulse duration](#pulse-duration) ($T$), [Sampling rate](#sampling-rate) ($f_s$), [Range equation](#range-equation) ($R(\eta)$), [Range gate](#range-gate) ($m_0$), [Range from track](#range-from-track) ($R(\eta)$)
 - **To:** [Point-target echo](#point-target-echo) ($\tau_m = (m_0 + m_k)/f_s$), [Sum over targets](#sum-over-targets) ($m_k$)
 - **Notes:** [Centred pulse](#centred-pulse)
 - **Review:** ok, 2026-11-02. Checked numerically: it covers all 1200 non-zero samples of the delayed pulse, none misplaced.
@@ -3679,7 +4080,7 @@ $$
 | $f_0$ | carrier frequency (Hz) |
 | $\mathrm{rect}$ | 1 on [-1/2, 1/2), 0 elsewhere |
 
-- **From:** [Carrier frequency](#carrier-frequency) ($f_0$), [Targets](#targets) ($A_0$) [Amplitude model: Normalized], [Chirp](#chirp) ($s(\tau - 2R(\eta)/c)$), [Two-way pattern](#two-way-pattern) ($w$), [Range equation](#range-equation) ($R(\eta)$), [Pulse support](#pulse-support) ($\tau_m = (m_0 + m_k)/f_s$), [Echo amplitude](#echo-amplitude) ($A(\eta)$)
+- **From:** [Carrier frequency](#carrier-frequency) ($f_0$), [Targets](#targets) ($A_0$) [Amplitude model: Normalized], [Chirp](#chirp) ($s(\tau - 2R(\eta)/c)$), [Two-way pattern](#two-way-pattern) ($w$), [Range equation](#range-equation) ($R(\eta)$), [Pulse support](#pulse-support) ($\tau_m = (m_0 + m_k)/f_s$), [Echo amplitude](#echo-amplitude) ($A(\eta)$), [Range from track](#range-from-track) ($R(\eta)$)
 - **To:** [Sum over targets](#sum-over-targets) ($s_{0,i}$)
 - **Notes:** [Stop-and-go](#stop-and-go), [Demodulation gain in the amplitude](#demodulation-gain-in-the-amplitude), [Point targets](#point-targets)
 - **Review:** ok, 2026-11-02. Checked numerically with an off-grid range: the compressed peak lands within 0.37 cm of $2R/c$, its phase equals $-4\pi f_0 R/c$, and the azimuth FM rate fitted from the phase history matches $2V_r^2/(\lambda R_0)$ to 3e-5.
@@ -3827,6 +4228,34 @@ $$
 - **From:** [Presum factor](#presum-factor) ($k$), [Presum window](#presum-window) ($q_0,\ N_q$), [Sum over targets](#sum-over-targets) ($s(\tau, \eta')$) [Receiver noise: Off], [Add receiver noise](#add-receiver-noise) ($s(\tau, \eta')$), [Presum filter](#presum-filter) ($h[m]$)
 - **To:** [Range FFT](#range-fft) ($s(\tau, \eta)$)
 - **Branch:** Azimuth presum: k > 1
+- **Review:** unreviewed
+
+#### Steered beam angles
+
+Primitive `steered_beam_angles` · group geometry · code `sar_sim.primitives.geometry.trajectory.steered_beam_angles` · reference: docs/theory/curved-trajectories.md eq. (9)
+
+Azimuth and elevation angles $(\theta_{az}, \theta_{el})$ of a target from the beam axis steered at the scene centre.
+
+Function: Beam angles of a target in the frame of the antenna steered at the centre (R-RAW-58, eq. 9).
+
+$$
+\hat{\mathbf{t}} = (-\sin\varphi, \cos\varphi, 0), \quad \hat{\mathbf{e}} = \hat{\mathbf{u}} \times \hat{\mathbf{t}}, \quad \theta_{az} = \operatorname{atan2}(\mathbf{d}\cdot\hat{\mathbf{t}}, \mathbf{d}\cdot\hat{\mathbf{u}}), \quad \theta_{el} = \operatorname{atan2}(\mathbf{d}\cdot\hat{\mathbf{e}}, \mathbf{d}\cdot\hat{\mathbf{u}}), \quad \mathbf{d} = \mathbf{T} - \mathbf{p}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\hat{\mathbf{u}}$ | boresight unit vector (1) |
+| $\hat{\mathbf{t}}$ | horizontal along-track unit vector (1) |
+| $\hat{\mathbf{e}}$ | elevation unit vector (1) |
+| $\varphi$ | track angle (rad) |
+| $\mathbf{d}$ | platform-to-target vector (m) |
+| $\mathbf{T}$ | target position (m) |
+| $\mathbf{p}$ | platform position (m) |
+| $\theta_{az}$ | azimuth beam angle of the target (rad) |
+| $\theta_{el}$ | elevation beam angle of the target (rad) |
+
+- **From:** [Boresight](#boresight) ($\hat{\mathbf{u}}$), [Platform track](#platform-track) ($\mathbf{p}(\eta)$), [Track angle](#track-angle) ($\varphi$), [Target position](#target-position) ($\mathbf{T}$)
+- **To:** [Sinc beam pattern](#sinc-beam-pattern) ($\theta_{az},\ \theta_{el}$), [Array beam pattern](#array-beam-pattern) ($\theta_{az},\ \theta_{el}$)
 - **Review:** unreviewed
 
 ### Range processing nodes
@@ -5112,9 +5541,9 @@ Chapters: 1. Waveform.
 
 #### Flat earth and straight track
 
-The ground is the plane $z = 0$ and the platform flies a straight line at constant $H$ and $V_r$, so the range history is the exact hyperbola $R(\eta) = \sqrt{R_0^2 + V_r^2\eta^2}$ and a target's elevation angle never changes. Earth curvature is not modelled.
+Flat Earth; straight, circular or helical track. The ground is the plane $z = 0$. On the straight track the platform flies a line at constant $H$ and $V_r$, so the range history is the exact hyperbola $R(\eta) = \sqrt{R_0^2 + V_r^2\eta^2}$ and a target's elevation angle never changes. On a circular or helical track the platform circles the scene centre at the ground radius $r_c$ and the range is the distance from the track to the target. Earth curvature is not modelled.
 
-Nodes: [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Closest range](#closest-range), [Platform position](#platform-position), [Nadir point](#nadir-point), [Footprint](#footprint), [Beam angles](#beam-angles), [Range equation](#range-equation), [Range walk correction](#range-walk-correction), [Residual range migration](#residual-range-migration), [Exact azimuth filter](#exact-azimuth-filter), [Ground-range resolution](#ground-range-resolution).
+Nodes: [Track radius](#track-radius), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Closest range](#closest-range), [Platform position](#platform-position), [Nadir point](#nadir-point), [Footprint](#footprint), [Beam angles](#beam-angles), [Range equation](#range-equation), [Track angle](#track-angle), [Platform track](#platform-track), [Range from track](#range-from-track), [Range walk correction](#range-walk-correction), [Residual range migration](#residual-range-migration), [Exact azimuth filter](#exact-azimuth-filter), [Ground-range resolution](#ground-range-resolution).
 
 Chapters: 5. Geometry and platform, 6. Resolution and synthetic aperture, 13. Squint correction.
 
@@ -5394,7 +5823,7 @@ Chapters: 22. Point-target analysis.
 
 ## Review status
 
-4 ok, 0 issue, 172 unreviewed, of 176 nodes.
+4 ok, 0 issue, 188 unreviewed, of 192 nodes.
 
 | Node | Status | Date | Note |
 | --- | --- | --- | --- |
@@ -5409,4 +5838,4 @@ Used by a stage but not yet in the graph (8): `hyperbolic_azimuth_replica`, `loo
 
 ## Not used by any stage
 
-Registered but used by no stage (2): `inverse_fourier_transform`, `separable_islr_2d`.
+Registered but used by no stage (3): `inverse_fourier_transform`, `separable_islr_2d`, `track_doppler`.

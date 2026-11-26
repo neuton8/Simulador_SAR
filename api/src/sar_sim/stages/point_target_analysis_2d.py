@@ -9,7 +9,7 @@ import numpy as np
 from sar_sim.core.blocks import Domains, ProcessingData, block
 from sar_sim.core.quantity import field_param
 from sar_sim.core.registry import Param, Step, stage
-from sar_sim.core.scenario import Antenna, Chirp, Platform, PointTarget
+from sar_sim.core.scenario import Antenna, Chirp, Platform, PointTarget, Trajectory
 from sar_sim.primitives.echo.antenna import azimuth_beam
 from sar_sim.primitives.echo.array import array_main_lobe
 from sar_sim.primitives.echo.sampling import sample_index, sample_times
@@ -53,6 +53,7 @@ from sar_sim.primitives.quality.peak import (
 from sar_sim.primitives.quality.snr import measured_image_snr, noise_floor
 from sar_sim.primitives.signal.parameters import resolution_3db
 
+CURVED_TRACK_ERROR = "A curved trajectory needs Back-projection with grid = ground."
 SEARCH_RADIUS = 32  # samples searched on each side of the expected position, per axis
 NOISE_BOX = 64  # half side (samples per axis) of the box around a peak that holds the noise floor
 NOISE_CROSS = 16  # half width of the bands left out through every target's row and column
@@ -273,7 +274,7 @@ def _analyse_target(
     category="analysis",
     accepts=Domains("time", "time"),
     produces=Domains(None, None),
-    scenario=("platform", "antenna", "chirp", "targets"),
+    scenario=("platform", "antenna", "chirp", "targets", "trajectory"),
     chunk="whole",
 )
 @stage(
@@ -436,6 +437,7 @@ def point_target_analysis_2d(
     antenna: Antenna,
     chirp: Chirp,
     targets: Sequence[PointTarget],
+    trajectory: Trajectory | None = None,
     *,
     chip_size: int = 32,
     upsample_factor: int = 16,
@@ -465,6 +467,9 @@ def point_target_analysis_2d(
     targets : sequence of PointTarget
         The scenario's targets; their offsets (m) from the scene centre set where each should
         focus (amplitude and RCS unused).
+    trajectory : Trajectory or None, default None
+        The platform path; on a circular or helical one the image is not on the straight-track
+        grid, so the report holds ``CURVED_TRACK_ERROR`` for every target and no metrics.
     chip_size : int, default 32
         Chip side M in samples, >= 4.
     upsample_factor : int, default 16
@@ -510,6 +515,32 @@ def point_target_analysis_2d(
         raise ValueError(f"main_lobe_factor must be > 0, got {main_lobe_factor}.")
     lam = wavelength(antenna.carrier_frequency)
     az = azimuth_beam(antenna, lam)
+    if trajectory is not None and trajectory.is_curved():
+        quality = tuple(
+            TargetQuality(
+                i,
+                target.along_track,
+                target_closest_range(
+                    altitude,
+                    float(
+                        target_position(
+                            target.along_track,
+                            target.cross_track,
+                            ground_range(altitude, look_angle),
+                        )[1]
+                    ),
+                ),
+                error=CURVED_TRACK_ERROR,
+            )
+            for i, target in enumerate(targets)
+        )
+        return PointTargetReport(
+            slant_range_resolution(resolution_3db(pulse_duration, chirp_rate)),
+            azimuth_resolution(az.equivalent_length),
+            quality,
+            range_snr_loss=data.range_snr_loss,
+            azimuth_snr_loss=data.azimuth_snr_loss,
+        )
     centroid = 0.0 if data.squint_corrected else doppler_centroid(velocity, squint, lam)
     scene_ground_range = ground_range(altitude, look_angle)
     scene_closest_range = closest_approach_range(altitude, look_angle)

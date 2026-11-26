@@ -40,7 +40,7 @@ class TestTargetPosition:
 
 class TestTargetClosestRange:
     def test_scene_centre(self):
-        # R0 = sqrt(10000^2 + 28239.13^2) = 29957.44
+        # R-RAW-02 (flat Earth, straight track): R0 = sqrt(10000^2 + 28239.13^2) = 29957.44
         assert target_closest_range(H, G) == pytest.approx(29957.44, rel=1e-6)
 
     def test_metadata(self):

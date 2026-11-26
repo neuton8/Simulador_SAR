@@ -47,13 +47,14 @@ def _check_finite(name: str, value: float) -> None:
     name="beam_angles",
     group="echo",
     equation=(
-        r"\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{H^{2} + y^{2}}} - \theta_{r,c}, "
-        r"\qquad \theta_{el} = \arctan\frac{y}{H} - \theta_l"
+        r"\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{(H - z)^{2} + y^{2}}} - \theta_{r,c}, "
+        r"\qquad \theta_{el} = \arctan\frac{y}{H - z} - \theta_l"
     ),
     symbols={
         "\\theta_{az}": "azimuth angle of the point from the beam centre (rad)",
         "\\theta_{el}": "elevation angle of the point from the beam centre (rad)",
         "x, y": "ground coordinates of the point (m)",
+        "z": "height of the point above the ground plane, 0 by default (m)",
         "\\eta'": "absolute slow time (s)",
         "V_r": "platform velocity (m/s)",
         "H": "platform altitude (m)",
@@ -77,8 +78,9 @@ def beam_angles(
     altitude: float,
     look_angle: float,
     squint: float,
+    height: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Azimuth and elevation angles of ground points from the beam centre.
+    """Azimuth and elevation angles of points from the beam centre (scene-geometry.md eq. 29).
 
     Same angular frame as the footprint of the Scene: the platform flies along
     ``(V_r eta', 0, H)`` and the beam centre points at the look angle and squint. The handout's
@@ -99,6 +101,9 @@ def beam_angles(
         Look angle theta_l in radians, in (0, pi/2).
     squint : float
         Squint angle theta_{r,c} in radians, abs(squint) < pi/2.
+    height : float, default 0.0
+        Height z of the points above the ground plane in meters, < ``altitude``; the platform
+        is ``H - z`` above them (R-TGT-01).
 
     Returns
     -------
@@ -109,7 +114,7 @@ def beam_angles(
     ------
     ValueError
         If ``velocity <= 0``, ``altitude <= 0``, ``look_angle`` is outside (0, pi/2),
-        ``abs(squint) >= pi/2`` or any ``y < 0``.
+        ``abs(squint) >= pi/2``, any ``y < 0`` or ``height >= altitude``.
     """
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
@@ -120,10 +125,14 @@ def beam_angles(
     _check_squint(squint)
     if np.any(y < 0):
         raise ValueError("y must be >= 0 (ground range on the right-looking side).")
+    _check_finite("height", height)
+    if height >= altitude:
+        raise ValueError(f"height must be < altitude {altitude}, got {height}.")
     x, y, eta = np.broadcast_arrays(x, y, eta)
-    slant = np.hypot(altitude, y)
+    above = altitude - height
+    slant = np.hypot(above, y)
     theta_az = np.arctan((x - velocity * eta) / slant) - squint
-    theta_el = np.arctan(y / altitude) - look_angle
+    theta_el = np.arctan(y / above) - look_angle
     return theta_az, theta_el
 
 

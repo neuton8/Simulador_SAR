@@ -142,6 +142,7 @@ class TestRawDataSource:
             "radiometry",
             "targets",
             "flight",
+            "trajectory",
             "sample_limit",
             "presum_input_limit",
             "output_rows",

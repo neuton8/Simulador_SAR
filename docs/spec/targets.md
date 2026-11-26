@@ -6,7 +6,7 @@ The Target placement card (top-view map and numeric table), the flight interval 
 
 ### Target model
 
-- **R-TGT-01** THE SYSTEM SHALL define a point target by offsets (Delta x, Delta y) in m from the scene centre (0, G) plus a strength.
+- **R-TGT-01** THE SYSTEM SHALL define a point target by offsets (Delta x, Delta y) in m from the scene centre (0, G), a height z in m above the ground plane (default 0) and a strength.
 - **R-TGT-02** THE SYSTEM SHALL take the strength of a target as an amplitude A_0 > 0 (normalized radiometry) or an RCS sigma in dBsm from -40 to 60 (radar_equation radiometry), as set on the Link budget card.
 - **R-TGT-03** THE SYSTEM SHALL hold at least 1 and at most 16 targets.
 - **R-TGT-04** THE SYSTEM SHALL start with one target at Delta x = 0 m and Delta y = 0 m with A_0 = 1 and sigma = 10 dBsm.

@@ -83,6 +83,9 @@ The processing blocks and pipelines that focus the raw data: the Range-Doppler a
 - **R-FOC-54** THE SYSTEM SHALL write the benchmark results, with the host and the CPU, to `docs/benchmarks/processors.md` and `docs/benchmarks/processors.csv`.
 - **R-FOC-55** WHERE the benchmark runs with `--quick` THE SYSTEM SHALL run 256 and 512 pulses once and write only `tmp/benchmarks/processors-quick.csv`.
 
+### Curved trajectories
+- **R-FOC-56** WHERE the trajectory is curved THE SYSTEM SHALL run RCMC, Azimuth matched filter, Squint correction, Azimuth correlation and Back-projection with a straight-equivalent platform (velocity `V_r`, squint 0, look angle `atan(r_c / h_mid)` with `h_mid` the altitude at the middle of the arc) and mark their result with the warning "Assumes a straight track; on a circular or helical trajectory the result shows the model mismatch."
+
 ## Assumptions
 
 - Motion compensation is deferred: the tilt of the raw data is nominal range cell migration, corrected by RCMC.

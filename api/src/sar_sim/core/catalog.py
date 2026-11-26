@@ -9,6 +9,7 @@ MODULES: tuple[str, ...] = (
     "sar_sim.primitives.geometry.azimuth",
     "sar_sim.primitives.geometry.targets",
     "sar_sim.primitives.geometry.real_data",
+    "sar_sim.primitives.geometry.trajectory",
     "sar_sim.primitives.signal.axes",
     "sar_sim.primitives.signal.parameters",
     "sar_sim.primitives.signal.chirp",

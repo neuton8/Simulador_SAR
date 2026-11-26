@@ -18,11 +18,16 @@ const DEFAULT_ACTIVE: Record<string, string[]> = {
   azimuth_window: ["kaiser"],
   rcmc_reference: ["per_bin"],
   azimuth_reference: ["per_bin"],
+  trajectory: ["straight"],
 };
 
 describe("scenarioBranches", () => {
   it("selects the default options for the default scenario", () => {
     expect(scenarioBranches(testScenario())).toEqual(DEFAULT_ACTIVE);
+  });
+
+  it("is always on the straight trajectory, as the browser scenario has none yet (R-MDL-89)", () => {
+    expect(scenarioBranches(testScenario()).trajectory).toEqual(["straight"]);
   });
 
   it("turns squint on when the graph holds a squint correction", () => {

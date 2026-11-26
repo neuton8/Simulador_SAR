@@ -450,3 +450,9 @@ A stage with several named outputs returns a frozen dataclass defined next to it
 Status: accepted
 Refs: area APP
 `useApiResult(input, fetcher, { keepOnError })` holds the fetch, abort and kept result that 8 hooks copied, keyed by the JSON of the input and handed the latest input through `useEffectEvent`, so no `eslint-disable`. One request is in flight and a superseded one writes nothing; a failure keeps the last good result, except `useNodeImage`, which shows its error.
+
+## D-85: Curved trajectories share one geometry (2026-11-25)
+Status: accepted
+Refs: R-RAW-54, R-RAW-58, R-FOC-56, R-API-29, docs/theory/curved-trajectories.md eq. (6), docs/changes/archive/2026-11-25-curved-trajectories/
+Circular and helical tracks are one platform position per pulse with the beam steered at the scene centre, so a simulated track and, later, a measured one feed the same echo and the same Back-projection. Straight-track blocks are not refused on a curved track: they run on a straight-equivalent platform and carry a warning, so the mismatch is visible to study. A straight request keeps its exact serialisation and cache keys.
+Considered: refusing RCMC, the azimuth filters and squint correction on curved tracks; a second back-projection block for the ground grid.

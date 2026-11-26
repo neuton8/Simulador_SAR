@@ -291,4 +291,4 @@ class TestBlock:
         assert meta.sink is True
         assert meta.accepts == Domains("time", "time")
         assert meta.stage == "point_target_analysis_2d"
-        assert meta.scenario == ("platform", "antenna", "chirp", "targets")
+        assert meta.scenario == ("platform", "antenna", "chirp", "targets", "trajectory")

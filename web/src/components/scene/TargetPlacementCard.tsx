@@ -32,7 +32,8 @@ interface TargetPlacementCardProps {
   radiometry: Radiometry;
 }
 
-const km = (m: number) => (m / 1e3).toFixed(3);
+/** km with three decimals, or "—" for a null (a curved track has no flight window). */
+const km = (m: number | null) => (m === null ? "—" : (m / 1e3).toFixed(3));
 
 /** Interactive map plus numeric table to place the point targets of the raw data. */
 export function TargetPlacementCard({
@@ -77,7 +78,7 @@ export function TargetPlacementCard({
 
   const toggleAuto = (auto: boolean) => {
     setFlightRevision((value) => value + 1);
-    if (auto || !grid) {
+    if (auto || !grid || grid.auto_flight_start === null || grid.auto_flight_stop === null) {
       onFlightChange({ ...flight, auto });
       return;
     }
@@ -93,7 +94,7 @@ export function TargetPlacementCard({
     onFlightChange({ auto: false, startKm: startM / 1e3, stopKm: stopM / 1e3 });
   };
 
-  const flightLength = grid ? grid.flight_stop - grid.flight_start : 0;
+  const flightLength = grid && grid.flight_stop !== null && grid.flight_start !== null ? grid.flight_stop - grid.flight_start : 0;
 
   const update = (index: number, patch: Partial<TargetUi>) =>
     onChange(targets.map((target, i) => (i === index ? { ...target, ...patch } : target)));
@@ -214,7 +215,7 @@ export function TargetPlacementCard({
         resetToken={resetToken}
         flight={
           flight.auto
-            ? grid
+            ? grid && grid.auto_flight_start !== null && grid.auto_flight_stop !== null
               ? { start: grid.auto_flight_start, stop: grid.auto_flight_stop }
               : null
             : { start: toSI("along_track", flight.startKm), stop: toSI("along_track", flight.stopKm) }
@@ -223,7 +224,9 @@ export function TargetPlacementCard({
         onFlightChange={fromMapFlight}
         illumination={targets.map((_, i) => {
           const t = info(i);
-          return t ? { start: t.illumination_start, end: t.illumination_end } : undefined;
+          return t && t.illumination_start !== null && t.illumination_end !== null
+            ? { start: t.illumination_start, end: t.illumination_end }
+            : undefined;
         })}
       />
       <div className="mt-4 space-y-2">
@@ -302,7 +305,10 @@ export function TargetPlacementCard({
                       · SNR_in {seen.snr_in.toFixed(1)} dB · image SNR {seen.image_snr.toFixed(1)} dB
                     </span>
                   )}
-                  {grid && (target.alongTrackM < grid.flight_start || target.alongTrackM > grid.flight_stop) && (
+                  {grid &&
+                    grid.flight_start !== null &&
+                    grid.flight_stop !== null &&
+                    (target.alongTrackM < grid.flight_start || target.alongTrackM > grid.flight_stop) && (
                     <span className="text-amber-300">
                       {" "}
                       · its zero-Doppler position is outside the flight, so it focuses outside the image

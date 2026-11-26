@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from sar_sim.background.limits import current_limits
 from sar_sim.background.manager import JOBS, JobRunningError
 from sar_sim.background.store import NODE_STORE
-from sar_sim.core.blocks import ProcessingData, get_block
+from sar_sim.core.blocks import WARNING_FILE, ProcessingData, get_block, track_warning
 from sar_sim.core.cache import MATRIX_CACHE, NODE_TIMING, NODE_VIEW_CACHE
 from sar_sim.core.graph import NodeSpec, NodeTiming, evaluate
 from sar_sim.core.machine import Limits, disk_free, read_machine
@@ -42,6 +42,11 @@ router = APIRouter(prefix="/processing", tags=["processing"])
 
 # Matrices are large; one graph runs at a time.
 _RUN_LOCK = threading.Lock()
+
+
+def _curved(params: RawDataParams) -> bool:
+    """True when the scenario's trajectory is circular or helical."""
+    return params.trajectory is not None and params.trajectory.is_curved()
 
 
 def _window(bounds: tuple[int, int] | None, size: int, axis: str) -> tuple[int, int]:
@@ -150,6 +155,9 @@ def _stored_results(
         else:
             result = NodeResultOut(id=spec.id, status="pending")
         if result.status == "done":
+            result = result.model_copy(
+                update={"warning": NODE_STORE.read_text(keys[spec.id], WARNING_FILE)}
+            )
             text = NODE_STORE.read_text(keys[spec.id], "timing.json")
             timing = (
                 NodeTimingOut.model_validate_json(text).model_copy(update={"cached": True})
@@ -240,7 +248,8 @@ def run_processing(request: ProcessingRequest, fresh: bool = False) -> Processin
                         measured_in="live" if stored else None,
                         pixels_summed=stored.pixels_summed if stored else None,
                     )
-                results[node_id] = node.model_copy(update={"timing": timing})
+                warning = track_warning(get_block(by_id[node_id].block), _curved(scenario))
+                results[node_id] = node.model_copy(update={"timing": timing, "warning": warning})
 
     return ProcessingOut(
         nodes=[results[n.id] for n in request.nodes],

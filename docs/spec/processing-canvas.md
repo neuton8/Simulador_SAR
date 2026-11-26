@@ -118,6 +118,7 @@ The Processing workspace: the block-diagram canvas, its graph, blocks, groups, d
 - **R-PRC-80** THE SYSTEM SHALL start with the default graph Raw data, then the Range-Doppler algorithm group, then Point-target analysis.
 - **R-PRC-81** IF the stored graph is inconsistent THEN THE SYSTEM SHALL load the default graph.
 - **R-PRC-82** WHEN the user finishes dragging a node THE SYSTEM SHALL write its position to the graph.
+- **R-PRC-83** WHEN a node result carries a warning THE SYSTEM SHALL return it as `warning` in the node result and show it as an amber line on the node card and in the details panel.
 
 ## Assumptions
 

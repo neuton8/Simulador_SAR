@@ -6,7 +6,7 @@ SI units, angles in rad.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated, Literal
 
 import annotated_types as at
@@ -177,6 +177,52 @@ class Flight:
             raise ValueError("flight_stop must be > flight_start.")
 
 
+TrajectoryKind = Literal["straight", "circular", "helical"]
+
+
+@dataclass(frozen=True)
+class Trajectory:
+    """Platform path around the scene centre (0, G); curved tracks steer the beam at the centre."""
+
+    kind: Annotated[
+        TrajectoryKind, Option("straight, circular or helical", param="trajectory_kind")
+    ] = "straight"
+    radius: Annotated[float, Quantity("m", "r_c", "ground radius of the track", ge=10, le=1e6)] = (
+        300.0
+    )
+    start_angle: Annotated[
+        float, Quantity("rad", r"\varphi_0", "start angle", ge=-2 * math.pi, le=2 * math.pi)
+    ] = 0.0
+    arc_span: Annotated[
+        float, Quantity("rad", r"\Delta\varphi", "arc span", gt=0, le=20 * math.pi)
+    ] = 2 * math.pi
+    pitch: Annotated[
+        float | None, Quantity("m", "P", "climb per turn of the helix", gt=0, le=1e4)
+    ] = None
+
+    def __post_init__(self) -> None:
+        """Raise ValueError when pitch is set unless kind is helical, or missing when it is."""
+        if (self.kind == "helical") != (self.pitch is not None):
+            raise ValueError("Set pitch exactly with kind 'helical'.")
+
+    def is_curved(self) -> bool:
+        """True for a circular or helical track, False for the straight one."""
+        return self.kind != "straight"
+
+
+def straight_equivalent(platform: Platform, trajectory: Trajectory) -> Platform:
+    """Platform whose straight-track blocks see a curved track (R-FOC-56).
+
+    Zero squint and the look angle of the track's mean height ``h_mid`` over the ground radius:
+    ``atan(r_c / h_mid)``, where ``h_mid`` is the altitude plus half the helix climb.
+    """
+    climb = (
+        0.0 if trajectory.pitch is None else trajectory.pitch * trajectory.arc_span / (2 * math.pi)
+    )
+    h_mid = platform.altitude + climb / 2
+    return replace(platform, squint=0.0, look_angle=math.atan(trajectory.radius / h_mid))
+
+
 @dataclass(frozen=True)
 class PointTarget:
     """A point target as offsets (m) from the scene centre (0, G), its amplitude and its RCS."""
@@ -187,3 +233,6 @@ class PointTarget:
     rcs: Annotated[
         float, Quantity("m^2", r"\sigma", "RCS of each target", gt=0, le=1e6, param="target_rcs")
     ] = 10.0
+    height: Annotated[
+        float, Quantity("m", "z", "height above the ground plane", ge=-1e4, le=1e4)
+    ] = 0.0

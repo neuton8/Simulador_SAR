@@ -57,6 +57,7 @@ from sar_sim.stages.rcmc import bin_closest_ranges
     produces=Domains(None, None),
     scenario=("platform", "antenna"),
     chunk="rows",
+    straight_track=True,
 )
 @stage(
     name="azimuth_compression",

@@ -652,3 +652,15 @@ class TestNoiseFlag:
     def test_presummed_noisy_output_is_flagged(self):
         out = raw_data_source(**SCENE, targets=CENTRE, presum=2, output_rows=(1148, 1150), **NOISY)
         assert out.thermal_noise is True
+
+
+def test_raised_target_closest_range():
+    """S5.1, S5.2, R-TGT-01, R-RAW-61: the closest-approach range uses the height above the target.
+
+    Hand calculation: G = H tan(70.5 deg) = 28 239.129 m. At z = 0, R_0 = sqrt(10 000^2 + G^2)
+    = 29 957.4431 m (raw-echo.md eq. 1); at z = 100 m, R_0 = sqrt(9900^2 + G^2) = 29 924.2109 m.
+    """
+    flat = raw_data_grid(**SCENE, targets=(PointTarget(0.0, 0.0, height=0.0),))
+    assert flat.targets[0].closest_range == pytest.approx(29957.4431243, rel=1e-9)
+    raised = raw_data_grid(**SCENE, targets=(PointTarget(0.0, 0.0, height=100.0),))
+    assert raised.targets[0].closest_range == pytest.approx(29924.2109093, rel=1e-9)

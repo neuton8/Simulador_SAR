@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 145
+    assert len(data["primitives"]) == 158
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -172,10 +172,10 @@ def test_steps_have_reference():
 def test_model_in_catalog():
     model = client.get("/catalog").json()["model"]
     assert len(model["lanes"]) == 10
-    assert len(model["branches"]) == 11
+    assert len(model["branches"]) == 12
     assert len(model["notes"]) == 37
-    assert len(model["nodes"]) == 176
-    assert len(model["edges"]) == 493
+    assert len(model["nodes"]) == 192
+    assert len(model["edges"]) == 542
     assert len(model["chapters"]) == 22
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]
@@ -191,7 +191,7 @@ def test_model_in_catalog():
     amplitude = nodes["step.amplitude"]
     assert amplitude["step"] == "Amplitude: unitless or radar equation"
     assert amplitude["branch"] == {"branch": "radiometry", "option": "radar_equation"}
-    assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d"]
+    assert model["unused"] == ["inverse_fourier_transform", "separable_islr_2d", "track_doppler"]
     assert model["unplaced"] == [
         "hyperbolic_azimuth_replica",
         "look_angle_from_range",

@@ -18,8 +18,10 @@ from sar_sim.core.scenario import (
     Hardware,
     Platform,
     PointTarget,
+    Trajectory,
 )
 from sar_sim.primitives.echo.antenna import (
+    PlaneBeam,
     antenna_beams,
     antenna_directivity,
     beam_angles,
@@ -70,6 +72,20 @@ from sar_sim.primitives.geometry.targets import (
     target_position,
     zero_doppler_time,
 )
+from sar_sim.primitives.geometry.trajectory import (
+    arc_pulse_count,
+    boresight,
+    centre_range,
+    depression_angle,
+    disc_doppler_bandwidth,
+    helix_climb_rate,
+    placement_radius,
+    platform_track,
+    range_from_track,
+    steered_beam_angles,
+    track_altitude,
+    track_angle,
+)
 from sar_sim.primitives.processing.presum import presum_filter, presum_lines, presum_window
 from sar_sim.primitives.signal.chirp import chirp
 from sar_sim.primitives.signal.parameters import bandwidth, time_bandwidth_product
@@ -83,11 +99,13 @@ PRESUM_KAISER_BETA = 8.0
 PRESUM_CHUNK_SAMPLES = 2**22  # full-rate samples simulated per chunk
 MAX_PRESUM_INPUT_SAMPLES = 2**27  # full-rate grid streamed through the presum
 NOISE_CHUNK_SAMPLES = 2**20  # noise samples drawn and filtered at once
+MIN_TARGET_CLEARANCE = 10.0  # m, least height of the platform above a target (R-RAW-61)
 
 SCENE_PARAMS: tuple[Param, ...] = (
     *params_of(Platform, Antenna, Chirp),
     Param("targets", unit="", description="(along-track m, cross-track m, amplitude)"),
     *params_of(Flight),
+    *params_of(Trajectory),
 )
 
 RADIOMETRY_PARAMS: tuple[Param, ...] = (
@@ -306,15 +324,15 @@ class TargetIllumination:
     amplitude: float  # A_0, input
     rcs: float  # sigma (m^2), input
     closest_range: float  # R_0 (m)
-    zero_doppler_time: float  # eta_ca (s)
-    beam_center_time: float  # eta_c, relative to zero Doppler (s)
+    zero_doppler_time: float | None  # eta_ca (s)
+    beam_center_time: float | None  # eta_c, relative to zero Doppler (s)
     elevation_angle: float  # theta_el (rad)
     elevation_weight: float  # p_el squared
     elevation_pattern: float  # one-way p_el
     first_pulse: int  # first pulse of its own window, clipped to the flight
     num_pulses: int  # pulses of its own window, clipped to the flight
-    illumination_start: float  # platform x where it enters the azimuth main lobe (m)
-    illumination_end: float  # platform x where it leaves the main lobe (m)
+    illumination_start: float | None  # platform x where it enters the azimuth main lobe (m)
+    illumination_end: float | None  # platform x where it leaves the main lobe (m)
     aperture_fraction: float  # lit pulses inside the flight over lit pulses of the whole lobe
     received_power: float | None  # P_r at its beam centre (W), radar_equation only
     snr_in: float | None  # one pulse before compression (dB), radar_equation only
@@ -338,14 +356,17 @@ class RawDataGrid:
     scene_ground_range: float  # G (m)
     azimuth_beamwidth: float  # one-way half-power width (rad)
     elevation_beamwidth: float  # one-way half-power width (rad)
-    flight_start: float  # recorded platform interval (m); the auto one when no flight is set
-    flight_stop: float
-    auto_flight_start: float  # union of the targets' azimuth main lobes (m)
-    auto_flight_stop: float
+    flight_start: float | None  # recorded platform interval (m); the auto one when no flight is set
+    flight_stop: float | None
+    auto_flight_start: float | None  # union of the targets' azimuth main lobes (m)
+    auto_flight_stop: float | None
     radiometry: str  # one of RADIOMETRIES
     antenna_gain: float  # directivity G (dBi), both radiometries
     noise_power: float | None  # N = k T_sys B (W), radar_equation only
     targets: tuple[TargetIllumination, ...]  # in the order of the input targets
+    placement_radius: float | None = None  # curved tracks only (m)
+    doppler_bandwidth: float | None = None  # curved tracks only (Hz)
+    prf_below_doppler_bandwidth: bool | None = None  # curved tracks only
 
 
 @dataclass(frozen=True)
@@ -358,6 +379,183 @@ class RawData:
     fast_time: np.ndarray  # (count,) s
     pulse_rows: np.ndarray  # int64, pulse indices into the grid
     sample_grid: tuple[int, int, int]  # (start, stride, count) of the range columns
+
+
+def _climb_rate(platform: Platform, trajectory: Trajectory) -> float:
+    """Vertical speed v_z of the track: eq. (4) on a helix, 0 on a circle (R-RAW-55)."""
+    if trajectory.pitch is None:
+        return 0.0
+    return helix_climb_rate(trajectory.pitch, platform.velocity, trajectory.radius)
+
+
+def _curved_history(
+    platform: Platform,
+    trajectory: Trajectory,
+    az: PlaneBeam,
+    el: PlaneBeam,
+    position: np.ndarray,
+    pulses: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Range, two-way beam weight and elevation angle of a target at the given pulses.
+
+    The platform flies the curved ``trajectory`` around the scene centre ``(0, r_c, 0)`` with
+    the altitude, velocity and PRF of ``platform`` and the beam steered at the centre
+    (docs/theory/curved-trajectories.md eq. (2), (6), (9); R-RAW-54, R-RAW-57, R-RAW-58).
+    """
+    velocity, radius = platform.velocity, trajectory.radius
+    eta = sample_times(pulses, 0, platform.prf)
+    track = platform_track(
+        eta,
+        trajectory.start_angle,
+        velocity,
+        radius,
+        platform.altitude,
+        _climb_rate(platform, trajectory),
+        radius,
+    )
+    phi = track_angle(eta, trajectory.start_angle, velocity, radius)
+    centre = np.array([0.0, radius, 0.0])
+    theta_az, theta_el = steered_beam_angles(track, phi, position, centre)
+    weight = two_way_pattern(evaluate_plane(az, theta_az), evaluate_plane(el, theta_el))
+    return range_from_track(track, position), weight, theta_el
+
+
+def _curved_grid(
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
+    targets: Sequence[PointTarget],
+    trajectory: Trajectory,
+    radiometry: str,
+    hardware: Hardware,
+) -> RawDataGrid:
+    """``raw_data_grid`` on a circular or helical track (R-RAW-54 ... R-RAW-64, R-LNK-38).
+
+    Pulses n = 0 ... N - 1 at n / PRF over the arc; the flight interval is ignored. The scene
+    centre is ``(0, r_c)``; the arguments are checked by ``raw_data_grid``.
+    """
+    altitude, velocity, prf = platform.altitude, platform.velocity, platform.prf
+    radius = trajectory.radius
+    pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
+    sampling_rate = chirp.sampling_rate
+    radar = radiometry == "radar_equation"
+    lam = wavelength(antenna.carrier_frequency)
+    az, el = antenna_beams(antenna, lam)
+    gain = antenna_directivity(az, el)
+    max_samples = samples_in_window(receive_window(prf, pulse_duration), sampling_rate)
+    num_pulses = arc_pulse_count(trajectory.arc_span, velocity, radius, prf)
+    pulses = np.arange(num_pulses)
+    mid = num_pulses // 2
+    min_altitude = altitude  # a helix only climbs (pitch > 0)
+    # Placement disc and its Doppler band at the start altitude (eq. 8, 19, 20).
+    psi = float(depression_angle(radius, altitude))
+    rho = placement_radius(float(centre_range(radius, altitude)), az.beamwidth, el.beamwidth, psi)
+    b_d = disc_doppler_bandwidth(velocity, radius, rho, psi, lam)
+    if radar:
+        noise = thermal_noise_power(
+            system_noise_temperature(hardware.antenna_temperature, hardware.noise_figure),
+            bandwidth(pulse_duration, chirp_rate),
+        )
+        tbp = time_bandwidth_product(pulse_duration, chirp_rate)
+
+    illuminations: list[TargetIllumination] = []
+    min_ranges: list[float] = []
+    max_ranges: list[float] = []
+    for i, target in enumerate(targets, start=1):
+        distance = math.hypot(target.along_track, target.cross_track)
+        if distance > rho:
+            raise ValueError(
+                f"Target {i} is {distance:.1f} m from the scene centre; on a curved trajectory "
+                f"targets must lie within the placement radius {rho:.1f} m."
+            )
+        if abs(target.height) >= min_altitude - MIN_TARGET_CLEARANCE:
+            raise ValueError(
+                f"Target {i} at height {target.height:.1f} m must stay more than "
+                f"{MIN_TARGET_CLEARANCE:.0f} m below the platform (lowest altitude "
+                f"{min_altitude:.1f} m)."
+            )
+        position = target_position(target.along_track, target.cross_track, radius, target.height)
+        r, weight, theta_el = _curved_history(platform, trajectory, az, el, position, pulses)
+        if not (weight > 0).any():
+            raise ValueError(f"Target {i} is not illuminated by any pulse.")
+        p_el = float(evaluate_plane(el, theta_el[mid]))
+        sigma = target.rcs
+        p_r: float | None = None
+        snr_in: float | None = None
+        snr_img: float | None = None
+        if radar:
+            r_mid = float(r[mid])
+            # The two-way weight w scales the amplitude, so the power w^2.
+            p_r = float(
+                received_power(
+                    hardware.transmit_power,
+                    10 ** (gain / 10),
+                    lam,
+                    sigma,
+                    r_mid,
+                    10 ** (hardware.system_loss / 10),
+                    two_way_atmospheric_loss(hardware.atmospheric_attenuation, r_mid),
+                )
+                * float(weight[mid]) ** 2
+            )
+            snr_in = float(pulse_snr(p_r, noise))
+            snr_img = float(image_snr(snr_in, tbp, num_pulses))
+        min_ranges.append(float(r.min()))
+        max_ranges.append(float(r.max()))
+        illuminations.append(
+            TargetIllumination(
+                along_track=float(position[0]),
+                cross_track=float(target.cross_track),
+                ground_range=float(position[1]),
+                amplitude=float(target.amplitude),
+                rcs=float(sigma),
+                closest_range=float(r.min()),
+                zero_doppler_time=None,
+                beam_center_time=None,
+                elevation_angle=float(theta_el[mid]),
+                elevation_weight=p_el**2,
+                elevation_pattern=p_el,
+                first_pulse=0,
+                num_pulses=int(num_pulses),
+                illumination_start=None,
+                illumination_end=None,
+                aperture_fraction=1.0,
+                received_power=p_r,
+                snr_in=snr_in,
+                image_snr=snr_img,
+            )
+        )
+
+    first_sample, num_samples = range_gate(
+        min(min_ranges), max(max_ranges), pulse_duration, sampling_rate
+    )
+    if num_samples > max_samples:
+        raise ValueError(
+            f"The echoes span {num_samples} range samples but the receive window holds only "
+            f"{max_samples}."
+        )
+    return RawDataGrid(
+        first_pulse=0,
+        num_pulses=int(num_pulses),
+        first_sample=int(first_sample),
+        num_samples=int(num_samples),
+        max_samples=int(max_samples),
+        wavelength=float(lam),
+        scene_ground_range=float(radius),
+        azimuth_beamwidth=float(az.beamwidth),
+        elevation_beamwidth=float(el.beamwidth),
+        flight_start=None,
+        flight_stop=None,
+        auto_flight_start=None,
+        auto_flight_stop=None,
+        radiometry=radiometry,
+        antenna_gain=float(gain),
+        noise_power=float(noise) if radar else None,
+        targets=tuple(illuminations),
+        placement_radius=float(rho),
+        doppler_bandwidth=float(b_d),
+        prf_below_doppler_bandwidth=bool(prf < b_d),
+    )
 
 
 @stage(
@@ -393,6 +591,18 @@ class RawData:
         relative_slow_time,
         range_equation,
         range_gate,
+        arc_pulse_count,
+        helix_climb_rate,
+        track_angle,
+        track_altitude,
+        platform_track,
+        range_from_track,
+        boresight,
+        steered_beam_angles,
+        depression_angle,
+        centre_range,
+        placement_radius,
+        disc_doppler_bandwidth,
         aperture_directivity,
         beam_center_range,
         system_noise_temperature,
@@ -414,6 +624,7 @@ def raw_data_grid(
     flight: Flight | None = None,
     radiometry: str = "normalized",
     hardware: Hardware = DEFAULT_HARDWARE,
+    trajectory: Trajectory | None = None,
 ) -> RawDataGrid:
     """Size the raw data of point targets and check them, without computing any sample.
 
@@ -446,6 +657,12 @@ def raw_data_grid(
         Peak transmit power P_t (W), system loss L_s (dB), one-way attenuation alpha (dB/m),
         noise figure F (dB) and antenna temperature T_ant (K); used by ``"radar_equation"``
         only.
+    trajectory : Trajectory or None, default None
+        The platform path; None or straight is the straight track along x. On a circular or
+        helical track (docs/theory/curved-trajectories.md) the pulses cover the arc from
+        n = 0, the beam is steered at the scene centre ``(0, r_c)``, ``platform`` gives the
+        start altitude, velocity and PRF, the flight is ignored and the flight and zero-Doppler
+        fields are None.
 
     Returns
     -------
@@ -460,8 +677,9 @@ def raw_data_grid(
         If an argument is invalid, ``radiometry`` is unknown, a ``"radar_equation"`` target's
         RCS is not finite and > 0, there is no target or more than ``MAX_TARGETS``, a target
         lies outside the near/far edges of the footprint or is not illuminated, the flight
-        holds no pulse, a target has no lit pulse inside it, or the echoes span more range
-        samples than the receive window holds.
+        holds no pulse, a target has no lit pulse inside it, a target with a height is not
+        more than 10 m below the platform, a target of a curved track lies outside the placement
+        radius, or the echoes span more range samples than the receive window holds.
     """
     if radiometry not in RADIOMETRIES:
         raise ValueError(f"radiometry must be one of {RADIOMETRIES}, got {radiometry!r}.")
@@ -488,6 +706,9 @@ def raw_data_grid(
         for i, target in enumerate(targets, start=1):
             if not math.isfinite(target.rcs) or target.rcs <= 0:
                 raise ValueError(f"Target {i} RCS must be finite and > 0, got {target.rcs}.")
+    if trajectory is not None and trajectory.is_curved():
+        return _curved_grid(platform, antenna, chirp, targets, trajectory, radiometry, hardware)
+    if radar:
         # The noise band and the processing gains do not depend on the target.
         noise = thermal_noise_power(
             system_noise_temperature(hardware.antenna_temperature, hardware.noise_figure),
@@ -505,21 +726,29 @@ def raw_data_grid(
     min_ranges: list[float] = []
     max_ranges: list[float] = []
     for i, target in enumerate(targets, start=1):
-        x, y = (float(v) for v in target_position(target.along_track, target.cross_track, g0)[:2])
+        z = target.height
+        if z != 0.0 and abs(z) >= altitude - MIN_TARGET_CLEARANCE:
+            raise ValueError(
+                f"Target {i} at height {z:.1f} m must stay more than "
+                f"{MIN_TARGET_CLEARANCE:.0f} m below the platform (altitude {altitude:.1f} m)."
+            )
+        x, y = (
+            float(v) for v in target_position(target.along_track, target.cross_track, g0, z)[:2]
+        )
         if not near_ground <= y <= far_ground:
             raise ValueError(
                 f"Target {i} at ground range {y:.1f} m lies outside the footprint "
                 f"[{near_ground:.1f}, {far_ground:.1f}] m."
             )
-        _, theta_el = beam_angles(x, y, 0.0, velocity, altitude, look_angle, squint)
+        _, theta_el = beam_angles(x, y, 0.0, velocity, altitude, look_angle, squint, z)
         p_el = float(evaluate_plane(el, theta_el))
-        r0 = target_closest_range(altitude, y)
+        r0 = target_closest_range(altitude, y, z)
         eta_ca = zero_doppler_time(x, velocity)
         eta_c = beam_center_crossing_time(r0, squint, velocity)
         start, end = main_lobe_interval(eta_ca, r0, velocity, squint, az_s)
         t_first, t_count = pulse_window(start, end, prf)
         t_slow = sample_times(np.arange(t_count), t_first, prf)
-        theta_az, _ = beam_angles(x, y, t_slow, velocity, altitude, look_angle, squint)
+        theta_az, _ = beam_angles(x, y, t_slow, velocity, altitude, look_angle, squint, z)
         weight = two_way_pattern(evaluate_plane(az, theta_az), p_el)
         lit = weight > 0
         if not lit.any():
@@ -662,6 +891,18 @@ def raw_data_grid(
         relative_slow_time,
         range_equation,
         range_gate,
+        arc_pulse_count,
+        helix_climb_rate,
+        track_angle,
+        track_altitude,
+        platform_track,
+        range_from_track,
+        boresight,
+        steered_beam_angles,
+        depression_angle,
+        centre_range,
+        placement_radius,
+        disc_doppler_bandwidth,
         pulse_support,
         chirp,
         point_target_echo,
@@ -688,6 +929,7 @@ def raw_data(
     hardware: Hardware = DEFAULT_HARDWARE,
     noise: str = "none",
     noise_seed: int = 0,
+    trajectory: Trajectory | None = None,
 ) -> RawData:
     """Simulate the demodulated raw data of point targets (stop-and-go, handout eq. 5.41).
 
@@ -714,6 +956,9 @@ def raw_data(
         band-limited to |f| <= B/2, in ``"radar_equation"`` only.
     noise_seed : int, default 0
         In [0, MAX_NOISE_SEED]; pulse n draws from ``pulse_generator(noise_seed, n)``.
+    trajectory : Trajectory or None, default None
+        The platform path, as in :func:`raw_data_grid`; on a curved track each pulse's range is
+        the exact distance from the track and its weight the steered two-way pattern.
 
     Returns
     -------
@@ -742,8 +987,16 @@ def raw_data(
     pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
     sampling_rate = chirp.sampling_rate
     grid = raw_data_grid(
-        platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
+        platform,
+        antenna,
+        chirp,
+        targets,
+        flight=flight,
+        radiometry=radiometry,
+        hardware=hardware,
+        trajectory=trajectory,
     )
+    curved = trajectory is not None and trajectory.is_curved()
     first_pulse = grid.first_pulse
     num_pulses = grid.num_pulses
     first_sample = grid.first_sample
@@ -767,28 +1020,46 @@ def raw_data(
             f"{MAX_RAW_SAMPLES}. Request a window or a coarser grid."
         )
 
-    az, _ = antenna_beams(antenna, grid.wavelength)
+    az, el = antenna_beams(antenna, grid.wavelength)
     slow_time = sample_times(rows, first_pulse, prf)
     data = np.zeros((rows.size, count), dtype=np.complex64)
-    for t in grid.targets:
-        lo = t.first_pulse - first_pulse
-        hi = lo + t.num_pulses
-        idx = np.flatnonzero((rows >= lo) & (rows < hi))
-        if idx.size == 0:
-            continue
-        theta_az, _ = beam_angles(
-            t.along_track, t.ground_range, slow_time[idx], velocity, altitude, look_angle, squint
-        )
-        weight = two_way_pattern(evaluate_plane(az, theta_az), t.elevation_pattern)
-        keep = weight > 0
-        if not keep.any():
-            continue
-        idx, weight = idx[keep], weight[keep]
-        r = range_equation(
-            t.closest_range,
-            velocity,
-            relative_slow_time(slow_time[idx], t.zero_doppler_time),
-        )
+    for t, target in zip(grid.targets, targets, strict=True):
+        if curved:
+            # The whole arc lights every target (first_pulse = 0, R-RAW-64).
+            position = np.array([t.along_track, t.ground_range, target.height])
+            r, weight, _ = _curved_history(
+                platform, trajectory, az, el, position, first_pulse + rows
+            )
+            keep = weight > 0
+            if not keep.any():
+                continue
+            idx, weight, r = np.flatnonzero(keep), weight[keep], r[keep]
+        else:
+            lo = t.first_pulse - first_pulse
+            hi = lo + t.num_pulses
+            idx = np.flatnonzero((rows >= lo) & (rows < hi))
+            if idx.size == 0:
+                continue
+            theta_az, _ = beam_angles(
+                t.along_track,
+                t.ground_range,
+                slow_time[idx],
+                velocity,
+                altitude,
+                look_angle,
+                squint,
+                target.height,
+            )
+            weight = two_way_pattern(evaluate_plane(az, theta_az), t.elevation_pattern)
+            keep = weight > 0
+            if not keep.any():
+                continue
+            idx, weight = idx[keep], weight[keep]
+            r = range_equation(
+                t.closest_range,
+                velocity,
+                relative_slow_time(slow_time[idx], t.zero_doppler_time),
+            )
         columns = pulse_support(
             r, first_sample, pulse_duration, sampling_rate, grid_start=start, grid_stride=stride
         )
@@ -955,6 +1226,7 @@ def raw_output_rows(
         "radiometry",
         "targets",
         "flight",
+        "trajectory",
         "sample_limit",
         "presum_input_limit",
         "output_rows",
@@ -996,6 +1268,18 @@ def raw_output_rows(
         relative_slow_time,
         range_equation,
         range_gate,
+        arc_pulse_count,
+        helix_climb_rate,
+        track_angle,
+        track_altitude,
+        platform_track,
+        range_from_track,
+        boresight,
+        steered_beam_angles,
+        depression_angle,
+        centre_range,
+        placement_radius,
+        disc_doppler_bandwidth,
         pulse_support,
         chirp,
         point_target_echo,
@@ -1028,6 +1312,7 @@ def raw_data_source(
     hardware: Hardware = DEFAULT_HARDWARE,
     noise: str = "none",
     noise_seed: int = 0,
+    trajectory: Trajectory | None = None,
 ) -> ProcessingData:
     """Simulate the raw data of point targets (handout eq. 5.41), optionally presummed in azimuth.
 
@@ -1052,6 +1337,9 @@ def raw_data_source(
         The radiometry and the hardware of the link budget, as in :func:`raw_data_grid`.
     noise, noise_seed : optional
         The receiver noise, as in :func:`raw_data`; added at full rate, before the presum.
+    trajectory : Trajectory or None, default None
+        The platform path, as in :func:`raw_data_grid`. On a curved track ``platform`` is the
+        straight equivalent (zero squint), so the presum is centred on 0 Hz.
 
     Returns
     -------
@@ -1070,7 +1358,14 @@ def raw_data_source(
     if not 1 <= presum <= MAX_PRESUM:
         raise ValueError(f"presum must lie in [1, {MAX_PRESUM}], got {presum}.")
     grid = raw_data_grid(
-        platform, antenna, chirp, targets, flight=flight, radiometry=radiometry, hardware=hardware
+        platform,
+        antenna,
+        chirp,
+        targets,
+        flight=flight,
+        radiometry=radiometry,
+        hardware=hardware,
+        trajectory=trajectory,
     )
     first_pulse, num_pulses = grid.first_pulse, grid.num_pulses
     first_sample, num_samples = grid.first_sample, grid.num_samples
@@ -1104,6 +1399,7 @@ def raw_data_source(
                 hardware=hardware,
                 noise=noise,
                 noise_seed=noise_seed,
+                trajectory=trajectory,
             ).data
         return ProcessingData(
             data=data,
@@ -1137,6 +1433,7 @@ def raw_data_source(
                 hardware=hardware,
                 noise=noise,
                 noise_seed=noise_seed,
+                trajectory=trajectory,
             ).data
         data[q_start - first_out - a : q_stop - first_out - a] = presum_lines(lines, taps, presum)
     return ProcessingData(

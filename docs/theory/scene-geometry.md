@@ -13,6 +13,7 @@ What is computed: the flat-Earth, straight-track acquisition geometry of a side-
 | $\lambda$ | wavelength | m | `wavelength` |
 | $L_a$ | azimuth antenna length (for a phased array, the equivalent length $L_{eq}$) | m | `antenna_length` |
 | $W_a$ | elevation antenna dimension | m | `antenna_height` |
+| $z$ | height of the point above the ground plane, 0 by default | m | `height` |
 | $\theta_{bw}$ | azimuth half-power beamwidth | rad | `azimuth_beamwidth` |
 | $\theta_{el}$ | elevation half-power beamwidth | rad | `elevation_beamwidth` |
 | $H$ | platform altitude | m | `altitude` |
@@ -287,10 +288,10 @@ $$
 Source: to be found (old spec `docs/SPEC.md` line 125 states it without a source).
 
 $$
-\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{H^{2} + y^{2}}} - \theta_{r,c}, \qquad \theta_{el} = \arctan\frac{y}{H} - \theta_l \tag{29}
+\theta_{az} = \arctan\frac{x - V_r\,\eta'}{\sqrt{(H - z)^{2} + y^{2}}} - \theta_{r,c}, \qquad \theta_{el} = \arctan\frac{y}{H - z} - \theta_l \tag{29}
 $$
 
-**In words**: The azimuth and elevation angle, measured from the beam centre, of a ground point $(x, y)$ seen from the platform at absolute slow time $\eta'$, in the same frame as the footprint (10). It is the exact form used so that the Beam pattern card and the echo agree. The beam weight of the point is the pattern evaluated at these two angles.
+**In words**: The azimuth and elevation angle, measured from the beam centre, of a point $(x, y, z)$ ($z = 0$ on the ground) seen from the platform at absolute slow time $\eta'$, in the same frame as the footprint (10). It is the exact form used so that the Beam pattern card and the echo agree. The beam weight of the point is the pattern evaluated at these two angles.
 
 Source: to be found (the project's exact form; the handout's (5.30), $\theta = \arctan(V_r(\eta - \eta_c)/R_0)$, is its small-angle form (30), per the old spec).
 

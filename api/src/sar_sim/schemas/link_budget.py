@@ -1,10 +1,10 @@
 """Request and response models of the link budget stage and its hardware parameters."""
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from sar_sim.core.scenario import Antenna, Chirp, Hardware, Platform
+from sar_sim.core.scenario import Antenna, Chirp, Hardware, Platform, Trajectory
 
 Radiometry = Literal["normalized", "radar_equation"]
 
@@ -13,7 +13,10 @@ class LinkBudgetParams(BaseModel, frozen=True):
     """Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).
 
     ``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;
-    ``chirp.sampling_rate`` is not used.
+    ``chirp.sampling_rate`` is not used. ``trajectory`` is the platform path: None (and the
+    straight kind, mapped to None) is the straight track and is left out of the JSON, so the
+    straight request keeps its cache key (R-API-29); a curved one sets the reference range and the
+    pulses of the arc (R-LNK-37).
     """
 
     platform: Platform
@@ -21,6 +24,21 @@ class LinkBudgetParams(BaseModel, frozen=True):
     chirp: Chirp
     hardware: Hardware = Field(default_factory=Hardware)
     rcs: float = Field(1.0, gt=0, le=1e6, allow_inf_nan=False)  # reference target, m^2
+    trajectory: Trajectory | None = None
+
+    @field_validator("trajectory", mode="after")
+    @classmethod
+    def _straight_is_none(cls, value: Trajectory | None) -> Trajectory | None:
+        """Map the straight kind to None, so both spellings give one request and one key."""
+        return None if value is not None and not value.is_curved() else value
+
+    @model_serializer(mode="wrap")
+    def _drop_defaults(self, handler: Any) -> dict[str, Any]:
+        """Leave out ``trajectory`` while None."""
+        data = handler(self)
+        if data.get("trajectory") is None:
+            data.pop("trajectory", None)
+        return data
 
 
 class LinkBudgetLatexOut(BaseModel):

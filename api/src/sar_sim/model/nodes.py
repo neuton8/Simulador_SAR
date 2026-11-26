@@ -28,6 +28,7 @@ from sar_sim.model.lanes import (
     SQUINT_OFF,
     SQUINT_ON,
     TAYLOR_WINDOW,
+    TRAJECTORY_HELICAL,
 )
 from sar_sim.model.types import Edge, Node, input_node, primitive_node, step_node
 
@@ -308,6 +309,37 @@ INPUT_NODES: tuple[Node, ...] = (
         r"Width $\alpha\,\mathrm{IRW}$ of the main-lobe region of the 2D ISLRs.",
         stage="point_target_analysis_2d",
         node_id="input.main_lobe_factor_2d",
+    ),
+    input_node(
+        "radius",
+        "Track radius",
+        "Scene",
+        34,
+        r"Ground radius $r_c$ of the circular or helical track around the scene centre.",
+        node_id="input.trajectory_radius",
+        notes=("flat_earth",),
+    ),
+    input_node(
+        "start_angle",
+        "Start angle",
+        "Scene",
+        35,
+        r"Track angle $\varphi_0$ of the platform at the first pulse.",
+    ),
+    input_node(
+        "arc_span",
+        "Arc span",
+        "Scene",
+        36,
+        r"Angle $\Delta\varphi$ of the track that is recorded; it may exceed $2\pi$ on a helix.",
+    ),
+    input_node(
+        "pitch",
+        "Pitch",
+        "Scene",
+        37,
+        r"Climb $P$ of the helix per turn.",
+        branch=TRAJECTORY_HELICAL,
     ),
 )
 
@@ -849,6 +881,93 @@ GEOMETRY_NODES: tuple[Node, ...] = (
         25,
         r"Azimuth angle from the beam centre that a Doppler frequency comes from.",
     ),
+    primitive_node(
+        "track_angle",
+        "Track angle",
+        "geometry",
+        26,
+        (
+            r"Angle $\varphi$ of the platform around the scene centre, growing at "
+            r"$\omega = V_r / r_c$."
+        ),
+        notes=("flat_earth",),
+    ),
+    primitive_node(
+        "track_altitude",
+        "Track altitude",
+        "geometry",
+        27,
+        r"Altitude $h(\eta) = H + v_z\eta$ of the platform; $v_z = 0$ on a circle.",
+    ),
+    primitive_node(
+        "helix_climb_rate",
+        "Helix climb rate",
+        "geometry",
+        28,
+        r"Vertical speed $v_z = P\omega / 2\pi$ that climbs one pitch $P$ per turn.",
+        branch=TRAJECTORY_HELICAL,
+    ),
+    primitive_node(
+        "platform_track",
+        "Platform track",
+        "geometry",
+        29,
+        r"Position $\mathbf{p}(\eta)$ of the platform on the circle or helix around $(0, G)$.",
+        notes=("flat_earth",),
+    ),
+    primitive_node(
+        "arc_pulse_count",
+        "Arc pulse count",
+        "geometry",
+        30,
+        (
+            r"Pulses $N = \lfloor T_{arc}\,\mathrm{PRF}\rfloor + 1$ fired while the platform "
+            r"flies the arc."
+        ),
+    ),
+    primitive_node(
+        "range_from_track",
+        "Range from track",
+        "geometry",
+        31,
+        r"Range $R(\eta)$ from each platform position to a target, which may be raised.",
+        notes=("flat_earth",),
+    ),
+    primitive_node(
+        "boresight",
+        "Boresight",
+        "geometry",
+        32,
+        r"Unit vector $\hat{\mathbf{u}}$ from the platform to the scene centre, the beam axis.",
+    ),
+    primitive_node(
+        "depression_angle",
+        "Depression angle",
+        "geometry",
+        33,
+        r"Angle $\psi = \arctan(h / r_c)$ of the beam axis below the horizon.",
+    ),
+    primitive_node(
+        "centre_range",
+        "Centre range",
+        "geometry",
+        34,
+        r"Slant range $R_c = \sqrt{r_c^2 + h^2}$ from the platform to the scene centre.",
+    ),
+    primitive_node(
+        "placement_radius",
+        "Placement radius",
+        "geometry",
+        35,
+        r"Radius $\rho_{fp}$ of the disc around the centre that stays inside both beamwidths.",
+    ),
+    primitive_node(
+        "disc_doppler_bandwidth",
+        "Disc Doppler bandwidth",
+        "geometry",
+        36,
+        r"Doppler bandwidth $B_D$ of the placement disc, to compare with the PRF.",
+    ),
 )
 
 RADIOMETRY_NODES: tuple[Node, ...] = (
@@ -1130,6 +1249,16 @@ ECHO_NODES: tuple[Node, ...] = (
         6,
         r"Filters the pulses in slow time and keeps every $k$-th one.",
         branch=PRESUM_ON,
+    ),
+    primitive_node(
+        "steered_beam_angles",
+        "Steered beam angles",
+        "echo",
+        7,
+        (
+            r"Azimuth and elevation angles $(\theta_{az}, \theta_{el})$ of a target from the "
+            r"beam axis steered at the scene centre."
+        ),
     ),
 )
 
@@ -2150,4 +2279,54 @@ EDGES: tuple[Edge, ...] = (
     Edge("peak_index", "noise_floor", r"n_p \pm 64"),
     Edge("peak_magnitude", "measured_image_snr", r"|h_p|^2"),
     Edge("noise_floor", "measured_image_snr", r"\hat{N}"),
+    # Curved trajectories
+    Edge("input.velocity", "track_angle", r"V_r"),
+    Edge("input.trajectory_radius", "track_angle", r"r_c"),
+    Edge("input.start_angle", "track_angle", r"\varphi_0"),
+    Edge("sample_times", "track_angle", r"\eta'_n"),
+    Edge("input.altitude", "track_altitude", r"H"),
+    Edge("sample_times", "track_altitude", r"\eta'_n"),
+    Edge("helix_climb_rate", "track_altitude", r"v_z", branches=(TRAJECTORY_HELICAL,)),
+    Edge("input.pitch", "helix_climb_rate", r"P"),
+    Edge("input.velocity", "helix_climb_rate", r"V_r"),
+    Edge("input.trajectory_radius", "helix_climb_rate", r"r_c"),
+    Edge("track_angle", "platform_track", r"\varphi"),
+    Edge("track_altitude", "platform_track", r"h"),
+    Edge("input.trajectory_radius", "platform_track", r"r_c,\ G"),
+    Edge("input.arc_span", "arc_pulse_count", r"\Delta\varphi"),
+    Edge("input.velocity", "arc_pulse_count", r"V_r"),
+    Edge("input.trajectory_radius", "arc_pulse_count", r"r_c"),
+    Edge("input.prf", "arc_pulse_count", r"\mathrm{PRF}"),
+    Edge("arc_pulse_count", "sample_times", r"N"),
+    Edge("arc_pulse_count", "image_snr", r"N_a"),
+    Edge("platform_track", "range_from_track", r"\mathbf{p}(\eta)"),
+    Edge("target_position", "range_from_track", r"\mathbf{T}"),
+    Edge("range_from_track", "point_target_echo", r"R(\eta)"),
+    Edge("range_from_track", "received_power", r"R(\eta)"),
+    Edge("range_from_track", "two_way_atmospheric_loss", r"R(\eta)"),
+    Edge("range_from_track", "range_gate", r"R_{min},\ R_{max}"),
+    Edge("range_from_track", "pulse_support", r"R(\eta)"),
+    Edge("platform_track", "boresight", r"\mathbf{p}(\eta)"),
+    Edge("input.trajectory_radius", "boresight", r"\mathbf{C} = (0, G, 0)"),
+    Edge("input.trajectory_radius", "depression_angle", r"r_c"),
+    Edge("input.altitude", "depression_angle", r"h"),
+    Edge("input.trajectory_radius", "centre_range", r"r_c"),
+    Edge("input.altitude", "centre_range", r"h"),
+    Edge("centre_range", "received_power", r"R_c"),
+    Edge("centre_range", "two_way_atmospheric_loss", r"R_c"),
+    Edge("boresight", "steered_beam_angles", r"\hat{\mathbf{u}}"),
+    Edge("platform_track", "steered_beam_angles", r"\mathbf{p}(\eta)"),
+    Edge("track_angle", "steered_beam_angles", r"\varphi"),
+    Edge("target_position", "steered_beam_angles", r"\mathbf{T}"),
+    Edge("steered_beam_angles", "sinc_beam_pattern", r"\theta_{az},\ \theta_{el}"),
+    Edge("steered_beam_angles", "array_beam_pattern", r"\theta_{az},\ \theta_{el}"),
+    Edge("centre_range", "placement_radius", r"R_c"),
+    Edge("depression_angle", "placement_radius", r"\psi"),
+    Edge("beamwidth", "placement_radius", r"\theta_{3dB,az},\ \theta_{3dB,el}"),
+    Edge("input.velocity", "disc_doppler_bandwidth", r"V_r"),
+    Edge("input.trajectory_radius", "disc_doppler_bandwidth", r"r_c"),
+    Edge("placement_radius", "disc_doppler_bandwidth", r"\rho_{fp}"),
+    Edge("depression_angle", "disc_doppler_bandwidth", r"\psi"),
+    Edge("wavelength", "disc_doppler_bandwidth", r"\lambda"),
+    Edge("disc_doppler_bandwidth", "azimuth_oversampling", r"B_D"),
 )

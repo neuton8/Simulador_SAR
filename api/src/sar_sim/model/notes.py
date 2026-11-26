@@ -31,10 +31,12 @@ NOTES: tuple[Note, ...] = (
         "assumption",
         "Flat earth and straight track",
         (
-            r"The ground is the plane $z = 0$ and the platform flies a straight line at constant "
-            r"$H$ and $V_r$, so the range history is the exact hyperbola "
-            r"$R(\eta) = \sqrt{R_0^2 + V_r^2\eta^2}$ and a target's elevation angle never "
-            r"changes. Earth curvature is not modelled."
+            r"Flat Earth; straight, circular or helical track. The ground is the plane $z = 0$. "
+            r"On the straight track the platform flies a line at constant $H$ and $V_r$, so the "
+            r"range history is the exact hyperbola $R(\eta) = \sqrt{R_0^2 + V_r^2\eta^2}$ and a "
+            r"target's elevation angle never changes. On a circular or helical track the platform "
+            r"circles the scene centre at the ground radius $r_c$ and the range is the distance "
+            r"from the track to the target. Earth curvature is not modelled."
         ),
     ),
     Note(

@@ -159,17 +159,30 @@ EXPECTED_PRIMITIVES = {
     "near_range_sample_index",
     "squint_from_doppler_centroid",
     "look_angle_from_range",
+    "track_angle",
+    "track_altitude",
+    "helix_climb_rate",
+    "platform_track",
+    "arc_pulse_count",
+    "range_from_track",
+    "boresight",
+    "depression_angle",
+    "centre_range",
+    "steered_beam_angles",
+    "track_doppler",
+    "placement_radius",
+    "disc_doppler_bandwidth",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 49
+    assert len(MODULES) == 50
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 145
+    assert len(EXPECTED_PRIMITIVES) == 158
 
 
 def test_stage_names():
@@ -269,11 +282,24 @@ CITED_PRIMITIVES = {
     "point_target_echo",
     "range_cell_migration",
     "backprojection_sum",
+    "track_angle",
+    "track_altitude",
+    "helix_climb_rate",
+    "platform_track",
+    "arc_pulse_count",
+    "range_from_track",
+    "boresight",
+    "depression_angle",
+    "centre_range",
+    "steered_beam_angles",
+    "track_doppler",
+    "placement_radius",
+    "disc_doppler_bandwidth",
 }
 
 
 def test_references_cited():
     load_catalog()
     assert {m.name for m in list_primitives() if m.reference} == CITED_PRIMITIVES
-    assert len(CITED_PRIMITIVES) == 23
+    assert len(CITED_PRIMITIVES) == 36
     assert get_primitive("range_equation").reference == "Handout eq. (5.8)"

@@ -20,6 +20,7 @@ from sar_sim.core.scenario import (
     Hardware,
     Platform,
     PointTarget,
+    Trajectory,
 )
 
 PLATFORM = {
@@ -169,6 +170,25 @@ class TestPointTarget:
     def test_zero_amplitude(self):
         with pytest.raises(ValidationError):
             _validate(PointTarget, {"along_track": 0, "cross_track": 0, "amplitude": 0})
+
+
+class TestTrajectory:
+    """R-RAW-60: a helix needs its pitch, a circle takes none."""
+
+    def test_helical_without_pitch(self):
+        with pytest.raises(ValueError):
+            Trajectory(kind="helical", pitch=None)
+
+    def test_circular_with_pitch(self):
+        with pytest.raises(ValueError):
+            Trajectory(kind="circular", pitch=20.0)
+
+    def test_helical_with_pitch(self):
+        trajectory = Trajectory(kind="helical", pitch=20.0)
+        assert (trajectory.kind, trajectory.pitch) == ("helical", 20.0)
+
+    def test_default_is_straight(self):
+        assert Trajectory().kind == "straight"
 
 
 def test_groups_are_frozen():

@@ -214,6 +214,7 @@ class _GroupGeometry:
     produces=Domains(None, None),
     scenario=("platform", "antenna", "targets"),
     chunk="matrix",
+    straight_track=True,
 )
 @stage(
     name="backprojection",

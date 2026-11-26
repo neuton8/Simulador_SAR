@@ -505,6 +505,7 @@ class TestGraphErrors:
         assert _run(CHAIN, far).status_code == 422
 
     def test_too_many_targets(self):
+        # R-RAW-17: more than 16 targets -> 422
         many = {**SCENARIO, "targets": [{"along_track": 0.0, "cross_track": 0.0}] * 17}
         assert _run(CHAIN, many).status_code == 422
 

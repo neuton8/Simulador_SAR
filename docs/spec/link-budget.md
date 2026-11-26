@@ -61,6 +61,10 @@ The two radiometries of the raw data, the radar equation, the receiver noise pow
 - **R-LNK-35** WHERE the amplitude model is normalized THE SYSTEM SHALL hide the receiver-noise line.
 - **R-LNK-36** THE SYSTEM SHALL offer on the card a step-by-step "?" of the budget.
 
+### Curved trajectories
+- **R-LNK-37** WHERE the trajectory is curved THE SYSTEM SHALL compute the link budget of the reference target at the slant range `R_c` of docs/theory/curved-trajectories.md eq. (8), at the middle of the arc for a helix, and take the azimuth gain `N_a` as the number of pulses of the arc.
+- **R-LNK-38** WHERE the trajectory is curved THE SYSTEM SHALL compute each target's received power, `SNR_in` and image SNR at its range and two-way beam weight at the middle pulse of the arc.
+
 ## Assumptions
 
 - The homogeneous atmosphere overestimates satellite paths; it is to be revisited with the satellite scene.

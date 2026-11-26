@@ -26,4 +26,8 @@ def test_every_used_primitive_is_placed_or_pending():
 
 
 def test_unused_primitives():
-    assert unused_primitives() == ["inverse_fourier_transform", "separable_islr_2d"]
+    assert unused_primitives() == [
+        "inverse_fourier_transform",
+        "separable_islr_2d",
+        "track_doppler",
+    ]

@@ -40,7 +40,7 @@ def test_structure():
         "#### Range FFT",
         "use in stage `range_fft`",
         "Used by a stage but not yet in the graph (8): `hyperbolic_azimuth_replica`,",
-        "4 ok, 0 issue, 172 unreviewed, of 176 nodes.",
+        "4 ok, 0 issue, 188 unreviewed, of 192 nodes.",
         "[Azimuth presum: k = 1; Receiver noise: Off]",
         "`separable_islr_2d`",
     ):

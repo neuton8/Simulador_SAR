@@ -17,6 +17,12 @@ CHUNK_AXES: tuple[str, ...] = ("rows", "columns", "whole", "matrix")
 
 F = TypeVar("F", bound=Callable[..., Any])
 
+STRAIGHT_TRACK_WARNING = (
+    "Assumes a straight track; on a circular or helical trajectory the result shows the model "
+    "mismatch."
+)
+WARNING_FILE = "warning.txt"  # beside the views of a stored node: its straight-track warning
+
 
 @dataclass(frozen=True)
 class Domains:
@@ -99,6 +105,7 @@ class BlockMeta:
     scenario: tuple[str, ...]  # scenario_groups() keys and run settings passed as keyword arguments
     chunk: ChunkAxis  # how a background job may split the input (see ``block``)
     function: Callable[..., Any] = field(repr=False, compare=False)  # may return a report
+    straight_track: bool = False  # the block assumes a straight track (warns on a curved one)
 
     @property
     def sink(self) -> bool:
@@ -119,6 +126,7 @@ def block(
     scenario: Sequence[str] = (),
     chunk: ChunkAxis = "whole",
     stage: Callable[..., Any] | None = None,
+    straight_track: bool = False,
 ) -> Callable[[F], F]:
     """Register a function as a processing block and attach its metadata.
 
@@ -147,6 +155,9 @@ def block(
         its per-row or per-column values at that place (see ``row_span`` and ``col_span``).
     stage : callable or None, default None
         Registered stage whose steps explain the block; defaults to the decorated function.
+    straight_track : bool, default False
+        True when the block models a straight track: on a circular or helical trajectory it
+        still runs and its node shows ``STRAIGHT_TRACK_WARNING``.
 
     Returns
     -------
@@ -195,12 +206,19 @@ def block(
             scenario=tuple(scenario),
             chunk=chunk,
             function=fn,
+            straight_track=straight_track,
         )
         _BLOCKS[name] = meta
         fn.__block__ = meta  # type: ignore[attr-defined]
         return fn
 
     return decorator
+
+
+def track_warning(meta: BlockMeta, curved: bool) -> str | None:
+    """Warning of a node on a curved trajectory: ``STRAIGHT_TRACK_WARNING`` for a block that
+    assumes a straight track, else None (also for every block on a straight track)."""
+    return STRAIGHT_TRACK_WARNING if curved and meta.straight_track else None
 
 
 def get_block(name: str) -> BlockMeta:

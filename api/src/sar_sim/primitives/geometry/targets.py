@@ -19,12 +19,13 @@ def _check_finite(name: str, value: float) -> None:
 @primitive(
     name="target_position",
     group="geometry",
-    equation=r"\mathbf{T}_i = \left(\Delta x_i,\ G + \Delta y_i,\ 0\right)",
+    equation=r"\mathbf{T}_i = \left(\Delta x_i,\ G + \Delta y_i,\ z_i\right)",
     symbols={
         "\\mathbf{T}_i": "target position (m)",
         "\\Delta x_i": "along-track offset from the scene centre (m)",
         "\\Delta y_i": "ground-range offset from the scene centre (m)",
         "G": "ground range of the scene centre (m)",
+        "z_i": "target height above the ground plane, 0 by default (m)",
     },
     params=[
         Param("along_track_offset", unit="m", symbol="\\Delta x_i"),
@@ -33,7 +34,10 @@ def _check_finite(name: str, value: float) -> None:
     ],
 )
 def target_position(
-    along_track_offset: float, cross_track_offset: float, ground_range: float
+    along_track_offset: float,
+    cross_track_offset: float,
+    ground_range: float,
+    height: float = 0.0,
 ) -> np.ndarray:
     """Position of a point target on the ground, from offsets around the scene centre.
 
@@ -45,44 +49,48 @@ def target_position(
         Ground-range offset Delta y_i in meters, finite.
     ground_range : float
         Ground range G of the scene centre in meters, > 0.
+    height : float, default 0.0
+        Height z of the target above the ground plane in meters, finite (R-TGT-01).
 
     Returns
     -------
     numpy.ndarray
-        Shape (3,), float64: ``(x, y, z)`` in meters with z = 0.
+        Shape (3,), float64: ``(x, y, z)`` in meters with z = ``height``.
 
     Raises
     ------
     ValueError
-        If an offset is not finite, ``ground_range <= 0`` or the target would lie at
+        If an offset or the height is not finite, ``ground_range <= 0`` or the target would lie at
         ``y <= 0``.
     """
     _check_finite("along_track_offset", along_track_offset)
     _check_finite("cross_track_offset", cross_track_offset)
+    _check_finite("height", height)
     _check_positive("ground_range", ground_range)
     if ground_range + cross_track_offset <= 0:
         raise ValueError(
             f"The target ground range must be > 0, got {ground_range + cross_track_offset}."
         )
-    return np.array([along_track_offset, ground_range + cross_track_offset, 0.0])
+    return np.array([along_track_offset, ground_range + cross_track_offset, float(height)])
 
 
 @primitive(
     name="target_closest_range",
     group="geometry",
-    equation=r"R_0 = \sqrt{H^{2} + y^{2}}",
+    equation=r"R_0 = \sqrt{(H - z)^{2} + y^{2}}",
     symbols={
         "R_0": "slant range at closest approach (m)",
         "H": "platform altitude (m)",
         "y": "target ground range (m)",
+        "z": "target height above the ground plane, 0 by default (m)",
     },
     params=[
         Param("altitude", unit="m", symbol="H"),
         Param("ground_range", unit="m", symbol="y"),
     ],
 )
-def target_closest_range(altitude: float, ground_range: float) -> float:
-    """Slant range from the track to a target at the zero-Doppler time.
+def target_closest_range(altitude: float, ground_range: float, height: float = 0.0) -> float:
+    """Slant range from the track to a target at the zero-Doppler time (raw-echo.md eq. 1).
 
     Parameters
     ----------
@@ -90,6 +98,8 @@ def target_closest_range(altitude: float, ground_range: float) -> float:
         Platform altitude H in meters, > 0.
     ground_range : float
         Target ground range y in meters, > 0.
+    height : float, default 0.0
+        Target height z above the ground plane in meters, finite (R-TGT-01).
 
     Returns
     -------
@@ -99,11 +109,12 @@ def target_closest_range(altitude: float, ground_range: float) -> float:
     Raises
     ------
     ValueError
-        If ``altitude <= 0`` or ``ground_range <= 0``.
+        If ``altitude <= 0``, ``ground_range <= 0`` or ``height`` is not finite.
     """
     _check_positive("altitude", altitude)
     _check_positive("ground_range", ground_range)
-    return math.hypot(altitude, ground_range)
+    _check_finite("height", height)
+    return math.hypot(altitude - height, ground_range)
 
 
 @primitive(

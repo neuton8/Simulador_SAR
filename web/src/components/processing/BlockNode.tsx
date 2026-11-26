@@ -72,6 +72,11 @@ export function BlockNode({ id, data, selected, isConnectable }: NodeProps<Block
       >
         {data.caption}
       </p>
+      {data.warning && (
+        <p title={data.warning} className="line-clamp-1 text-[10px] text-amber-300">
+          {data.warning}
+        </p>
+      )}
       <TimingLines timing={data.timing} total={data.total} bpLine={data.bpLine} />
       {!data.isSink && <OutPort connectable={isConnectable} muted={data.inGroup} />}
       <DropZone nodeId={id} drop={data.drop} connectable={isConnectable} />

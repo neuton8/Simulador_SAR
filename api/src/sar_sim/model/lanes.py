@@ -39,6 +39,17 @@ REFERENCE_OPTIONS: tuple[BranchOption, ...] = (
 
 BRANCHES: tuple[Branch, ...] = (
     Branch(
+        "trajectory",
+        "Trajectory",
+        "raw_data_source",
+        "trajectory_kind",
+        (
+            BranchOption("straight", "Straight"),
+            BranchOption("circular", "Circular"),
+            BranchOption("helical", "Helical"),
+        ),
+    ),
+    Branch(
         "antenna",
         "Antenna model",
         "raw_data_source",
@@ -102,6 +113,7 @@ BRANCHES: tuple[Branch, ...] = (
     ),
 )
 
+TRAJECTORY_HELICAL = BranchTag("trajectory", "helical")
 IDEAL = BranchTag("antenna", "ideal")
 ARRAY = BranchTag("antenna", "array")
 NORMALIZED = BranchTag("radiometry", "normalized")

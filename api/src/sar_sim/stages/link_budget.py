@@ -17,6 +17,7 @@ from sar_sim.core.scenario import (
     Chirp,
     Hardware,
     Platform,
+    Trajectory,
 )
 from sar_sim.primitives.echo.antenna import antenna_directivity, antenna_planes
 from sar_sim.primitives.echo.array import aperture_directivity
@@ -34,7 +35,10 @@ from sar_sim.primitives.geometry.acquisition import (
     wavelength,
 )
 from sar_sim.primitives.geometry.azimuth import azimuth_samples, exposure_time
+from sar_sim.primitives.geometry.trajectory import arc_pulse_count, centre_range
 from sar_sim.primitives.signal.parameters import bandwidth, time_bandwidth_product
+
+TWO_PI = 2 * math.pi
 
 RADIOMETRIES: tuple[str, ...] = ("normalized", "radar_equation")
 
@@ -132,12 +136,14 @@ class LinkBudget:
         field_param(Chirp, "chirp_rate"),
         *params_of(Hardware),
         Param("rcs", unit="m^2", symbol="\\sigma", description="reference target RCS"),
+        Param("trajectory", unit="", description="platform path; None is the straight track"),
     ],
     primitives=[
         wavelength,
         aperture_directivity,
         closest_approach_range,
         beam_center_range,
+        centre_range,
         two_way_atmospheric_loss,
         received_power,
         system_noise_temperature,
@@ -147,6 +153,7 @@ class LinkBudget:
         time_bandwidth_product,
         exposure_time,
         azimuth_samples,
+        arc_pulse_count,
         image_snr,
     ],
     steps=LINK_BUDGET_STEPS,
@@ -170,6 +177,7 @@ def link_budget(
     rcs: float = 1.0,
     beam_pattern: str = "sinc2",
     array: Mapping[str, Any] | None = None,
+    trajectory: Trajectory | None = None,
 ) -> LinkBudget:
     """Link budget of a reference target at the scene centre, at its beam-centre crossing.
 
@@ -218,6 +226,12 @@ def link_budget(
     array : mapping, optional
         ``{"azimuth": plane, "elevation": plane}`` of the phased array, required when
         ``beam_pattern`` is ``"array"`` (each plane as in ``plane_beam``).
+    trajectory : Trajectory or None, default None
+        The platform path. On a circular or helical one the beam is steered at the scene centre,
+        so the reference range is the slant range ``R_c`` from the track's mean height (the
+        altitude plus half the helix climb) to the centre (``closest_range`` is the same), the
+        look angle and squint are not used, and ``N_a`` is the pulse count of the arc, whose
+        duration is the exposure time (R-LNK-37).
 
     Returns
     -------
@@ -233,8 +247,13 @@ def link_budget(
     lam = wavelength(carrier_frequency)
     az, el = antenna_planes(beam_pattern, lam, antenna_length, antenna_height, array)
     gain = antenna_directivity(az, el)
-    r0 = closest_approach_range(altitude, look_angle)
-    rc = beam_center_range(r0, squint)
+    curved = trajectory is not None and trajectory.is_curved()
+    if trajectory is not None and curved:
+        climb = 0.0 if trajectory.pitch is None else trajectory.pitch * trajectory.arc_span / TWO_PI
+        r0 = rc = float(centre_range(trajectory.radius, altitude + climb / 2))
+    else:
+        r0 = closest_approach_range(altitude, look_angle)
+        rc = beam_center_range(r0, squint)
     l_s = 10 ** (system_loss / 10)
     l_atm = two_way_atmospheric_loss(atmospheric_attenuation, rc)
     p_r = received_power(transmit_power, 10 ** (gain / 10), lam, rcs, rc, l_s, l_atm)
@@ -243,8 +262,12 @@ def link_budget(
     n = thermal_noise_power(t_sys, b)
     snr = pulse_snr(p_r, n)
     tbp = time_bandwidth_product(pulse_duration, chirp_rate)
-    t_a = exposure_time(lam, rc, az.equivalent_length, velocity, squint)
-    n_a = azimuth_samples(t_a, prf)
+    if trajectory is not None and curved:
+        t_a = trajectory.arc_span * trajectory.radius / velocity
+        n_a = arc_pulse_count(trajectory.arc_span, velocity, trajectory.radius, prf)
+    else:
+        t_a = exposure_time(lam, rc, az.equivalent_length, velocity, squint)
+        n_a = azimuth_samples(t_a, prf)
     return LinkBudget(
         wavelength=lam,
         gain=gain,

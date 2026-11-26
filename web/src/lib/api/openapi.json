@@ -1914,7 +1914,7 @@
         "type": "object"
       },
       "LinkBudgetParams": {
-        "description": "Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).\n\n``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;\n``chirp.sampling_rate`` is not used.",
+        "description": "Parameters of the ``link_budget`` stage: the groups and the reference RCS (SI, rad).\n\n``hardware`` defaults to the ``DEFAULT_*`` values of ``core/scenario.py``;\n``chirp.sampling_rate`` is not used. ``trajectory`` is the platform path: None (and the\nstraight kind, mapped to None) is the straight track and is left out of the JSON, so the\nstraight request keeps its cache key (R-API-29); a curved one sets the reference range and the\npulses of the arc (R-LNK-37).",
         "properties": {
           "antenna": {
             "$ref": "#/components/schemas/Antenna"
@@ -1934,6 +1934,16 @@
             "maximum": 1000000.0,
             "title": "Rcs",
             "type": "number"
+          },
+          "trajectory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trajectory"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2483,6 +2493,17 @@
                 "type": "null"
               }
             ]
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
           }
         },
         "required": [
@@ -2978,6 +2999,13 @@
             "maximum": 100000.0,
             "minimum": -100000.0,
             "title": "Cross Track",
+            "type": "number"
+          },
+          "height": {
+            "default": 0.0,
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Height",
             "type": "number"
           },
           "rcs": {
@@ -3764,16 +3792,41 @@
         "description": "Size of the raw data matrix, the flight and each target's illumination. Lengths in m.",
         "properties": {
           "auto_flight_start": {
-            "title": "Auto Flight Start",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Flight Start"
           },
           "auto_flight_stop": {
-            "title": "Auto Flight Stop",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Flight Stop"
           },
           "background_limit": {
             "title": "Background Limit",
             "type": "integer"
+          },
+          "doppler_bandwidth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doppler Bandwidth"
           },
           "first_pulse": {
             "title": "First Pulse",
@@ -3784,12 +3837,26 @@
             "type": "integer"
           },
           "flight_start": {
-            "title": "Flight Start",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Start"
           },
           "flight_stop": {
-            "title": "Flight Stop",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Stop"
           },
           "num_pulses": {
             "title": "Num Pulses",
@@ -3798,6 +3865,28 @@
           "num_samples": {
             "title": "Num Samples",
             "type": "integer"
+          },
+          "placement_radius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement Radius"
+          },
+          "prf_below_doppler_bandwidth": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prf Below Doppler Bandwidth"
           },
           "sample_limit": {
             "title": "Sample Limit",
@@ -3876,7 +3965,7 @@
         "type": "object"
       },
       "RawDataParams": {
-        "description": "Scenario of the raw data stages, grouped as the workspaces set it (SI units, angles in rad).\n\n``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.\n``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with\n``hardware`` (``radar_equation``).",
+        "description": "Scenario of the raw data stages, grouped as the workspaces set it (SI units, angles in rad).\n\n``flight`` is the platform interval recorded; None (Auto) covers every target's main lobe.\n``radiometry`` picks the unitless amplitude (``normalized``) or the radar equation with\n``hardware`` (``radar_equation``). ``trajectory`` is the platform path; None (and the straight\nkind, mapped to None) is the straight track along x. A straight scenario dumps without the\n``trajectory`` key and its targets without ``height`` while it is 0, so its JSON (the cache\nkey) is the one from before curved tracks (R-API-29).",
         "properties": {
           "antenna": {
             "$ref": "#/components/schemas/Antenna"
@@ -3917,6 +4006,16 @@
             "minItems": 1,
             "title": "Targets",
             "type": "array"
+          },
+          "trajectory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trajectory"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3944,8 +4043,15 @@
             "type": "number"
           },
           "beam_center_time": {
-            "title": "Beam Center Time",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beam Center Time"
           },
           "closest_range": {
             "title": "Closest Range",
@@ -3968,12 +4074,26 @@
             "type": "number"
           },
           "illumination_end": {
-            "title": "Illumination End",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illumination End"
           },
           "illumination_start": {
-            "title": "Illumination Start",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illumination Start"
           },
           "image_snr": {
             "anyOf": [
@@ -4013,8 +4133,15 @@
             "title": "Snr In"
           },
           "zero_doppler_time": {
-            "title": "Zero Doppler Time",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Doppler Time"
           }
         },
         "required": [
@@ -5034,6 +5161,57 @@
           "expected_range"
         ],
         "title": "TargetQualityOut",
+        "type": "object"
+      },
+      "Trajectory": {
+        "description": "Platform path around the scene centre (0, G); curved tracks steer the beam at the centre.",
+        "properties": {
+          "arc_span": {
+            "default": 6.283185307179586,
+            "exclusiveMinimum": 0.0,
+            "maximum": 62.83185307179586,
+            "title": "Arc Span",
+            "type": "number"
+          },
+          "kind": {
+            "default": "straight",
+            "enum": [
+              "straight",
+              "circular",
+              "helical"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pitch"
+          },
+          "radius": {
+            "default": 300.0,
+            "maximum": 1000000.0,
+            "minimum": 10.0,
+            "title": "Radius",
+            "type": "number"
+          },
+          "start_angle": {
+            "default": 0.0,
+            "maximum": 6.283185307179586,
+            "minimum": -6.283185307179586,
+            "title": "Start Angle",
+            "type": "number"
+          }
+        },
+        "title": "Trajectory",
         "type": "object"
       },
       "ValidationError": {

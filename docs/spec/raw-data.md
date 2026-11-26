@@ -7,7 +7,7 @@ The Raw data source block: the echo model, the pulse and range-sample grids, the
 ### Matrix and echo model
 
 - **R-RAW-01** THE SYSTEM SHALL simulate the demodulated baseband echo `s_0(tau, eta)` of the point targets over one flight as a complex64 matrix whose rows are pulses (slow time) and whose columns are range samples (fast time).
-- **R-RAW-02** THE SYSTEM SHALL model a flat Earth, a straight track and one squint for all targets.
+- **R-RAW-02** WHERE the trajectory is straight or absent THE SYSTEM SHALL model a flat Earth, a straight track and one squint for all targets.
 - **R-RAW-03** THE SYSTEM SHALL simulate stop-and-go: the platform moves between pulses and is frozen during each round trip.
 - **R-RAW-04** THE SYSTEM SHALL give each target the closest-approach range `R_0` of docs/theory/raw-echo.md eq. (1).
 - **R-RAW-05** THE SYSTEM SHALL give each target the zero-Doppler time `eta_ca` of docs/theory/raw-echo.md eq. (2), in absolute time with `eta' = 0` at `x = 0`.
@@ -28,7 +28,7 @@ The Raw data source block: the echo model, the pulse and range-sample grids, the
 
 ### Limits
 
-- **R-RAW-17** IF a target lies outside the footprint's near or far ground range, a target is illuminated by no pulse, the echoes span more range samples than the receive window holds (`N_max`) or there are more than 16 targets THEN THE SYSTEM SHALL return 422.
+- **R-RAW-17** IF a target is illuminated by no pulse, the echoes span more range samples than the receive window holds (`N_max`) or there are more than 16 targets THEN THE SYSTEM SHALL return 422.
 - **R-RAW-18** IF a flight has no `start` or no `stop`, has `flight_stop <= flight_start`, holds no pulse, or leaves a target with no lit pulse inside it THEN THE SYSTEM SHALL return 422.
 - **R-RAW-19** THE SYSTEM SHALL apply the live cap and the background cap (R-BG) to the matrix that the Raw data block outputs, after the optional presum.
 - **R-RAW-20** IF the matrix the Raw data block outputs is over the cap THEN THE SYSTEM SHALL return 422 with an error that names the smallest presum factor that fits.
@@ -59,7 +59,7 @@ The Raw data source block: the echo model, the pulse and range-sample grids, the
 
 - **R-RAW-40** THE SYSTEM SHALL take the presum factor `k` of the Raw data block from 1 to 16, with default 1, and never choose it automatically.
 - **R-RAW-41** WHERE `k` is above 1 THE SYSTEM SHALL simulate the pulses in chunks of about 2^22 samples and never store the full-rate matrix.
-- **R-RAW-42** WHERE `k` is above 1 THE SYSTEM SHALL low-pass filter the pulses in slow time around `f_etac` with the Kaiser-windowed sinc of docs/theory/azimuth-presum.md eq. (1): `2Dk + 1` taps, `D` = 16, `beta` = 8, unit gain at `f_etac` and cut-off `PRF/(2k)`, and apply it as in docs/theory/azimuth-presum.md eq. (3).
+- **R-RAW-42** WHERE `k` is above 1 THE SYSTEM SHALL low-pass filter the pulses in slow time around `f_etac` (0 Hz on a curved trajectory) with the Kaiser-windowed sinc of docs/theory/azimuth-presum.md eq. (1): `2Dk + 1` taps, `D` = 16, `beta` = 8, unit gain at `f_etac` and cut-off `PRF/(2k)`, and apply it as in docs/theory/azimuth-presum.md eq. (3).
 - **R-RAW-43** THE SYSTEM SHALL keep the filter response within 1e-4 of 1 up to `0.8 PRF/(2k)` from `f_etac`, at -6 dB at `PRF/(2k)` and below -80 dB from `1.3 PRF/(2k)`, as in docs/theory/azimuth-presum.md eq. (1).
 - **R-RAW-44** WHERE `k` is above 1 THE SYSTEM SHALL keep the pulses `kq` of docs/theory/azimuth-presum.md eq. (2), with `q` from `ceil(n_0/k)`.
 - **R-RAW-45** WHERE `k` is above 1 THE SYSTEM SHALL output the matrix at the rate `PRF/k` of docs/theory/azimuth-presum.md eq. (4).
@@ -77,6 +77,20 @@ The Raw data source block: the echo model, the pulse and range-sample grids, the
 - **R-RAW-51** THE SYSTEM SHALL show in the node's details a Receiver noise line with the distribution, `N` and the seed.
 - **R-RAW-52** THE SYSTEM SHALL list in the node's details each target's ground range, `R_0`, `eta_ca`, `eta_c`, elevation weight, main-lobe interval (platform x) and aperture fraction.
 - **R-RAW-53** THE SYSTEM SHALL show in the node's details the raw grid `Na x Nr`, the PRF, the PRF after the presum, the sampling rate, the number of targets and the beam pattern.
+
+### Curved trajectories
+- **R-RAW-54** WHERE the trajectory is `circular` or `helical` THE SYSTEM SHALL place the platform at pulse n at the position of docs/theory/curved-trajectories.md eq. (2), with the track angle of docs/theory/curved-trajectories.md eq. (1) and the altitude of docs/theory/curved-trajectories.md eq. (3), around the scene centre (0, G).
+- **R-RAW-55** WHERE the trajectory is `helical` THE SYSTEM SHALL climb at the vertical speed of docs/theory/curved-trajectories.md eq. (4) from the pitch `P` (m per turn).
+- **R-RAW-56** WHERE the trajectory is curved THE SYSTEM SHALL fire the pulses `n/PRF` of docs/theory/curved-trajectories.md eq. (5) over the arc span and simulate every target on every pulse.
+- **R-RAW-57** WHERE the trajectory is curved THE SYSTEM SHALL evaluate the range history of each target as in docs/theory/curved-trajectories.md eq. (6), including its height `z`.
+- **R-RAW-58** WHERE the trajectory is curved THE SYSTEM SHALL steer the beam at the scene centre as in docs/theory/curved-trajectories.md eq. (7) and weight each pulse of a target by the two-way pattern at the beam angles of docs/theory/curved-trajectories.md eq. (9).
+- **R-RAW-59** IF the trajectory is curved and a target lies farther from the scene centre than the placement radius of docs/theory/curved-trajectories.md eq. (19) THEN THE SYSTEM SHALL return 422 with a message that names the placement radius in m.
+- **R-RAW-60** IF a trajectory has a radius outside [10, 1e6] m, a start angle outside [-2π, 2π] rad, an arc span outside (0, 20π] rad, a pitch outside (0, 1e4] m, a pitch with a kind other than `helical`, or the kind `helical` without a pitch THEN THE SYSTEM SHALL return 422.
+- **R-RAW-61** IF a target's height `z` satisfies |z| ≥ h − 10 m for the platform altitude h of any pulse THEN THE SYSTEM SHALL return 422.
+- **R-RAW-62** WHERE the trajectory is curved THE SYSTEM SHALL return from `raw_data_grid` the placement radius of docs/theory/curved-trajectories.md eq. (19) in m and the Doppler bandwidth of docs/theory/curved-trajectories.md eq. (20) in Hz, and null for both on a straight track.
+- **R-RAW-63** WHERE the trajectory is curved THE SYSTEM SHALL return `prf_below_doppler_bandwidth` true when the PRF is below the Doppler bandwidth of docs/theory/curved-trajectories.md eq. (20) and false otherwise, and null on a straight track.
+- **R-RAW-64** WHERE the trajectory is curved THE SYSTEM SHALL ignore the flight interval and return null for `flight_start`, `flight_stop`, `auto_flight_start`, `auto_flight_stop` and each target's `zero_doppler_time`, `beam_center_time`, `illumination_start` and `illumination_end`, with `aperture_fraction` 1 and `closest_range` the smallest range over the arc.
+- **R-RAW-65** IF the trajectory is straight and a target lies outside the footprint's near or far ground range THEN THE SYSTEM SHALL return 422.
 
 ## Assumptions
 

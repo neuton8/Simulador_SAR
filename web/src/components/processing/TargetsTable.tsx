@@ -5,6 +5,11 @@ import type { RawTargetOut } from "@/lib/api/client";
 
 const dbw = (watts: number) => (10 * Math.log10(watts)).toFixed(1);
 
+/** "—" where a geometry field is null (a curved track has no zero-Doppler time, beam-centre crossing or illumination interval). */
+const seconds = (value: number | null) => (value === null ? "—" : value.toFixed(3));
+const interval = (start: number | null, end: number | null) =>
+  start === null || end === null ? "—" : `${(start / 1e3).toFixed(3)} to ${(end / 1e3).toFixed(3)}`;
+
 /** Geometry of every simulated target (Raw data block); in the radar-equation radiometry also its σ, P_r and SNR. */
 export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
   // The run's own result says which radiometry it used.
@@ -58,11 +63,9 @@ export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
                 <td className="pr-4">{radar ? (10 * Math.log10(target.rcs)).toFixed(1) : target.amplitude}</td>
                 <td className="pr-4">{(target.ground_range / 1e3).toFixed(3)}</td>
                 <td className="pr-4">{(target.closest_range / 1e3).toFixed(3)}</td>
-                <td className="pr-4">{target.zero_doppler_time.toFixed(3)}</td>
-                <td className="pr-4">{target.beam_center_time.toFixed(3)}</td>
-                <td className="pr-4">
-                  {`${(target.illumination_start / 1e3).toFixed(3)} to ${(target.illumination_end / 1e3).toFixed(3)}`}
-                </td>
+                <td className="pr-4">{seconds(target.zero_doppler_time)}</td>
+                <td className="pr-4">{seconds(target.beam_center_time)}</td>
+                <td className="pr-4">{interval(target.illumination_start, target.illumination_end)}</td>
                 <td className="pr-4">{(target.aperture_fraction * 100).toFixed(1)}</td>
                 <td className="pr-4">{(20 * Math.log10(target.elevation_weight)).toFixed(2)}</td>
                 {radar && (

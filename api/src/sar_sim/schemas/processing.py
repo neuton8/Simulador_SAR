@@ -416,6 +416,7 @@ class NodeResultOut(BaseModel):
     view: NodeView | None = None
     analysis: PointTargetAnalysisOut | None = None
     timing: NodeTimingOut | None = None
+    warning: str | None = None  # a done node that assumes a straight track on a curved one
 
 
 class ProcessingOut(BaseModel):

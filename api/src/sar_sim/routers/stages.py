@@ -238,7 +238,8 @@ def run_antenna_design(params: AntennaDesignParams) -> AntennaDesignOut:
 
 
 def _run_link_budget(params: LinkBudgetParams) -> LinkBudgetOut:
-    r = link_budget(**flat_fields(params, drop=("sampling_rate",)))
+    fields = flat_fields(params.model_copy(update={"trajectory": None}), drop=("sampling_rate",))
+    r = link_budget(**fields | {"trajectory": params.trajectory})
     latex = link_budget_latex(
         r, params.hardware.transmit_power, params.rcs, params.hardware.antenna_temperature
     )
@@ -264,6 +265,9 @@ def _run_raw_data_grid(params: RawDataParams, limits: Limits) -> RawDataGridOut:
         flight_stop=grid.flight_stop,
         auto_flight_start=grid.auto_flight_start,
         auto_flight_stop=grid.auto_flight_stop,
+        placement_radius=grid.placement_radius,
+        doppler_bandwidth=grid.doppler_bandwidth,
+        prf_below_doppler_bandwidth=grid.prf_below_doppler_bandwidth,
         targets=simulated_targets(grid),
     )
 

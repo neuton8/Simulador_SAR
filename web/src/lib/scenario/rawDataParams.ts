@@ -27,6 +27,7 @@ export function toRawDataParams(
       cross_track: target.crossTrackM,
       amplitude: target.amplitude,
       rcs: dbsmToSquareMeters(target.rcsDbsm),
+      height: 0,
     })),
     flight: flight.auto
       ? null

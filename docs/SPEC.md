@@ -19,6 +19,7 @@ A SAR (Synthetic Aperture Radar) simulator app for teaching and research. The us
 - **Sink**: an analysis block; it returns a report, not processing data, and no block may read it.
 - **Raw data**: the demodulated baseband echo of the point targets over one flight; the canvas's one source node. _Avoid_: signal, echo matrix
 - **Flight**: the along-track interval `[x_a, x_b]` over which the platform records pulses; Auto or Manual.
+- **Trajectory**: the platform's path, `straight` (the default), `circular` or `helical` around the scene centre with the beam steered at it. _Avoid_: orbit, flight path
 - **Radiometry**: the amplitude model of the raw data, `normalized` (unitless `A_0`) or `radar_equation` (sqrt(W) at the receiver).
 - **Presum**: the azimuth low-pass filter and decimation by an integer factor `k` applied inside the Raw data block.
 - **Live cap / background cap**: the machine-derived sample limits of a run in the API process and of a background job.
@@ -33,7 +34,7 @@ A SAR (Synthetic Aperture Radar) simulator app for teaching and research. The us
 - The browser holds the scenario in `localStorage`; the API stores no scenario.
 - All quantities are SI inside the API; the UI converts engineering units at input and display.
 - The API returns PNG images and small JSON, never raw arrays.
-- Geometry is flat Earth, airborne or spaceborne platform on a straight track, point targets on the ground (`z = 0`).
+- Geometry is flat Earth; the platform flies a straight, circular or helical track; point targets sit at a height `z` above the ground plane.
 
 ## Success criteria
 

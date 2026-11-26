@@ -35,6 +35,8 @@ export type BlockNodeData = {
   total: string;
   /** Back-projection pixels, time per pixel and full-image estimate; empty when hidden. */
   bpLine: string;
+  /** The block's warning from the API (R-PRC-83); empty when none. */
+  warning: string;
 };
 export type AlgorithmNodeData = {
   title: string;
@@ -177,6 +179,7 @@ export function blockData(instance: BlockInstance, flowId: string, inGroup: bool
     timing,
     total,
     bpLine,
+    warning: good?.warning ?? "",
   };
 }
 
