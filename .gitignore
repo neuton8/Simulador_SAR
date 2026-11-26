@@ -32,3 +32,6 @@ tmp/
 # Real raw data (never in git): converted data sets and the source files
 data/
 real_data_ERS1/
+
+# Papers backing docs/theory/ (copyrighted; only TO_DOWNLOAD.md is committed)
+papers/*.pdf
