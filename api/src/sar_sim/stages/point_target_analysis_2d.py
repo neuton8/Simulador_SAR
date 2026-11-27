@@ -1,7 +1,8 @@
 """Point-target analysis block: quality of every focused point target of the scenario."""
 
+import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -32,11 +33,23 @@ from sar_sim.primitives.geometry.targets import (
     target_position,
     zero_doppler_time,
 )
+from sar_sim.primitives.geometry.trajectory import (
+    arc_pulse_count,
+    helix_climb_rate,
+    platform_track,
+    track_angle,
+)
+from sar_sim.primitives.processing.ground_backprojection import cut_directions, subaperture_mask
 from sar_sim.primitives.processing.squint import squint_corrected_position
 from sar_sim.primitives.quality.chip import (
     azimuth_demodulation,
     interpolated_chip_2d,
     peak_index,
+)
+from sar_sim.primitives.quality.ground_response import (
+    arc_cross_range_resolution,
+    arc_ground_range_resolution,
+    expected_cut,
 )
 from sar_sim.primitives.quality.metrics import (
     impulse_response_width,
@@ -51,7 +64,8 @@ from sar_sim.primitives.quality.peak import (
     peak_profile,
 )
 from sar_sim.primitives.quality.snr import measured_image_snr, noise_floor
-from sar_sim.primitives.signal.parameters import resolution_3db
+from sar_sim.primitives.signal.parameters import bandwidth, resolution_3db
+from sar_sim.primitives.signal.window import evaluate_window
 
 CURVED_TRACK_ERROR = "A curved trajectory needs Back-projection with grid = ground."
 SEARCH_RADIUS = 32  # samples searched on each side of the expected position, per axis
@@ -69,6 +83,10 @@ class TargetQuality:
     )
     expected_range: float  # R_0, or R_w on squint-corrected data (m)
     error: str | None = None  # why the target could not be analysed
+    expected_irw_azimuth: float | None = None  # m, ground images only
+    expected_irw_range: float | None = None  # m
+    expected_pslr_azimuth: float | None = None  # dB, curved ground images only
+    expected_pslr_range: float | None = None  # dB
     peak_along_track: float | None = None  # m
     peak_range: float | None = None  # m
     azimuth_error: float | None = None  # peak minus expected (m)
@@ -111,6 +129,7 @@ class PointTargetReport:
     targets: tuple[TargetQuality, ...]
     range_snr_loss: float | None = None  # dB, from the data
     azimuth_snr_loss: float | None = None  # dB, from the data
+    grid: str = "time"  # "ground" when the data have ground axes (u, v in m)
 
     @property
     def nbytes(self) -> int:
@@ -150,6 +169,22 @@ def target_cell(
     return x, r0, row, col
 
 
+def ground_cell(target: PointTarget, data: ProcessingData) -> tuple[float, float, int, int]:
+    """Expected (v, u) of a target on a ground image and its nearest cell (row, column); helper.
+
+    The target sits at its true (x, y) (z ignored): u = -g . (q - q_0), v = c . (q - q_0) of
+    docs/theory/curved-trajectories.md eq. (18), and the cell is the nearest pixel (R-PTA-53).
+    """
+    grid = data.ground_grid
+    g, c = cut_directions(grid.angle)
+    q = target_position(target.along_track, target.cross_track, grid.origin[1])[:2]
+    d = np.asarray(q, dtype=float) - np.asarray(grid.origin[:2])
+    u, v = float(-g @ d), float(c @ d)
+    row = round(float(sample_index(v, data.azimuth.first_index, data.azimuth.rate)))
+    col = round(float(sample_index(u, data.range.first_index, data.range.rate)))
+    return v, u, row, col
+
+
 def _local_noise_floor(
     image: np.ndarray, peak: tuple[int, int], others: Sequence[tuple[int, int]]
 ) -> float | None:
@@ -177,8 +212,13 @@ def _analyse_target(
     chip_size: int,
     upsample_factor: int,
     main_lobe_factor: float,
+    ground: bool = False,
 ) -> TargetQuality:
-    """Locate one target in the image and measure it."""
+    """Locate one target in the image and measure it.
+
+    With ``ground`` the data are at baseband on axes in metres (u, v): no Doppler demodulation
+    and no conversion of the chip axes (R-PTA-53).
+    """
     x, r0, row, col = cell
     rows, cols = data.data.shape
     r_lo, r_hi = max(row - SEARCH_RADIUS, 0), min(row + SEARCH_RADIUS + 1, rows)
@@ -199,12 +239,16 @@ def _analyse_target(
         np.arange(a0, a0 + chip_size), data.azimuth.first_index, data.azimuth.rate
     )
     tau_sub = sample_times(np.arange(b0, b0 + chip_size), data.range.first_index, data.range.rate)
-    sub = azimuth_demodulation(
-        data.data[a0 : a0 + chip_size, b0 : b0 + chip_size], eta_sub, centroid
-    )
+    window = data.data[a0 : a0 + chip_size, b0 : b0 + chip_size]
+    if ground:
+        sub, rows_axis, cols_axis = window, eta_sub, tau_sub  # sample_times gives v and u in m
+    else:
+        sub = azimuth_demodulation(window, eta_sub, centroid)
+        rows_axis = along_track_position(eta_sub, velocity)
+        cols_axis = slant_range_of_delay(tau_sub)
     axis_az, axis_rg, chip = interpolated_chip_2d(
-        along_track_position(eta_sub, velocity),
-        slant_range_of_delay(tau_sub),
+        rows_axis,
+        cols_axis,
         sub,
         (chip_size // 2, chip_size // 2),
         chip_size,
@@ -268,6 +312,145 @@ def _analyse_target(
     )
 
 
+def _arc_pulses(
+    data: ProcessingData, platform: Platform, trajectory: Trajectory
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Positions (N, 3), track angles (N,) and window weights (N,) of the sub-aperture pulses.
+
+    Rebuilds the pulses of the whole arc (pulse n at n / PRF) and keeps those the Back-projection
+    summed, with its window weights (R-PTA-55); helper.
+    """
+    grid = data.ground_grid
+    count = arc_pulse_count(trajectory.arc_span, platform.velocity, trajectory.radius, platform.prf)
+    eta = np.arange(count) / platform.prf
+    # The positions of stages/backprojection.py's pulse_positions, from the same primitives (that
+    # module imports this one, so it cannot be imported here).
+    climb = (
+        0.0
+        if trajectory.pitch is None
+        else helix_climb_rate(trajectory.pitch, platform.velocity, trajectory.radius)
+    )
+    positions = platform_track(
+        eta,
+        trajectory.start_angle,
+        platform.velocity,
+        trajectory.radius,
+        platform.altitude,
+        climb,
+        trajectory.radius,
+    )
+    angles = track_angle(eta, trajectory.start_angle, platform.velocity, trajectory.radius)
+    selected = np.flatnonzero(subaperture_mask(angles, grid.angle, grid.span))
+    name, beta, nbar, level = grid.window
+    weights = evaluate_window(
+        name,
+        angles[selected] - grid.angle,
+        grid.span,
+        kaiser_beta=beta,
+        taylor_nbar=nbar,
+        taylor_sidelobe_level=level,
+    )
+    return positions[selected], angles[selected], weights
+
+
+def _expected_curved(
+    quality: TargetQuality,
+    target: PointTarget,
+    data: ProcessingData,
+    arc: tuple[np.ndarray, np.ndarray, np.ndarray],
+    lam: float,
+    bw: float,
+) -> TargetQuality:
+    """Add the IRW and PSLR of eq. (22) on the chip's axes to a measured target (R-PTA-55)."""
+    if quality.chip is None:
+        return quality
+    grid = data.ground_grid
+    positions, angles, weights = arc
+    ground_dirs = np.column_stack([np.cos(angles), np.sin(angles)])
+    q = target_position(target.along_track, target.cross_track, grid.origin[1], target.height)
+    horizontal = np.hypot(positions[:, 0] - q[0], positions[:, 1] - q[1])
+    depressions = np.arctan2(positions[:, 2] - q[2], horizontal)
+    g, c = cut_directions(grid.angle)
+    mean_k = np.asarray(grid.mean_wavenumber)
+    cuts = []
+    for axis, centre, direction in (
+        (quality.chip_along_track, quality.expected_along_track, c),
+        (quality.chip_range, quality.expected_range, -g),
+    ):
+        s = axis - centre
+        cut = expected_cut(s, direction, ground_dirs, depressions, weights, mean_k, lam, bw)
+        cuts.append((_metric(impulse_response_width, s, cut), _metric(peak_sidelobe_ratio, cut)))
+    (irw_az, pslr_az), (irw_rg, pslr_rg) = cuts
+    return replace(
+        quality,
+        expected_irw_azimuth=irw_az,
+        expected_irw_range=irw_rg,
+        expected_pslr_azimuth=pslr_az,
+        expected_pslr_range=pslr_rg,
+    )
+
+
+def _ground_report(
+    data: ProcessingData,
+    platform: Platform,
+    antenna: Antenna,
+    chirp: Chirp,
+    targets: Sequence[PointTarget],
+    trajectory: Trajectory | None,
+    chip_size: int,
+    upsample_factor: int,
+    main_lobe_factor: float,
+) -> PointTargetReport:
+    """Analysis of a ground image: chips on (u, v) in m and the expected resolutions."""
+    grid = data.ground_grid
+    lam = wavelength(antenna.carrier_frequency)
+    bw = bandwidth(chirp.pulse_duration, chirp.chirp_rate)
+    cells = [ground_cell(target, data) for target in targets]
+    quality = tuple(
+        _analyse_target(
+            i,
+            cell,
+            [c[2:] for j, c in enumerate(cells) if j != i],
+            data,
+            platform.velocity,
+            0.0,
+            chip_size,
+            upsample_factor,
+            main_lobe_factor,
+            ground=True,
+        )
+        for i, cell in enumerate(cells)
+    )
+    if grid.curved:
+        arc = _arc_pulses(data, platform, trajectory)
+        quality = tuple(
+            _expected_curved(q, target, data, arc, lam, bw)
+            for q, target in zip(quality, targets, strict=True)
+        )
+        range_resolution = arc_ground_range_resolution(bw, grid.depression)
+        azimuth_res = arc_cross_range_resolution(lam, grid.depression, grid.span)
+        expected_range = expected_azimuth = None
+    else:
+        az = azimuth_beam(antenna, lam)
+        range_resolution = slant_range_resolution(
+            resolution_3db(chirp.pulse_duration, chirp.chirp_rate)
+        ) / math.cos(grid.depression)
+        azimuth_res = azimuth_resolution(az.equivalent_length)
+        expected_range, expected_azimuth = range_resolution, azimuth_res
+        quality = tuple(
+            replace(q, expected_irw_range=expected_range, expected_irw_azimuth=expected_azimuth)
+            for q in quality
+        )
+    return PointTargetReport(
+        range_resolution,
+        azimuth_res,
+        quality,
+        range_snr_loss=data.range_snr_loss,
+        azimuth_snr_loss=data.azimuth_snr_loss,
+        grid="ground",
+    )
+
+
 @block(
     name="point_target_analysis_2d",
     title="Point-target analysis",
@@ -276,6 +459,7 @@ def _analyse_target(
     produces=Domains(None, None),
     scenario=("platform", "antenna", "chirp", "targets", "trajectory"),
     chunk="whole",
+    accepts_ground=True,
 )
 @stage(
     name="point_target_analysis_2d",
@@ -328,6 +512,7 @@ def _analyse_target(
         azimuth_resolution,
         noise_floor,
         measured_image_snr,
+        expected_cut,
     ],
     steps=(
         Step(
@@ -453,7 +638,11 @@ def point_target_analysis_2d(
     Parameters
     ----------
     data : ProcessingData
-        Focused image, time domain on both axes.
+        Focused image, time domain on both axes, or a ground image (``data.ground_grid`` set,
+        ground axes u, v in m): the chips, errors and cuts are then in m, the targets are found
+        at their true (x, y), and the report holds ``grid = "ground"`` and the expected IRW and
+        PSLR of docs/theory/curved-trajectories.md eq. (22) (curved track) or the expected
+        resolutions slant-range resolution / cos(psi) and azimuth resolution (straight track).
     platform : Platform
         Reads the altitude H (m, > 0), the look angle theta_l (rad, in (0, pi/2)), the squint
         theta_{r,c} (rad) and the velocity V_r (m/s, > 0).
@@ -468,8 +657,10 @@ def point_target_analysis_2d(
         The scenario's targets; their offsets (m) from the scene centre set where each should
         focus (amplitude and RCS unused).
     trajectory : Trajectory or None, default None
-        The platform path; on a circular or helical one the image is not on the straight-track
-        grid, so the report holds ``CURVED_TRACK_ERROR`` for every target and no metrics.
+        The platform path; on a circular or helical one, data without ground axes are not on the
+        straight-track grid, so the report holds ``CURVED_TRACK_ERROR`` for every target and no
+        metrics. A curved ground image rebuilds the sub-aperture pulses from it (pulse n at
+        n / PRF of the whole arc).
     chip_size : int, default 32
         Chip side M in samples, >= 4.
     upsample_factor : int, default 16
@@ -497,13 +688,15 @@ def point_target_analysis_2d(
         platform.velocity,
     )
     pulse_duration, chirp_rate = chirp.pulse_duration, chirp.chirp_rate
-    if data.range.domain != "time":
+    domain = "time" if data.ground_grid is None else "ground"  # R-PTA-53: ground axes in m
+    if data.range.domain != domain:
         raise ValueError(
-            f"point_target_analysis_2d needs range time data, got range {data.range.domain}."
+            f"point_target_analysis_2d needs range {domain} data, got range {data.range.domain}."
         )
-    if data.azimuth.domain != "time":
+    if data.azimuth.domain != domain:
         raise ValueError(
-            f"point_target_analysis_2d needs azimuth time data, got azimuth {data.azimuth.domain}."
+            f"point_target_analysis_2d needs azimuth {domain} data, got azimuth "
+            f"{data.azimuth.domain}."
         )
     if not targets:
         raise ValueError("At least one target is required.")
@@ -515,6 +708,19 @@ def point_target_analysis_2d(
         raise ValueError(f"main_lobe_factor must be > 0, got {main_lobe_factor}.")
     lam = wavelength(antenna.carrier_frequency)
     az = azimuth_beam(antenna, lam)
+    if data.ground_grid is not None:
+        # Ground axes (u, v) in m: R-PTA-53 to R-PTA-56.
+        return _ground_report(
+            data,
+            platform,
+            antenna,
+            chirp,
+            targets,
+            trajectory,
+            chip_size,
+            upsample_factor,
+            main_lobe_factor,
+        )
     if trajectory is not None and trajectory.is_curved():
         quality = tuple(
             TargetQuality(

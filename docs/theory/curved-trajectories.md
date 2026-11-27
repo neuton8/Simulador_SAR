@@ -1,9 +1,9 @@
 # Circular and helical trajectories
 
-Status: Approved 2026-11-25
+Status: Approved 2026-11-26 (eq. (21), (22), Choices 6–7 added; eq. (1)–(20) approved 2026-11-25)
 
 ## Question
-The simulator today flies a straight track. This doc defines the platform position on a circular and on a helical track around the scene centre, the range history and beam angles of a point target (with a height) seen from that track with the beam steered at the scene centre, the time-domain back-projection of the range-compressed data onto a ground grid at a focus height, and the resolution, sidelobe, layover and sampling values that the point-target analysis and the UI compare against. Data: the simulated raw data matrix (rows pulses at `n/PRF`, columns range samples), and its range-compressed form (range time, slow time). The output is a complex ground image on axes x, y (m) at height `z_f`.
+The simulator today flies a straight track. This doc defines the platform position on a circular and on a helical track around the scene centre, the range history and beam angles of a point target (with a height) seen from that track with the beam steered at the scene centre, the time-domain back-projection of the range-compressed data onto a ground grid at a focus height, and the resolution, sidelobe, layover and sampling values that the point-target analysis and the UI compare against. Data: the simulated raw data matrix (rows pulses at `n/PRF`, columns range samples), and its range-compressed form (range time, slow time). The output is a complex ground image at height `z_f` on axes along the ground range $\hat{\mathbf{g}}$ and the cross-range $\hat{\mathbf{c}}$ of (18) (m), referred to its mean wavenumber (21), and the expected cuts (22) that its point-target analysis compares against.
 
 ## Notation
 | Symbol | Meaning | Unit | Name in the code |
@@ -47,6 +47,16 @@ The simulator today flies a straight track. This doc defines the platform positi
 | $\theta_{3dB,az}, \theta_{3dB,el}$ | measured 3 dB beamwidths (antenna-pattern.md) | rad | `beamwidth_az`, `beamwidth_el` |
 | $\rho_{fp}$ | radius of the placement disc around the centre | m | `footprint_radius` |
 | $B_D$ | Doppler bandwidth of the placement disc | Hz | `doppler_bandwidth` |
+| $\mathbf{q}_0$ | origin of the ground grid, the scene centre at the focus height | m | `grid_origin` |
+| $\hat{\mathbf{u}}_{n,h}$ | horizontal part of the unit vector from $\mathbf{q}_0$ to $\mathbf{p}(\eta_n)$, length $\cos\psi_n$ | 1 | `horizontal_look` |
+| $\bar{\mathbf{k}}$ | mean ground wavenumber of the sub-aperture | rad/m | `mean_wavenumber` |
+| $I_{ref}(\mathbf{q})$ | ground image referred to $\bar{\mathbf{k}}$ | as $I$ | `image` |
+| $k_n$ | ground wavenumber of pulse $n$, $4\pi\cos\psi_n/\lambda$ | rad/m | `pulse_wavenumber` |
+| $\hat{\mathbf{g}}_n$ | horizontal direction from the centre to the platform at pulse $n$, $(\cos\varphi_n, \sin\varphi_n)$ | 1 | `ground_direction` |
+| $\hat{\mathbf{d}}$ | direction of a cut, $\hat{\mathbf{g}}$ or $\hat{\mathbf{c}}$ | 1 | `cut_direction` |
+| $s$ | distance from the target along a cut | m | `cut_axis` |
+| $p_r(\tau)$ | range-compressed pulse, $\mathrm{sinc}(B\tau)$ with $\mathrm{sinc}\,u = \sin(\pi u)/(\pi u)$ | 1 | `compressed_pulse` |
+| $A_{\hat{\mathbf{d}}}(s)$ | expected magnitude of a cut | 1 | `expected_cut` |
 
 ## Equations
 
@@ -220,6 +230,24 @@ $$
 
 **Derived here** from (10) with the first-order range of (13): $\lvert f_D\rvert \le 2\omega\rho\cos\psi/\lambda$. Compared with [Du], eq. (15), p. 5. Check (Wolfram): Du's bound for ω = 0.05 rad/s, L = 300 m, H = 200 m, λ = 0.0318928 m is 782.67 Hz.
 
+### Phase reference and expected cuts
+
+$
+\bar{\mathbf{k}} = \frac{4\pi}{\lambda}\,\frac{\sum_n w_n\,\hat{\mathbf{u}}_{n,h}}{\sum_n w_n}, \qquad I_{ref}(\mathbf{q}) = I(\mathbf{q})\,\exp\!\big(+j\,\bar{\mathbf{k}}\cdot(\mathbf{q} - \mathbf{q}_0)\big) \tag{21}
+$
+
+**In words**: Near a target, the image of (11) turns its phase by $-k_n,s,(\hat{\mathbf{d}}\cdot\hat{\mathbf{g}}_n)$ per pulse, so a sub-aperture leaves a fast phase ramp along the ground range that the pixel spacing undersamples; (21) removes its weighted mean, so the image sits at baseband and its FFT interpolation in the point-target analysis is valid. On a full circle the directions cancel and $\bar{\mathbf{k}} = 0$ (the image is unchanged, the real J0 of (13)); on the circular drone preset ($k_c = 334.819$ rad/m) a 10° arc gives $\lvert\bar{\mathbf{k}}\rvert = 0.998731\,k_c = 334.394$ rad/m along $\hat{\mathbf{g}}$, a cycle every 18.8 mm against a pixel spacing of 26.9 mm. It is the ground counterpart of referring the straight-track image to $R_0\cos\theta_{rc}$ (backprojection.md) and of removing the Doppler centroid before the interpolation (point-target-analysis.md eq. (16)).
+
+**Derived here**: with $\mathbf{q} = \mathbf{T} + s\hat{\mathbf{d}}$ horizontal and $\rho \ll R$, $R_{nq} - R_{nT} \approx -s\,\hat{\mathbf{d}}\cdot\hat{\mathbf{u}}_{n,h}$, so the phase of (11) is $\exp(-j\,(4\pi/\lambda)\,s\,\hat{\mathbf{d}}\cdot\hat{\mathbf{u}}_{n,h})$; its weighted mean wavenumber is $\bar{\mathbf{k}}$, and $\exp(+j\bar{\mathbf{k}}\cdot(\mathbf{q}-\mathbf{q}_0))$ cancels it. For uniform weights on an arc of half-width $a$ around $\varphi_c$ at constant $\psi$, $\bar{\mathbf{k}} = k_c\,(\sin a / a)\,\hat{\mathbf{g}}$. Check (Wolfram): $\lambda = c/9.6\,\mathrm{GHz} = 0.0312284$ m, $\cos\psi = 0.832050$, $k_c = 4\pi\cos\psi/\lambda = 334.8189$ rad/m; $\sin(5°)/(5° \text{ in rad}) = 0.998731$.
+
+$
+A_{\hat{\mathbf{d}}}(s) = \left\lvert \sum_n w_n\; p_r\!\left(\frac{2 s \cos\psi_n\,(\hat{\mathbf{d}}\cdot\hat{\mathbf{g}}_n)}{c}\right) \exp\!\Big(-j\,s\,\big(k_n\,\hat{\mathbf{d}}\cdot\hat{\mathbf{g}}_n - \bar{\mathbf{k}}\cdot\hat{\mathbf{d}}\big)\Big) \right\rvert \tag{22}
+$
+
+**In words**: The expected cut of a ground image through a target, along the ground range or the cross-range, is the sum over the sub-aperture of the compressed pulse, stretched by how much each pulse looks along the cut, with the residual phase left after (21). The point-target analysis evaluates it on the chip's own axis and measures its IRW and PSLR with the same primitives as the image, so the expected and the measured values share one definition. On the circular drone preset with a rectangular window, the full circle gives an IRW of 6.7281 mm and a PSLR of −7.900 dB on both cuts (the J0 of (13)); a 10° arc gives 95.32 mm and −13.24 dB across, and 1.5065 m and −17.47 dB along the ground range, narrower and lower than the range sinc alone (0.8859 · 1.80153 = 1.5960 m, −13.26 dB) because the curved arc adds ground-range wavenumbers $k_c(1 - \cos a)$.
+
+**Derived here** from the first-order range of (21) applied to (11) with $s_{rc}(n, \tau) = p_r(\tau - 2R_{nT}/c)\exp(-j4\pi R_{nT}/\lambda)$; $p_r$ is even, so the sign of its argument does not matter. Check (Wolfram): for a full circle with uniform weights and $p_r \approx 1$ (its width $c/(2B\cos\psi) = 1.8$ m is far wider than the J0 lobe), the sum becomes $\int_0^{2\pi} e^{-ja\cos t}dt = 2\pi J_0(a)$; $J_0(x) = 1/\sqrt{2}$ at $x = 1.126364$, so the IRW is $2 \cdot 1.126364/k_c = 6.72820$ mm $= 0.179266\,\lambda/\cos\psi$. The −3 dB width of $\mathrm{sinc}$ is 0.885893, so a small uniform arc gives $0.885893\,\rho_{cr}$ across, with $\rho_{cr}(10°) = 0.1076574$ m from (16), i.e. 95.37 mm. Numerical check (runner, 2001 pulses, 4001 cut samples, CD values): full circle 6.7281 mm and −7.8997 dB on both cuts; 10° arc 95.321 mm and −13.240 dB across, 1.50651 m and −17.473 dB along.
+
 ## Assumptions
 - Stop-and-go: one platform position per pulse, frozen during the round trip ((6), (11)), as on the straight track (raw-echo.md). [Tsynkov 2009] finds the displacement during the round trip negligible for pulsed radar; FMCW is out of scope.
 - Flat Earth, targets at their own height $z$ above the plane $z = 0$ ((6), (17)).
@@ -234,6 +262,8 @@ $$
 3. Default pixel spacing of the ground grid: a quarter of $\min(\rho_{gr}, \rho_{cr})$ from (15) and (16). Recommended: a quarter, so the IRW spans about four pixels before the point-target analysis interpolates. User: recommended option (2026-11-25).
 4. Placement margin in (19): 0.9 of the 3 dB half-axis. Recommended: 0.9. User: recommended option (2026-11-25).
 5. PRF check (20): an amber note when PRF < B_D, or a 422. Recommended: an amber note, because aliasing is a teaching case. User: recommended option (2026-11-25).
+6. Where the carrier ramp of a sub-aperture is removed: in Back-projection by (21), or in the point-target analysis from each chip's spectrum. Recommended: in Back-projection, because the displayed phase is then also at baseband and the analysis needs no new step. User: recommended option (2026-11-26).
+7. Expected values of the analysis on a ground image: the expected cuts (22), or the resolutions (15) and (16) only. Recommended: (22), because (15) and (16) use the $2\pi/\Delta k$ definition and miss the J0 of a full circle in the ground-range cut. User: recommended option (2026-11-26).
 
 ## Edge cases
 - $r_c \le 0$, $V_r \le 0$, $\Delta\varphi \le 0$ or $h(\eta) \le 0$ anywhere on the track: rejected (422), since (1) and (8) are undefined.
@@ -272,3 +302,6 @@ $$
 | Du PRF bound | 782.67 Hz | drone values | (20) |
 | target at the centre | θ_az = θ_el = 0, f_D = 0 Hz on a circle | any pulse | (9), (10) |
 | straight-track limit | (6) equals raw-echo.md eq. (3) for a straight track | z = 0 | (6) |
+| $k_c$, $\lvert\bar{\mathbf{k}}\rvert$ (10°) | 334.819 rad/m, 334.394 rad/m | CD, uniform | (21) |
+| full-circle IRW, PSLR | 6.7281 mm, −7.900 dB both cuts | CD, rectangular | (22) |
+| 10° arc cuts | 95.32 mm, −13.24 dB across; 1.5065 m, −17.47 dB along | CD, rectangular | (22) |

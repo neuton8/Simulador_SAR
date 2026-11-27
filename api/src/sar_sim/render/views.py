@@ -1,5 +1,7 @@
 """Rendering of processing results: node views, component images and analysis reports."""
 
+from dataclasses import asdict
+
 import numpy as np
 
 from sar_sim.core.blocks import AxisState, ProcessingData
@@ -19,6 +21,7 @@ from sar_sim.schemas.catalog import DomainsOut
 from sar_sim.schemas.processing import (
     AxisOut,
     ChipAxisOut,
+    GroundGridOut,
     ImageComponent,
     ImageOut,
     NodeView,
@@ -46,14 +49,20 @@ _QUALITY_FIELDS: tuple[str, ...] = (
     "islr_range",
     "islr_2d",
     "measured_snr",
+    "expected_irw_azimuth",
+    "expected_irw_range",
+    "expected_pslr_azimuth",
+    "expected_pslr_range",
 )
 CUT_FLOOR_DB = -80.0
 
 
 def axis_out(a: AxisState) -> AxisOut:
-    """Start, step and count of a matrix axis in s or Hz."""
-    if a.domain == "time":
-        return AxisOut(domain="time", start=a.first_index / a.rate, step=1 / a.rate, count=a.length)
+    """Start, step and count of a matrix axis: s, Hz, or m for a ground axis (rate in pixels/m)."""
+    if a.domain in ("time", "ground"):
+        return AxisOut(
+            domain=a.domain, start=a.first_index / a.rate, step=1 / a.rate, count=a.length
+        )
     return AxisOut(
         domain="frequency",
         start=(a.center_bin - a.length // 2) * a.rate / a.length,
@@ -82,6 +91,9 @@ def render_node_view(data: ProcessingData) -> NodeView:
         peak_magnitude=peak,
         dynamic_range_db=DYNAMIC_RANGE_DB,
         magnitude_png=png_data_url(apply_colormap(db_gray(image, peak), VIRIDIS)),
+        ground_grid=(
+            None if data.ground_grid is None else GroundGridOut(**asdict(data.ground_grid))
+        ),
     )
 
 
@@ -152,5 +164,6 @@ def render_analysis(report: PointTargetReport) -> PointTargetAnalysisOut:
         dynamic_range_db=DYNAMIC_RANGE_DB,
         range_snr_loss=report.range_snr_loss,
         azimuth_snr_loss=report.azimuth_snr_loss,
+        grid=report.grid,
         targets=targets,
     )

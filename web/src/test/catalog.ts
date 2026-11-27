@@ -4,6 +4,7 @@ import { RDA_BLOCKS, RDA_SQUINT_BLOCKS } from "@/lib/processing/graph";
 
 const T = "time" as const;
 const F = "frequency" as const;
+const G = "ground" as const;
 
 function d(range: DomainsOut["range"], azimuth: DomainsOut["azimuth"]): DomainsOut {
   return { range, azimuth };
@@ -36,6 +37,8 @@ export function testCatalog(without: readonly string[] = []): ProcessingCatalog 
       title,
       accepts,
       produces,
+      accepts_ground: name === "point_target_analysis_2d",
+      produces_when: name === "backprojection" ? { param: "grid", value: "ground", produces: d(G, G) } : null,
       category: "processing",
       stage: name,
       scenario: [],

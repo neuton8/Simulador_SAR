@@ -246,9 +246,9 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 ### 21. Back-projection
 
-**Decide.** Choose the window (by default Signal's), the region and the patch size. Every pixel sums the pulses of its exposure $T_a$, each read at the exact range $R_n$ with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC and no parabolic approximation. Target patches take seconds; the full image always runs as a background job. Squint-corrected data are refused.
+**Decide.** Choose the grid, the window (by default Signal's), the region and the patch size. Every pixel sums the pulses of its exposure $T_a$, each read at the exact range $R_n$ with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC and no parabolic approximation. On the ground grid the pixels lie on the ground-range and cross-range axes of the sub-aperture centre, the pulses are those of the sub-aperture, and the image is referred to its mean wavenumber. Target patches take seconds; the full image always runs as a background job. Squint-corrected data are refused.
 
-**Uses.** [Instantaneous frequency](#instantaneous-frequency), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Wavelength](#wavelength), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Two-way pattern](#two-way-pattern), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Range equation](#range-equation), [Azimuth FM rate](#azimuth-fm-rate), [Exposure time](#exposure-time), [Slant range of delay](#slant-range-of-delay), [Two-way delay](#two-way-delay), [Doppler beam angle](#doppler-beam-angle), [Sample times](#sample-times), [Sample index](#sample-index), [Matched-filter SNR loss](#matched-filter-snr-loss), [Pulse interpolation](#pulse-interpolation), [Coherent pulse sum](#coherent-pulse-sum)
+**Uses.** [Instantaneous frequency](#instantaneous-frequency), [Rectangular window](#rectangular-window), [Kaiser window](#kaiser-window), [Hamming window](#hamming-window), [Hann window](#hann-window), [Taylor window](#taylor-window), [Wavelength](#wavelength), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Sinc beam pattern](#sinc-beam-pattern), [Array beam pattern](#array-beam-pattern), [Two-way pattern](#two-way-pattern), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Beam-centre range](#beam-centre-range), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Beam-centre crossing](#beam-centre-crossing), [Range equation](#range-equation), [Azimuth FM rate](#azimuth-fm-rate), [Exposure time](#exposure-time), [Slant range of delay](#slant-range-of-delay), [Two-way delay](#two-way-delay), [Doppler beam angle](#doppler-beam-angle), [Track angle](#track-angle), [Platform track](#platform-track), [Sample times](#sample-times), [Sample index](#sample-index), [Matched-filter SNR loss](#matched-filter-snr-loss), [Pulse interpolation](#pulse-interpolation), [Coherent pulse sum](#coherent-pulse-sum), [Sub-aperture mask](#sub-aperture-mask), [Cut directions](#cut-directions), [Ground image grid](#ground-image-grid), [Mean wavenumber](#mean-wavenumber), [Wavenumber reference](#wavenumber-reference), [Arc ground-range resolution](#arc-ground-range-resolution), [Arc cross-range resolution](#arc-cross-range-resolution)
 
 **Be aware.**
 
@@ -259,7 +259,7 @@ Every equation the simulator uses, as one connected graph. Each node is one equa
 
 **Decide.** Choose the chip size, the interpolation factor and the main-lobe width of the 2D measurement. Each target is found near its expected position, moved to baseband, interpolated and measured: IRW, PSLR and ISLR per axis, the 2D ISLR, the geometric error and, with receiver noise, the measured image SNR against the expected one.
 
-**Uses.** [2D chip size](#2d-chip-size), [2D interpolation factor](#2d-interpolation-factor), [2D main-lobe factor](#2d-main-lobe-factor), [3 dB resolution](#3-db-resolution), [Wavelength](#wavelength), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Doppler centroid](#doppler-centroid), [Slant range of delay](#slant-range-of-delay), [Two-way delay](#two-way-delay), [Along-track position](#along-track-position), [Sample times](#sample-times), [Sample index](#sample-index), [Peak index](#peak-index), [Peak magnitude](#peak-magnitude), [Peak phase](#peak-phase), [IRW](#irw), [PSLR](#pslr), [ISLR](#islr), [Slant-range resolution](#slant-range-resolution), [Azimuth resolution](#azimuth-resolution), [Corrected focus position](#corrected-focus-position), [Azimuth demodulation](#azimuth-demodulation), [2D interpolated chip](#2d-interpolated-chip), [2D peak position](#2d-peak-position), [Peak profile](#peak-profile), [2D ISLR](#2d-islr), [Geometric error](#geometric-error), [Noise floor](#noise-floor), [Measured image SNR](#measured-image-snr)
+**Uses.** [2D chip size](#2d-chip-size), [2D interpolation factor](#2d-interpolation-factor), [2D main-lobe factor](#2d-main-lobe-factor), [3 dB resolution](#3-db-resolution), [Wavelength](#wavelength), [Array main lobe](#array-main-lobe), [Equivalent length](#equivalent-length), [Ground range](#ground-range), [Closest-approach range](#closest-approach-range), [Target position](#target-position), [Closest range](#closest-range), [Zero-Doppler time](#zero-doppler-time), [Doppler centroid](#doppler-centroid), [Slant range of delay](#slant-range-of-delay), [Two-way delay](#two-way-delay), [Along-track position](#along-track-position), [Sample times](#sample-times), [Sample index](#sample-index), [Peak index](#peak-index), [Peak magnitude](#peak-magnitude), [Peak phase](#peak-phase), [IRW](#irw), [PSLR](#pslr), [ISLR](#islr), [Slant-range resolution](#slant-range-resolution), [Azimuth resolution](#azimuth-resolution), [Corrected focus position](#corrected-focus-position), [Azimuth demodulation](#azimuth-demodulation), [2D interpolated chip](#2d-interpolated-chip), [2D peak position](#2d-peak-position), [Peak profile](#peak-profile), [2D ISLR](#2d-islr), [Geometric error](#geometric-error), [Noise floor](#noise-floor), [Measured image SNR](#measured-image-snr), [Expected cut](#expected-cut)
 
 **Be aware.**
 
@@ -282,8 +282,8 @@ flowchart LR
   sampling["Sampling (16)"]
   echo["Echo (8)"]
   range_processing["Range processing (11)"]
-  azimuth_processing["Azimuth processing (15)"]
-  quality["Quality (24)"]
+  azimuth_processing["Azimuth processing (22)"]
+  quality["Quality (25)"]
   inputs --> signal
   inputs --> sampling
   inputs --> echo
@@ -369,9 +369,11 @@ flowchart TB
   pulse_compression["Pulse compression (Range processing)"]
   matched_filter_snr_loss["Matched-filter SNR loss (Range processing)"]
   step_doppler_band["Doppler band (Azimuth processing)"]
+  arc_ground_range_resolution["Arc ground-range resolution (Azimuth processing)"]
   interpolated_chip["Interpolated chip (Quality)"]
   irw_broadening["IRW broadening (Quality)"]
   slant_range_resolution["Slant-range resolution (Quality)"]
+  expected_cut["Expected cut (Quality)"]
   bandwidth -.-> thermal_noise_power
   bandwidth -.-> ideal_receiver_filter
   chirp --> point_target_echo
@@ -447,8 +449,10 @@ flowchart TB
   hamming_window -.-> step_doppler_band
   hann_window -.-> step_doppler_band
   taylor_window -.-> step_doppler_band
+  bandwidth -.-> arc_ground_range_resolution
+  bandwidth -.-> expected_cut
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class element_positions,array_factor,taper_efficiency,thermal_noise_power,image_snr,point_target_echo,ideal_receiver_filter,replica_matched_filter,analytic_matched_filter,quadratic_phase_error_filter,pulse_compression,matched_filter_snr_loss,step_doppler_band,interpolated_chip,irw_broadening,slant_range_resolution external
+  class element_positions,array_factor,taper_efficiency,thermal_noise_power,image_snr,point_target_echo,ideal_receiver_filter,replica_matched_filter,analytic_matched_filter,quadratic_phase_error_filter,pulse_compression,matched_filter_snr_loss,step_doppler_band,arc_ground_range_resolution,interpolated_chip,irw_broadening,slant_range_resolution,expected_cut external
 ```
 
 ### Antenna lane
@@ -502,8 +506,11 @@ flowchart TB
   squint_corrected_range_migration["Residual range migration (Azimuth processing)"]
   squint_corrected_azimuth_matched_filter["Exact azimuth filter (Azimuth processing)"]
   backprojection_sum["Coherent pulse sum (Azimuth processing)"]
+  mean_wavenumber["Mean wavenumber (Azimuth processing)"]
+  arc_cross_range_resolution["Arc cross-range resolution (Azimuth processing)"]
   azimuth_resolution["Azimuth resolution (Quality)"]
   real_aperture_resolution["Real-aperture resolution (Quality)"]
+  expected_cut["Expected cut (Quality)"]
   rectangular_window -.-> array_factor
   kaiser_window -.-> array_factor
   hamming_window -.-> array_factor
@@ -578,8 +585,11 @@ flowchart TB
   steered_beam_angles -.-> array_beam_pattern
   beamwidth -.-> placement_radius
   wavelength --> disc_doppler_bandwidth
+  wavelength -.-> mean_wavenumber
+  wavelength -.-> arc_cross_range_resolution
+  wavelength -.-> expected_cut
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,placement_radius,disc_doppler_bandwidth,received_power,main_lobe_interval,range_gate,point_target_echo,steered_beam_angles,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,backprojection_sum,azimuth_resolution,real_aperture_resolution external
+  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,beam_edge_angles,footprint_boundary,ground_grid,beam_angles,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,exposure_time,synthetic_aperture_length,doppler_beam_angle,placement_radius,disc_doppler_bandwidth,received_power,main_lobe_interval,range_gate,point_target_echo,steered_beam_angles,matched_filter_snr_loss,range_cell_migration,squint_corrected_range_migration,squint_corrected_azimuth_matched_filter,backprojection_sum,mean_wavenumber,arc_cross_range_resolution,azimuth_resolution,real_aperture_resolution,expected_cut external
 ```
 
 ### Geometry lane
@@ -659,12 +669,18 @@ flowchart TB
   squint_corrected_azimuth_matched_filter["Exact azimuth filter (Azimuth processing)"]
   sinc_interpolate_at["Pulse interpolation (Azimuth processing)"]
   backprojection_sum["Coherent pulse sum (Azimuth processing)"]
+  subaperture_mask["Sub-aperture mask (Azimuth processing)"]
+  cut_directions["Cut directions (Azimuth processing)"]
+  mean_wavenumber["Mean wavenumber (Azimuth processing)"]
+  arc_ground_range_resolution["Arc ground-range resolution (Azimuth processing)"]
+  arc_cross_range_resolution["Arc cross-range resolution (Azimuth processing)"]
   ground_range_resolution["Ground-range resolution (Quality)"]
   real_aperture_resolution["Real-aperture resolution (Quality)"]
   squint_corrected_position["Corrected focus position (Quality)"]
   azimuth_demodulation["Azimuth demodulation (Quality)"]
   interpolated_chip_2d["2D interpolated chip (Quality)"]
   step_geometric_error["Geometric error (Quality)"]
+  expected_cut["Expected cut (Quality)"]
   wavelength --> doppler_centroid
   beamwidth -.-> beam_edge_angles
   array_main_lobe -.-> beam_edge_angles
@@ -786,8 +802,15 @@ flowchart TB
   depression_angle --> disc_doppler_bandwidth
   wavelength --> disc_doppler_bandwidth
   disc_doppler_bandwidth --> azimuth_oversampling
+  track_angle -.-> subaperture_mask
+  track_angle -.-> cut_directions
+  platform_track -.-> mean_wavenumber
+  depression_angle -.-> arc_ground_range_resolution
+  depression_angle -.-> arc_cross_range_resolution
+  platform_track -.-> expected_cut
+  depression_angle -.-> expected_cut
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,image_snr,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,steered_beam_angles,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,sinc_interpolate_at,backprojection_sum,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error external
+  class wavelength,beamwidth,sinc_support_angle,array_main_lobe,equivalent_length,sinc_beam_pattern,array_beam_pattern,two_way_atmospheric_loss,received_power,image_snr,echo_duration,pulses_in_flight,main_lobe_interval,sample_times,azimuth_samples,azimuth_oversampling,range_gate,pulse_support,sample_index,point_target_echo,presum_filter,steered_beam_angles,matched_filter_snr_loss,range_walk_correction,frequency_center_bin,shifted_frequency_axis,squint_corrected_closest_range,range_cell_migration,squint_corrected_range_migration,step_doppler_band,azimuth_matched_filter,squint_corrected_azimuth_matched_filter,sinc_interpolate_at,backprojection_sum,subaperture_mask,cut_directions,mean_wavenumber,arc_ground_range_resolution,arc_cross_range_resolution,ground_range_resolution,real_aperture_resolution,squint_corrected_position,azimuth_demodulation,interpolated_chip_2d,step_geometric_error,expected_cut external
 ```
 
 ### Radiometry lane
@@ -1139,7 +1162,15 @@ flowchart TB
     inverse_fourier_transform_axis_azimuth["Azimuth IFFT"]
     sinc_interpolate_at["Pulse interpolation"]
     backprojection_sum["Coherent pulse sum"]
+    subaperture_mask["Sub-aperture mask"]
+    cut_directions["Cut directions"]
+    ground_image_grid["Ground image grid"]
+    mean_wavenumber["Mean wavenumber"]
+    wavenumber_reference["Wavenumber reference"]
+    arc_ground_range_resolution["Arc ground-range resolution"]
+    arc_cross_range_resolution["Arc cross-range resolution"]
   end
+  bandwidth["Bandwidth (Signal)"]
   rectangular_window["Rectangular window (Signal)"]
   kaiser_window["Kaiser window (Signal)"]
   hamming_window["Hamming window (Signal)"]
@@ -1153,6 +1184,9 @@ flowchart TB
   azimuth_fm_rate["Azimuth FM rate (Geometry)"]
   slant_range_of_delay["Slant range of delay (Geometry)"]
   doppler_beam_angle["Doppler beam angle (Geometry)"]
+  track_angle["Track angle (Geometry)"]
+  platform_track["Platform track (Geometry)"]
+  depression_angle["Depression angle (Geometry)"]
   padded_length["Padded length (Range processing)"]
   matched_filter_snr_loss["Matched-filter SNR loss (Range processing)"]
   range_walk_correction["Range walk correction (Range processing)"]
@@ -1160,6 +1194,7 @@ flowchart TB
   peak_index["Peak index (Quality)"]
   azimuth_demodulation["Azimuth demodulation (Quality)"]
   noise_floor["Noise floor (Quality)"]
+  expected_cut["Expected cut (Quality)"]
   shifted_frequency_axis -.-> range_walk_correction
   padded_length --> shifted_frequency_axis
   frequency_center_bin --> shifted_frequency_axis
@@ -1215,8 +1250,28 @@ flowchart TB
   inverse_fourier_transform_axis_azimuth --> peak_index
   inverse_fourier_transform_axis_azimuth --> azimuth_demodulation
   inverse_fourier_transform_axis_azimuth -.-> noise_floor
+  track_angle -.-> subaperture_mask
+  track_angle -.-> cut_directions
+  cut_directions -.-> ground_image_grid
+  ground_image_grid -.-> backprojection_sum
+  subaperture_mask -.-> backprojection_sum
+  platform_track -.-> mean_wavenumber
+  ground_image_grid -.-> mean_wavenumber
+  subaperture_mask -.-> mean_wavenumber
+  wavelength -.-> mean_wavenumber
+  backprojection_sum -.-> wavenumber_reference
+  ground_image_grid -.-> wavenumber_reference
+  mean_wavenumber -.-> wavenumber_reference
+  bandwidth -.-> arc_ground_range_resolution
+  depression_angle -.-> arc_ground_range_resolution
+  wavelength -.-> arc_cross_range_resolution
+  depression_angle -.-> arc_cross_range_resolution
+  subaperture_mask -.-> arc_cross_range_resolution
+  cut_directions -.-> expected_cut
+  subaperture_mask -.-> expected_cut
+  mean_wavenumber -.-> expected_cut
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,wavelength,closest_approach_range,range_equation,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,slant_range_of_delay,doppler_beam_angle,padded_length,matched_filter_snr_loss,range_walk_correction,inverse_fourier_transform_axis_range,peak_index,azimuth_demodulation,noise_floor external
+  class bandwidth,rectangular_window,kaiser_window,hamming_window,hann_window,taylor_window,wavelength,closest_approach_range,range_equation,doppler_centroid,doppler_bandwidth,azimuth_fm_rate,slant_range_of_delay,doppler_beam_angle,track_angle,platform_track,depression_angle,padded_length,matched_filter_snr_loss,range_walk_correction,inverse_fourier_transform_axis_range,peak_index,azimuth_demodulation,noise_floor,expected_cut external
 ```
 
 ### Quality lane
@@ -1248,9 +1303,12 @@ flowchart TB
     step_geometric_error["Geometric error"]
     noise_floor["Noise floor"]
     measured_image_snr["Measured image SNR"]
+    expected_cut["Expected cut"]
   end
   time_axis["Time axis (Signal)"]
+  bandwidth["Bandwidth (Signal)"]
   resolution_3db["3 dB resolution (Signal)"]
+  wavelength["Wavelength (Antenna)"]
   beamwidth["Beamwidth (Antenna)"]
   array_main_lobe["Array main lobe (Antenna)"]
   equivalent_length["Equivalent length (Antenna)"]
@@ -1263,10 +1321,15 @@ flowchart TB
   slant_range_of_delay["Slant range of delay (Geometry)"]
   two_way_delay["Two-way delay (Geometry)"]
   along_track_position["Along-track position (Geometry)"]
+  platform_track["Platform track (Geometry)"]
+  depression_angle["Depression angle (Geometry)"]
   sample_times["Sample times (Sampling)"]
   sample_index["Sample index (Sampling)"]
   pulse_compression["Pulse compression (Range processing)"]
   inverse_fourier_transform_axis_azimuth["Azimuth IFFT (Azimuth processing)"]
+  subaperture_mask["Sub-aperture mask (Azimuth processing)"]
+  cut_directions["Cut directions (Azimuth processing)"]
+  mean_wavenumber["Mean wavenumber (Azimuth processing)"]
   time_axis --> interpolated_chip
   resolution_3db --> slant_range_resolution
   equivalent_length -.-> azimuth_resolution
@@ -1328,8 +1391,15 @@ flowchart TB
   peak_index -.-> noise_floor
   peak_magnitude -.-> measured_image_snr
   noise_floor -.-> measured_image_snr
+  cut_directions -.-> expected_cut
+  platform_track -.-> expected_cut
+  depression_angle -.-> expected_cut
+  subaperture_mask -.-> expected_cut
+  mean_wavenumber -.-> expected_cut
+  bandwidth -.-> expected_cut
+  wavelength -.-> expected_cut
   classDef external fill:#eeeeee,stroke:#999999,stroke-dasharray:3 3,color:#333333
-  class time_axis,resolution_3db,beamwidth,array_main_lobe,equivalent_length,beam_edge_angles,closest_approach_range,beam_center_range,target_position,target_closest_range,doppler_centroid,slant_range_of_delay,two_way_delay,along_track_position,sample_times,sample_index,pulse_compression,inverse_fourier_transform_axis_azimuth external
+  class time_axis,bandwidth,resolution_3db,wavelength,beamwidth,array_main_lobe,equivalent_length,beam_edge_angles,closest_approach_range,beam_center_range,target_position,target_closest_range,doppler_centroid,slant_range_of_delay,two_way_delay,along_track_position,platform_track,depression_angle,sample_times,sample_index,pulse_compression,inverse_fourier_transform_axis_azimuth,subaperture_mask,cut_directions,mean_wavenumber external
 ```
 
 ## Nodes
@@ -1908,7 +1978,7 @@ $$
 | $T$ | pulse duration (s) |
 
 - **From:** [Pulse duration](#pulse-duration) ($T$), [Chirp rate](#chirp-rate) ($K$)
-- **To:** [Thermal noise power](#thermal-noise-power) ($B$), [Receiver filter](#receiver-filter) ($B$), [Rectangular window](#rectangular-window) ($L = B$), [Kaiser window](#kaiser-window) ($L = B$), [Hamming window](#hamming-window) ($L = B$), [Hann window](#hann-window) ($L = B$), [Taylor window](#taylor-window) ($L = B$), [Filter with phase error](#filter-with-phase-error) ($B$)
+- **To:** [Thermal noise power](#thermal-noise-power) ($B$), [Receiver filter](#receiver-filter) ($B$), [Rectangular window](#rectangular-window) ($L = B$), [Kaiser window](#kaiser-window) ($L = B$), [Hamming window](#hamming-window) ($L = B$), [Hann window](#hann-window) ($L = B$), [Taylor window](#taylor-window) ($L = B$), [Filter with phase error](#filter-with-phase-error) ($B$), [Arc ground-range resolution](#arc-ground-range-resolution) ($B$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($B$) [Back-projection grid: Ground]
 - **Notes:** [Sampling rate above bandwidth](#sampling-rate-above-bandwidth), [Large time-bandwidth product](#large-time-bandwidth-product)
 - **Review:** ok, 2026-11-02. Checked numerically: the sampled chirp sweeps $\pm B/2$ (-49.96 to +49.87 MHz for $B$ = 100 MHz).
 
@@ -2181,7 +2251,7 @@ $$
 | $f_0$ | carrier frequency (Hz) |
 
 - **From:** [Carrier frequency](#carrier-frequency) ($f_0$)
-- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Coherent pulse sum](#coherent-pulse-sum) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\lambda$)
+- **To:** [Beamwidth](#beamwidth) ($\lambda$), [Directivity](#directivity) ($\lambda$), [Received power](#received-power) ($\lambda$), [Doppler centroid](#doppler-centroid) ($\lambda$), [Equivalent length](#equivalent-length) ($\lambda$), [Array factor](#array-factor) ($\lambda$), [Element factor](#element-factor) ($\lambda$), [Grating lobes](#grating-lobes) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($\lambda$), [Exposure time](#exposure-time) ($\lambda$), [Range cell migration](#range-cell-migration) ($\lambda$), [Residual range migration](#residual-range-migration) ($\lambda$), [Coherent pulse sum](#coherent-pulse-sum) ($\lambda$), [Exact azimuth filter](#exact-azimuth-filter) ($\lambda$), [Doppler beam angle](#doppler-beam-angle) ($\lambda$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\lambda$), [Mean wavenumber](#mean-wavenumber) ($\lambda$) [Back-projection grid: Ground], [Arc cross-range resolution](#arc-cross-range-resolution) ($\lambda$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($\lambda$) [Back-projection grid: Ground]
 - **Review:** unreviewed
 
 #### Beamwidth
@@ -3248,7 +3318,7 @@ $$
 | $r_c$ | ground radius of the track (m) |
 
 - **From:** [Velocity](#velocity) ($V_r$), [Track radius](#track-radius) ($r_c$), [Start angle](#start-angle) ($\varphi_0$), [Sample times](#sample-times) ($\eta'_n$)
-- **To:** [Platform track](#platform-track) ($\varphi$), [Steered beam angles](#steered-beam-angles) ($\varphi$)
+- **To:** [Platform track](#platform-track) ($\varphi$), [Steered beam angles](#steered-beam-angles) ($\varphi$), [Sub-aperture mask](#sub-aperture-mask) ($\varphi(\eta_n)$) [Back-projection grid: Ground], [Cut directions](#cut-directions) ($\varphi_c$) [Back-projection grid: Ground]
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
 - **Review:** unreviewed
 
@@ -3326,7 +3396,7 @@ $$
 | $\eta$ | slow time from the first pulse (s) |
 
 - **From:** [Track angle](#track-angle) ($\varphi$), [Track altitude](#track-altitude) ($h$), [Track radius](#track-radius) ($r_c,\ G$)
-- **To:** [Range from track](#range-from-track) ($\mathbf{p}(\eta)$), [Boresight](#boresight) ($\mathbf{p}(\eta)$), [Steered beam angles](#steered-beam-angles) ($\mathbf{p}(\eta)$)
+- **To:** [Range from track](#range-from-track) ($\mathbf{p}(\eta)$), [Boresight](#boresight) ($\mathbf{p}(\eta)$), [Steered beam angles](#steered-beam-angles) ($\mathbf{p}(\eta)$), [Mean wavenumber](#mean-wavenumber) ($\mathbf{p}_n$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($\hat{\mathbf{g}}_n$) [Back-projection grid: Ground]
 - **Notes:** [Flat earth and straight track](#flat-earth-and-straight-track)
 - **Review:** unreviewed
 
@@ -3420,7 +3490,7 @@ $$
 | $r_c$ | ground radius of the track (m) |
 
 - **From:** [Track radius](#track-radius) ($r_c$), [Altitude](#altitude) ($h$)
-- **To:** [Placement radius](#placement-radius) ($\psi$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\psi$)
+- **To:** [Placement radius](#placement-radius) ($\psi$), [Disc Doppler bandwidth](#disc-doppler-bandwidth) ($\psi$), [Arc ground-range resolution](#arc-ground-range-resolution) ($\psi$) [Back-projection grid: Ground], [Arc cross-range resolution](#arc-cross-range-resolution) ($\psi$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($\psi_n$) [Back-projection grid: Ground]
 - **Review:** unreviewed
 
 #### Centre range
@@ -4931,7 +5001,7 @@ $$
 | Symbol | Meaning |
 | --- | --- |
 | $I_p$ | image pixel p |
-| $G$ | gain, sqrt(K_a) / PRF |
+| $G$ | gain: √K_a / PRF (zero-Doppler grid) or 1 / PRF (ground grid) |
 | $n$ | pulse |
 | $p$ | pixel |
 | $w_{np}$ | window weight of pulse n at pixel p |
@@ -4940,7 +5010,174 @@ $$
 | $\lambda$ | wavelength (m) |
 | $c$ | speed of light (m/s) |
 
-- **From:** [Pulse interpolation](#pulse-interpolation) ($g_n(2R_n/c)$), [Range equation](#range-equation) ($R_n$), [Wavelength](#wavelength) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($K_a$)
+- **From:** [Pulse interpolation](#pulse-interpolation) ($g_n(2R_n/c)$), [Range equation](#range-equation) ($R_n$), [Wavelength](#wavelength) ($\lambda$), [Azimuth FM rate](#azimuth-fm-rate) ($K_a$), [Ground image grid](#ground-image-grid) ($\mathbf{q}$) [Back-projection grid: Ground], [Sub-aperture mask](#sub-aperture-mask) ($w_n$) [Back-projection grid: Ground]
+- **To:** [Wavenumber reference](#wavenumber-reference) ($I(\mathbf{q})$) [Back-projection grid: Ground]
+- **Review:** unreviewed
+
+#### Sub-aperture mask
+
+Primitive `subaperture_mask` · group processing · code `sar_sim.primitives.processing.ground_backprojection.subaperture_mask` · reference: docs/theory/curved-trajectories.md eq. (12)
+
+Keeps the pulses whose track angle lies within $\Delta\varphi_s/2$ of the centre angle $\varphi_c$.
+
+Function: Pulses whose track angle lies in the half-open interval around the centre angle (R-FOC-59).
+
+$$
+\varphi_c - \frac{\Delta\varphi_s}{2} \le \varphi(\eta_n) < \varphi_c + \frac{\Delta\varphi_s}{2}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\varphi(\eta_n)$ | track angle of pulse n (rad) |
+| $\varphi_c$ | sub-aperture centre angle (rad) |
+| $\Delta\varphi_s$ | sub-aperture width (rad) |
+
+- **From:** [Track angle](#track-angle) ($\varphi(\eta_n)$) [Back-projection grid: Ground]
+- **To:** [Coherent pulse sum](#coherent-pulse-sum) ($w_n$) [Back-projection grid: Ground], [Mean wavenumber](#mean-wavenumber) ($w_n$) [Back-projection grid: Ground], [Arc cross-range resolution](#arc-cross-range-resolution) ($\Delta\varphi_s$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($w_n$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Cut directions
+
+Primitive `cut_directions` · group processing · code `sar_sim.primitives.processing.ground_backprojection.cut_directions` · reference: docs/theory/curved-trajectories.md eq. (18)
+
+Unit vectors $\hat{\mathbf{g}}$ (ground range) and $\hat{\mathbf{c}}$ (cross-range) of the sub-aperture centre.
+
+Function: Ground-range and cross-range unit vectors for a sub-aperture centred at ``angle`` (R-FOC-61).
+
+$$
+\hat{\mathbf{g}} = (\cos\varphi_c,\ \sin\varphi_c), \qquad \hat{\mathbf{c}} = (-\sin\varphi_c,\ \cos\varphi_c)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\hat{\mathbf{g}}$ | ground-range cut direction (1) |
+| $\hat{\mathbf{c}}$ | cross-range cut direction (1) |
+| $\varphi_c$ | sub-aperture centre angle (rad) |
+
+- **From:** [Track angle](#track-angle) ($\varphi_c$) [Back-projection grid: Ground]
+- **To:** [Ground image grid](#ground-image-grid) ($\hat{\mathbf{g}},\ \hat{\mathbf{c}}$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($\hat{\mathbf{d}}$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Ground image grid
+
+Primitive `ground_image_grid` · group processing · code `sar_sim.primitives.processing.ground_backprojection.ground_image_grid` · reference: docs/theory/curved-trajectories.md eq. (18)
+
+Pixel positions $\mathbf{q}$ on the rotated ground-range and cross-range axes at the focus height.
+
+Function: Pixel positions of a ground image with columns along u and rows along v (R-FOC-61).
+
+$$
+\mathbf{q} = \mathbf{q}_0 + \big({-u}\,\hat{\mathbf{g}} + v\,\hat{\mathbf{c}},\ 0\big)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathbf{q}$ | ground pixel (m) |
+| $\mathbf{q}_0$ | grid origin, the scene centre at the focus height (m) |
+| $u$ | coordinate along -g, the ground range axis (m) |
+| $v$ | coordinate along c, the cross-range axis (m) |
+| $\hat{\mathbf{g}}$ | ground-range cut direction (1) |
+| $\hat{\mathbf{c}}$ | cross-range cut direction (1) |
+
+- **From:** [Cut directions](#cut-directions) ($\hat{\mathbf{g}},\ \hat{\mathbf{c}}$) [Back-projection grid: Ground]
+- **To:** [Coherent pulse sum](#coherent-pulse-sum) ($\mathbf{q}$) [Back-projection grid: Ground], [Mean wavenumber](#mean-wavenumber) ($\mathbf{q}_0$) [Back-projection grid: Ground], [Wavenumber reference](#wavenumber-reference) ($\mathbf{q},\ \mathbf{q}_0$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Mean wavenumber
+
+Primitive `mean_wavenumber` · group processing · code `sar_sim.primitives.processing.ground_backprojection.mean_wavenumber` · reference: docs/theory/curved-trajectories.md eq. (21)
+
+Weighted mean ground wavenumber $\bar{\mathbf{k}}$ of the sub-aperture, the carrier left in the image.
+
+Function: Weighted mean ground wavenumber of a sub-aperture (R-FOC-63).
+
+$$
+\bar{\mathbf{k}} = \frac{4\pi}{\lambda}\,\frac{\sum_n w_n\,\hat{\mathbf{u}}_{n,h}}{\sum_n w_n}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\bar{\mathbf{k}}$ | mean ground wavenumber of the sub-aperture (rad/m) |
+| $\lambda$ | wavelength (m) |
+| $w_n$ | window weight of pulse n (1) |
+| $\hat{\mathbf{u}}_{n,h}$ | horizontal part of the unit vector q_0 to platform (1) |
+
+- **From:** [Platform track](#platform-track) ($\mathbf{p}_n$) [Back-projection grid: Ground], [Ground image grid](#ground-image-grid) ($\mathbf{q}_0$) [Back-projection grid: Ground], [Sub-aperture mask](#sub-aperture-mask) ($w_n$) [Back-projection grid: Ground], [Wavelength](#wavelength) ($\lambda$) [Back-projection grid: Ground]
+- **To:** [Wavenumber reference](#wavenumber-reference) ($\bar{\mathbf{k}}$) [Back-projection grid: Ground], [Expected cut](#expected-cut) ($\bar{\mathbf{k}}$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Wavenumber reference
+
+Primitive `wavenumber_reference` · group processing · code `sar_sim.primitives.processing.ground_backprojection.wavenumber_reference` · reference: docs/theory/curved-trajectories.md eq. (21)
+
+Refers the ground image to $\bar{\mathbf{k}}$ so that the pixel spacing samples it.
+
+Function: Refer a ground image to its mean wavenumber: multiply by exp(+j k . (q - q0)_xy) (R-FOC-63).
+
+$$
+I_{ref}(\mathbf{q}) = I(\mathbf{q})\,\exp\!\big(+j\,\bar{\mathbf{k}}\cdot(\mathbf{q} - \mathbf{q}_0)\big)
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $I_{ref}$ | ground image referred to the mean wavenumber |
+| $I$ | ground back-projection image |
+| $\mathbf{q}$ | ground pixel (m) |
+| $\mathbf{q}_0$ | grid origin (m) |
+| $\bar{\mathbf{k}}$ | mean ground wavenumber (rad/m) |
+
+- **From:** [Coherent pulse sum](#coherent-pulse-sum) ($I(\mathbf{q})$) [Back-projection grid: Ground], [Ground image grid](#ground-image-grid) ($\mathbf{q},\ \mathbf{q}_0$) [Back-projection grid: Ground], [Mean wavenumber](#mean-wavenumber) ($\bar{\mathbf{k}}$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Arc ground-range resolution
+
+Primitive `arc_ground_range_resolution` · group quality · code `sar_sim.primitives.quality.ground_response.arc_ground_range_resolution` · reference: docs/theory/curved-trajectories.md eq. (15)
+
+Ground-range resolution $\rho_{gr} = c / (2B\cos\psi)$ that sets the default pixel spacing.
+
+Function: Ground-range resolution of the range-compressed pulse projected on the ground (R-FOC-62).
+
+$$
+\rho_{gr} = \frac{c}{2B\cos\psi}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_{gr}$ | ground-range resolution (m) |
+| $c$ | speed of light (m/s) |
+| $B$ | chirp bandwidth (Hz) |
+| $\psi$ | depression angle of the beam centre (rad) |
+
+- **From:** [Bandwidth](#bandwidth) ($B$) [Back-projection grid: Ground], [Depression angle](#depression-angle) ($\psi$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
+#### Arc cross-range resolution
+
+Primitive `arc_cross_range_resolution` · group quality · code `sar_sim.primitives.quality.ground_response.arc_cross_range_resolution` · reference: docs/theory/curved-trajectories.md eq. (16)
+
+Cross-range resolution $\rho_{cr}$ of the sub-aperture, saturating at a half circle.
+
+Function: Cross-range resolution of an arc sub-aperture, saturating at a half circle (R-FOC-62).
+
+$$
+\rho_{cr} = \frac{\lambda}{4\cos\psi\,\sin\!\big(\min(\Delta\varphi_s, \pi)/2\big)}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $\rho_{cr}$ | cross-range resolution (m) |
+| $\lambda$ | wavelength (m) |
+| $\psi$ | depression angle of the beam centre (rad) |
+| $\Delta\varphi_s$ | sub-aperture width (rad) |
+
+- **From:** [Wavelength](#wavelength) ($\lambda$) [Back-projection grid: Ground], [Depression angle](#depression-angle) ($\psi$) [Back-projection grid: Ground], [Sub-aperture mask](#sub-aperture-mask) ($\Delta\varphi_s$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
 - **Review:** unreviewed
 
 ### Quality nodes
@@ -5519,6 +5756,36 @@ $$
 - **Notes:** [Expected image SNR](#expected-image-snr), [Noise needs the radar equation](#noise-needs-the-radar-equation)
 - **Review:** unreviewed
 
+#### Expected cut
+
+Primitive `expected_cut` · group quality · code `sar_sim.primitives.quality.ground_response.expected_cut` · reference: docs/theory/curved-trajectories.md eq. (22) · use in stage `point_target_analysis_2d`
+
+Expected magnitude of a ground-image cut through a point target, to compare with the measured IRW and PSLR.
+
+Function: Expected magnitude of a ground-image cut through a point target (R-PTA-55).
+
+$$
+A_{\hat{\mathbf{d}}}(s) = \left\lvert \sum_n w_n\, \mathrm{sinc}\!\left(\frac{2 s \cos\psi_n\,(\hat{\mathbf{d}}\cdot\hat{\mathbf{g}}_n)B}{c}\right) \exp\!\Big(-j\,s\,\big(k_n\,\hat{\mathbf{d}}\cdot\hat{\mathbf{g}}_n - \bar{\mathbf{k}}\cdot\hat{\mathbf{d}}\big)\Big) \right\rvert, \quad k_n = \frac{4\pi\cos\psi_n}{\lambda}
+$$
+
+| Symbol | Meaning |
+| --- | --- |
+| $A_{\hat{\mathbf{d}}}$ | expected magnitude of the cut, normalised to its maximum (1) |
+| $s$ | distance from the target along the cut (m) |
+| $w_n$ | window weight of pulse n (1) |
+| $\psi_n$ | depression angle at pulse n (rad) |
+| $\hat{\mathbf{d}}$ | direction of the cut (1) |
+| $\hat{\mathbf{g}}_n$ | horizontal direction centre to platform at pulse n (1) |
+| $B$ | chirp bandwidth (Hz) |
+| $c$ | speed of light (m/s) |
+| $k_n$ | ground wavenumber of pulse n (rad/m) |
+| $\bar{\mathbf{k}}$ | mean ground wavenumber (rad/m) |
+| $\lambda$ | wavelength (m) |
+
+- **From:** [Cut directions](#cut-directions) ($\hat{\mathbf{d}}$) [Back-projection grid: Ground], [Platform track](#platform-track) ($\hat{\mathbf{g}}_n$) [Back-projection grid: Ground], [Depression angle](#depression-angle) ($\psi_n$) [Back-projection grid: Ground], [Sub-aperture mask](#sub-aperture-mask) ($w_n$) [Back-projection grid: Ground], [Mean wavenumber](#mean-wavenumber) ($\bar{\mathbf{k}}$) [Back-projection grid: Ground], [Bandwidth](#bandwidth) ($B$) [Back-projection grid: Ground], [Wavelength](#wavelength) ($\lambda$) [Back-projection grid: Ground]
+- **Branch:** Back-projection grid: Ground
+- **Review:** unreviewed
+
 ## Notes
 
 ### Assumptions
@@ -5823,7 +6090,7 @@ Chapters: 22. Point-target analysis.
 
 ## Review status
 
-4 ok, 0 issue, 188 unreviewed, of 192 nodes.
+4 ok, 0 issue, 196 unreviewed, of 200 nodes.
 
 | Node | Status | Date | Note |
 | --- | --- | --- | --- |

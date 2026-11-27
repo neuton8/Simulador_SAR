@@ -1,9 +1,17 @@
 """Request and response models of the processing graph."""
 
 import hashlib
-from typing import Annotated, Literal, NamedTuple, Self
+import math
+from typing import Annotated, Any, Literal, NamedTuple, Self
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from sar_sim.core.graph import NodeSpec, node_keys, order_graph
 from sar_sim.datasets.store import get_dataset
@@ -162,6 +170,27 @@ class BackprojectionNode(BaseModel, frozen=True):
     patch_size: int = Field(128, ge=16, le=512)
     interpolation_taps: int = Field(8, ge=2, le=16, multiple_of=2)
     interpolation_beta: float = Field(2.5, ge=0, le=20, allow_inf_nan=False)
+    grid: Literal["zero_doppler", "ground"] = "zero_doppler"
+    subaperture_center: float | None = Field(
+        None, ge=-4 * math.pi, le=24 * math.pi, allow_inf_nan=False
+    )
+    subaperture_span: float | None = Field(None, gt=0, le=20 * math.pi, allow_inf_nan=False)
+    focus_height: float = Field(0.0, ge=-1e4, le=1e4, allow_inf_nan=False)
+    pixel_spacing: float | None = Field(None, ge=1e-4, le=10, allow_inf_nan=False)
+
+    @model_serializer(mode="wrap")
+    def _drop_defaults(self, handler: Any) -> dict[str, Any]:
+        """Leave out the ground-grid fields while they hold their defaults, so a graph of
+        the zero-Doppler grid keeps its key."""
+        data = handler(self)
+        if data.get("grid") == "zero_doppler":
+            data.pop("grid", None)
+        for name in ("subaperture_center", "subaperture_span", "pixel_spacing"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        if data.get("focus_height") == 0.0:
+            data.pop("focus_height", None)
+        return data
 
 
 class PointTargetAnalysis2dNode(BaseModel, frozen=True):
@@ -327,10 +356,23 @@ class ImageOut(BaseModel):
 class AxisOut(BaseModel):
     """Axis of a node's matrix: ``count`` samples from ``start`` every ``step`` (s or Hz)."""
 
-    domain: Literal["time", "frequency"]
+    domain: Literal["time", "frequency", "ground"]
     start: float
     step: float
     count: int
+
+
+class GroundGridOut(BaseModel):
+    """Ground image frame of a node (see ``GroundGrid``): angles in rad, lengths in m."""
+
+    origin: tuple[float, float, float]
+    angle: float
+    span: float | None
+    focus_height: float
+    depression: float
+    mean_wavenumber: tuple[float, float]
+    curved: bool
+    window: tuple[str, float, int, float]
 
 
 class NodeView(BaseModel):
@@ -348,6 +390,7 @@ class NodeView(BaseModel):
     peak_magnitude: float
     dynamic_range_db: float
     magnitude_png: str
+    ground_grid: GroundGridOut | None = None
 
 
 class ChipAxisOut(BaseModel):
@@ -365,6 +408,10 @@ class TargetQualityOut(BaseModel):
     error: str | None = None
     expected_along_track: float
     expected_range: float
+    expected_irw_azimuth: float | None = None
+    expected_irw_range: float | None = None
+    expected_pslr_azimuth: float | None = None
+    expected_pslr_range: float | None = None
     peak_along_track: float | None = None
     peak_range: float | None = None
     azimuth_error: float | None = None
@@ -394,6 +441,7 @@ class PointTargetAnalysisOut(BaseModel):
     dynamic_range_db: float
     range_snr_loss: float | None = None  # dB
     azimuth_snr_loss: float | None = None
+    grid: Literal["time", "ground"] = "time"
     targets: list[TargetQualityOut]
 
 
@@ -438,7 +486,9 @@ class ProcessingOut(BaseModel):
     mode: Literal["live", "background"]  # background: over live_limit, nothing computed here
     # Why the graph is a background job: "samples" = the raw data are over live_limit,
     # "full_backprojection" = a Back-projection node has region "full"; None in live mode.
-    background_reason: Literal["samples", "full_backprojection"] | None = None
+    background_reason: Literal["samples", "full_backprojection", "long_backprojection"] | None = (
+        None
+    )
     request_key: str  # sha256 of the request; a job with the same key ran this graph
     raw_samples: int  # samples of the Raw data output (after presum)
     live_limit: int

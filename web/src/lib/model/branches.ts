@@ -11,6 +11,7 @@ const BLOCK_BRANCHES: readonly (readonly [string, BlockName, string])[] = [
   ["azimuth_window", "azimuth_compression", "window"],
   ["rcmc_reference", "rcmc", "reference_range"],
   ["azimuth_reference", "azimuth_compression", "reference_range"],
+  ["backprojection_grid", "backprojection", "grid"],
 ];
 
 /** Every block instance of the processing graph, the blocks inside groups included. */
@@ -37,7 +38,7 @@ function blockValues(scenario: Scenario, instances: readonly BlockInstance[], bl
  * - filter_design: `signal.filterDesign` plus the filter design of every Range matched filter block;
  * - squint: "on" when the graph holds a Squint correction block, else "off";
  * - trajectory: always "straight", the browser scenario has no trajectory yet (R-MDL-89);
- * - azimuth_window, rcmc_reference, azimuth_reference (BLOCK_BRANCHES): the value of every block of that kind, left out when there is none, so every option is lit.
+ * - azimuth_window, rcmc_reference, azimuth_reference, backprojection_grid (BLOCK_BRANCHES): the value of every block of that kind, left out when there is none, so every option is lit.
  * Blocks count wherever they are, inside groups too, with their params as sent to the API (`resolveParams`: Signal's values while "Same as Signal" is on).
  * The Raw data block is `graph.nodes.find(n => n.kind === "block" && n.id === SOURCE_ID)`; when it is missing, noise and presum come from `DEFAULT_PARAMS.raw_data`.
  * A new model branch needs a line here.

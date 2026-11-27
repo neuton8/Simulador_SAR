@@ -172,17 +172,26 @@ EXPECTED_PRIMITIVES = {
     "track_doppler",
     "placement_radius",
     "disc_doppler_bandwidth",
+    # ground back-projection
+    "subaperture_mask",
+    "cut_directions",
+    "ground_image_grid",
+    "mean_wavenumber",
+    "wavenumber_reference",
+    "arc_ground_range_resolution",
+    "arc_cross_range_resolution",
+    "expected_cut",
 }
 
 
 def test_modules_listed():
-    assert len(MODULES) == 50
+    assert len(MODULES) == 52
 
 
 def test_primitive_names():
     load_catalog()
     assert {m.name for m in list_primitives()} == EXPECTED_PRIMITIVES
-    assert len(EXPECTED_PRIMITIVES) == 158
+    assert len(EXPECTED_PRIMITIVES) == 166
 
 
 def test_stage_names():
@@ -295,11 +304,19 @@ CITED_PRIMITIVES = {
     "track_doppler",
     "placement_radius",
     "disc_doppler_bandwidth",
+    "subaperture_mask",
+    "cut_directions",
+    "ground_image_grid",
+    "mean_wavenumber",
+    "wavenumber_reference",
+    "arc_ground_range_resolution",
+    "arc_cross_range_resolution",
+    "expected_cut",
 }
 
 
 def test_references_cited():
     load_catalog()
     assert {m.name for m in list_primitives() if m.reference} == CITED_PRIMITIVES
-    assert len(CITED_PRIMITIVES) == 36
+    assert len(CITED_PRIMITIVES) == 44
     assert get_primitive("range_equation").reference == "Handout eq. (5.8)"

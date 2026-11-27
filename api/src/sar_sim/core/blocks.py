@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeVar
 
 import numpy as np
 
-Domain = Literal["time", "frequency"]
+Domain = Literal["time", "frequency", "ground"]
 
 BLOCK_CATEGORIES: tuple[str, ...] = ("source", "transform", "range", "azimuth", "analysis")
 
@@ -49,6 +49,20 @@ class AxisState:
 
 
 @dataclass(frozen=True)
+class GroundGrid:
+    """Ground image frame of a Back-projection output (docs/theory/curved-trajectories.md)."""
+
+    origin: tuple[float, float, float]  # q_0 (m): the scene centre at the focus height
+    angle: float  # phi_c (rad): azimuth of the platform seen from the scene centre
+    span: float | None  # Delta phi_s (rad): sub-aperture span; None on the straight track
+    focus_height: float  # m
+    depression: float  # psi (rad) at phi_c
+    mean_wavenumber: tuple[float, float]  # k-bar (rad/m): (x, y) in the scene frame
+    curved: bool  # the trajectory was circular or helical
+    window: tuple[str, float, int, float]  # name, kaiser_beta, taylor_nbar, taylor_sidelobe_level
+
+
+@dataclass(frozen=True)
 class ProcessingData:
     """Complex64 matrix (rows = azimuth, columns = range) and the sampling of its axes."""
 
@@ -70,6 +84,7 @@ class ProcessingData:
         None  # dB against the ideal N_a gain (Azimuth matched filter or Azimuth correlation)
     )
     pixels_summed: int | None = None  # Back-projection: pixels it summed (tile padding included)
+    ground_grid: GroundGrid | None = None  # Back-projection on the ground grid: its image frame
 
     @property
     def domains(self) -> Domains:
@@ -106,6 +121,9 @@ class BlockMeta:
     chunk: ChunkAxis  # how a background job may split the input (see ``block``)
     function: Callable[..., Any] = field(repr=False, compare=False)  # may return a report
     straight_track: bool = False  # the block assumes a straight track (warns on a curved one)
+    straight_track_unless: tuple[str, Any] | None = None  # (param, value): no warning at that value
+    accepts_ground: bool = False  # the block takes processing data with ground axes
+    produces_when: tuple[str, Any, Domains] | None = None  # (param, value, domains produced then)
 
     @property
     def sink(self) -> bool:
@@ -127,6 +145,9 @@ def block(
     chunk: ChunkAxis = "whole",
     stage: Callable[..., Any] | None = None,
     straight_track: bool = False,
+    straight_track_unless: tuple[str, Any] | None = None,
+    accepts_ground: bool = False,
+    produces_when: tuple[str, Any, Domains] | None = None,
 ) -> Callable[[F], F]:
     """Register a function as a processing block and attach its metadata.
 
@@ -158,6 +179,12 @@ def block(
     straight_track : bool, default False
         True when the block models a straight track: on a circular or helical trajectory it
         still runs and its node shows ``STRAIGHT_TRACK_WARNING``.
+    straight_track_unless : tuple of (str, object) or None, default None
+        ``(param, value)``: the warning is not shown when the node's parameter has that value.
+    accepts_ground : bool, default False
+        True when the block takes processing data whose axes are both ``"ground"``.
+    produces_when : tuple of (str, object, Domains) or None, default None
+        ``(param, value, domains)``: the output domains when the node's parameter has that value.
 
     Returns
     -------
@@ -207,6 +234,9 @@ def block(
             chunk=chunk,
             function=fn,
             straight_track=straight_track,
+            straight_track_unless=straight_track_unless,
+            accepts_ground=accepts_ground,
+            produces_when=produces_when,
         )
         _BLOCKS[name] = meta
         fn.__block__ = meta  # type: ignore[attr-defined]
@@ -215,10 +245,22 @@ def block(
     return decorator
 
 
-def track_warning(meta: BlockMeta, curved: bool) -> str | None:
+def track_warning(
+    meta: BlockMeta, curved: bool, params: Mapping[str, Any] | None = None
+) -> str | None:
     """Warning of a node on a curved trajectory: ``STRAIGHT_TRACK_WARNING`` for a block that
-    assumes a straight track, else None (also for every block on a straight track)."""
-    return STRAIGHT_TRACK_WARNING if curved and meta.straight_track else None
+    assumes a straight track, else None (also for every block on a straight track).
+
+    A block with ``straight_track_unless == (name, value)`` shows no warning when
+    ``params[name] == value``.
+    """
+    if not (curved and meta.straight_track):
+        return None
+    if meta.straight_track_unless is not None and params is not None:
+        name, value = meta.straight_track_unless
+        if params.get(name) == value:
+            return None
+    return STRAIGHT_TRACK_WARNING
 
 
 def get_block(name: str) -> BlockMeta:
@@ -240,7 +282,9 @@ def list_blocks() -> list[BlockMeta]:
     return sorted(_BLOCKS.values(), key=lambda m: (BLOCK_CATEGORIES.index(m.category), m.name))
 
 
-def output_domains(meta: BlockMeta, given: Domains | None) -> Domains:
+def output_domains(
+    meta: BlockMeta, given: Domains | None, params: Mapping[str, Any] | None = None
+) -> Domains:
     """Domains of a block's output: ``produces`` where set, otherwise the input's.
 
     Parameters
@@ -249,7 +293,13 @@ def output_domains(meta: BlockMeta, given: Domains | None) -> Domains:
         The block.
     given : Domains or None
         Domains of its input; None for a source.
+    params : mapping or None, default None
+        Parameters of the node (read by ``produces_when``).
     """
+    if meta.produces_when is not None and params is not None:
+        name, value, domains = meta.produces_when
+        if params.get(name) == value:
+            return domains
     if meta.accepts is None or given is None:
         return meta.produces
     return Domains(
@@ -265,6 +315,8 @@ def domain_mismatch(meta: BlockMeta, given: Domains) -> str | None:
     both axes are joined by ``"; "``.
     """
     if meta.accepts is None:
+        return None
+    if meta.accepts_ground and given.range == "ground" and given.azimuth == "ground":
         return None
     parts = []
     for axis in ("range", "azimuth"):

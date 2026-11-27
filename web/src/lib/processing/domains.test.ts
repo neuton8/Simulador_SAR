@@ -47,6 +47,17 @@ describe("applyProduces", () => {
   });
 });
 
+describe("applyProduces with produces_when (R-PRC-84)", () => {
+  it("produces ground on both axes when the param has the named value (S7.1)", () => {
+    expect(
+      applyProduces(d(null, null), d("time", "time"), {
+        produces_when: { param: "grid", value: "ground", produces: { range: "ground", azimuth: "ground" } },
+        params: { grid: "ground" },
+      }),
+    ).toEqual(d("ground", "ground"));
+  });
+});
+
 describe("outputDomains", () => {
   it.each(["raw", "rda", "pta"])("is time/time for %s in the default graph", (id) => {
     expect(outputDomains(D, id, C)).toEqual(d("time", "time"));
@@ -89,6 +100,18 @@ describe("domainMismatch", () => {
   it("is null when everything is accepted", () => {
     expect(domainMismatch(d(null, null), d("frequency", "frequency"))).toBeNull();
     expect(domainMismatch(d("time", "time"), d("time", "time"))).toBeNull();
+  });
+});
+
+describe("domainMismatch with a ground image (S7.1)", () => {
+  it("refuses a time-domain block after a ground image", () => {
+    expect(domainMismatch(d("time", "time"), d("ground", "ground"))).toBe(
+      "needs range time, got range ground; needs azimuth time, got azimuth ground",
+    );
+  });
+
+  it("accepts a ground image when the block accepts ground", () => {
+    expect(domainMismatch(d("time", "time"), d("ground", "ground"), true)).toBeNull();
   });
 });
 

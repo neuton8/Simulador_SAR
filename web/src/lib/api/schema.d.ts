@@ -606,7 +606,7 @@ export interface components {
              * Domain
              * @enum {string}
              */
-            domain: "time" | "frequency";
+            domain: "time" | "frequency" | "ground";
             /** Start */
             start: number;
             /** Step */
@@ -747,6 +747,17 @@ export interface components {
              * @enum {string}
              */
             block: "backprojection";
+            /**
+             * Focus Height
+             * @default 0
+             */
+            focus_height: number;
+            /**
+             * Grid
+             * @default zero_doppler
+             * @enum {string}
+             */
+            grid: "zero_doppler" | "ground";
             /** Id */
             id: string;
             /** Input */
@@ -771,12 +782,18 @@ export interface components {
              * @default 128
              */
             patch_size: number;
+            /** Pixel Spacing */
+            pixel_spacing?: number | null;
             /**
              * Region
              * @default targets
              * @enum {string}
              */
             region: "targets" | "full";
+            /** Subaperture Center */
+            subaperture_center?: number | null;
+            /** Subaperture Span */
+            subaperture_span?: number | null;
             /**
              * Taylor Nbar
              * @default 4
@@ -800,11 +817,17 @@ export interface components {
          */
         BlockOut: {
             accepts: components["schemas"]["DomainsOut"] | null;
+            /**
+             * Accepts Ground
+             * @default false
+             */
+            accepts_ground: boolean;
             /** Category */
             category: string;
             /** Name */
             name: string;
             produces: components["schemas"]["DomainsOut"];
+            produces_when?: components["schemas"]["ProducesWhenOut"] | null;
             /** Scenario */
             scenario: string[];
             /** Sink */
@@ -904,9 +927,9 @@ export interface components {
          */
         DomainsOut: {
             /** Azimuth */
-            azimuth: ("time" | "frequency") | null;
+            azimuth: ("time" | "frequency" | "ground") | null;
             /** Range */
-            range: ("time" | "frequency") | null;
+            range: ("time" | "frequency" | "ground") | null;
         };
         /**
          * EvaluateIn
@@ -979,6 +1002,40 @@ export interface components {
             utilization: number | null;
             /** Vendor */
             vendor: string;
+        };
+        /**
+         * GroundGridOut
+         * @description Ground image frame of a node (see ``GroundGrid``): angles in rad, lengths in m.
+         */
+        GroundGridOut: {
+            /** Angle */
+            angle: number;
+            /** Curved */
+            curved: boolean;
+            /** Depression */
+            depression: number;
+            /** Focus Height */
+            focus_height: number;
+            /** Mean Wavenumber */
+            mean_wavenumber: [
+                number,
+                number
+            ];
+            /** Origin */
+            origin: [
+                number,
+                number,
+                number
+            ];
+            /** Span */
+            span: number | null;
+            /** Window */
+            window: [
+                string,
+                number,
+                number,
+                number
+            ];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1427,6 +1484,7 @@ export interface components {
             domains: components["schemas"]["DomainsOut"];
             /** Dynamic Range Db */
             dynamic_range_db: number;
+            ground_grid?: components["schemas"]["GroundGridOut"] | null;
             /** Image Height */
             image_height: number;
             /** Image Width */
@@ -1648,6 +1706,12 @@ export interface components {
             azimuth_snr_loss?: number | null;
             /** Dynamic Range Db */
             dynamic_range_db: number;
+            /**
+             * Grid
+             * @default time
+             * @enum {string}
+             */
+            grid: "time" | "ground";
             /** Range Resolution */
             range_resolution: number;
             /** Range Snr Loss */
@@ -1791,7 +1855,7 @@ export interface components {
             /** Background Limit */
             background_limit: number;
             /** Background Reason */
-            background_reason?: ("samples" | "full_backprojection") | null;
+            background_reason?: ("samples" | "full_backprojection" | "long_backprojection") | null;
             /** Dataset */
             dataset?: string | null;
             /** First Pulse */
@@ -1832,6 +1896,17 @@ export interface components {
             /** Nodes */
             nodes: (components["schemas"]["RawDataNode"] | components["schemas"]["RealDataNode"] | components["schemas"]["RangeFftNode"] | components["schemas"]["RangeIfftNode"] | components["schemas"]["AzimuthFftNode"] | components["schemas"]["AzimuthIfftNode"] | components["schemas"]["RangeCompressionNode"] | components["schemas"]["RangeCorrelationNode"] | components["schemas"]["SquintCorrectionNode"] | components["schemas"]["RcmcNode"] | components["schemas"]["AzimuthCompressionNode"] | components["schemas"]["AzimuthCorrelationNode"] | components["schemas"]["BackprojectionNode"] | components["schemas"]["PointTargetAnalysis2dNode"])[];
             scenario: components["schemas"]["RawDataParams"];
+        };
+        /**
+         * ProducesWhenOut
+         * @description Domains a block produces when one of its parameters has a given value.
+         */
+        ProducesWhenOut: {
+            /** Param */
+            param: string;
+            produces: components["schemas"]["DomainsOut"];
+            /** Value */
+            value: string;
         };
         /**
          * RangeCompressionNode
@@ -2396,6 +2471,14 @@ export interface components {
             error?: string | null;
             /** Expected Along Track */
             expected_along_track: number;
+            /** Expected Irw Azimuth */
+            expected_irw_azimuth?: number | null;
+            /** Expected Irw Range */
+            expected_irw_range?: number | null;
+            /** Expected Pslr Azimuth */
+            expected_pslr_azimuth?: number | null;
+            /** Expected Pslr Range */
+            expected_pslr_range?: number | null;
             /** Expected Range */
             expected_range: number;
             /** Index */

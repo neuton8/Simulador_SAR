@@ -55,7 +55,14 @@ def _scene(chirp_rate=CHIRP_RATE):
         carrier_frequency=SPEED_OF_LIGHT / WAVELENGTH, antenna_length=12.0, antenna_height=1.0
     )
     chirp = Chirp(pulse_duration=PULSE_DURATION, chirp_rate=chirp_rate, sampling_rate=SAMPLING_RATE)
-    return {"platform": platform, "antenna": antenna, "chirp": chirp, "targets": ()}
+    return {
+        "platform": platform,
+        "antenna": antenna,
+        "chirp": chirp,
+        "targets": (),
+        "trajectory": None,  # straight track
+        "sample_limit": None,
+    }
 
 
 def _run(names, data, scene, **params):

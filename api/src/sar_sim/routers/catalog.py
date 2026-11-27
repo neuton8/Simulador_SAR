@@ -33,6 +33,7 @@ from sar_sim.schemas.catalog import (
     ParamOut,
     PipelineOut,
     PrimitiveOut,
+    ProducesWhenOut,
     StageOut,
     StepOut,
 )
@@ -179,6 +180,16 @@ def get_catalog() -> CatalogOut:
                 produces=_domains(m.produces),
                 scenario=list(m.scenario),
                 sink=m.sink,
+                accepts_ground=m.accepts_ground,
+                produces_when=(
+                    None
+                    if m.produces_when is None
+                    else ProducesWhenOut(
+                        param=m.produces_when[0],
+                        value=str(m.produces_when[1]),
+                        produces=_domains(m.produces_when[2]),
+                    )
+                ),
             )
             for m in list_blocks()
         ],

@@ -131,6 +131,7 @@ class TestFocus:
         assert _analysis(default_image).range_error == pytest.approx(0.0, abs=0.05)
 
     def test_range_resolution(self, default_image):
+        # R-FOC-42: no range phase ramp, so the FFT-interpolated chip keeps the range IRW
         assert _analysis(default_image).irw_range == pytest.approx(1.328, rel=0.03)
 
     def test_range_pslr(self, default_image):
@@ -139,6 +140,7 @@ class TestFocus:
     def test_azimuth_resolution_matches_the_hyperbolic_correlation(
         self, default_image, reference_image
     ):
+        # R-FOC-39: zero-Doppler grid, exposure T_a and the Azimuth matched filter window
         reference = _analysis(reference_image)
         assert _analysis(default_image).irw_azimuth == pytest.approx(
             reference.irw_azimuth, rel=0.03
@@ -253,6 +255,7 @@ class TestPixelsSummed:
 @pytest.mark.slow
 class TestSquint:
     def test_a_squinted_scene_focuses_where_the_target_is(self):
+        # R-FOC-43: the azimuth axis starts eq. (4) rows after the input's
         squinted = replace(PLATFORM, squint=math.radians(10))
         raw = raw_data_source(**{**SCENE, "platform": squinted}, targets=CENTRE)
         compressed = range_correlation(raw, CHIRP, window="rectangular")
@@ -302,4 +305,11 @@ class TestBlock:
         assert meta.chunk == "matrix"
         assert meta.accepts == Domains("time", "time")
         assert meta.produces == Domains(None, None)
-        assert meta.scenario == ("platform", "antenna", "targets")
+        assert meta.scenario == (
+            "platform",
+            "antenna",
+            "targets",
+            "trajectory",
+            "chirp",
+            "sample_limit",
+        )

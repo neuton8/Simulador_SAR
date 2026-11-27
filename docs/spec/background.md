@@ -14,6 +14,8 @@ Graphs whose Raw data output is over the live cap run as a background job in a w
 - **R-BG-06** IF the Raw data output is over `background_limit` THEN THE SYSTEM SHALL return the source node as `error` with the cap message and every other node as `blocked`.
 - **R-BG-07** THE SYSTEM SHALL return `background_limit` from `POST /stages/raw_data_grid`.
 - **R-BG-08** WHEN the graph holds a Back-projection node with region `full` THE SYSTEM SHALL return `mode` `background` whatever the sample count, with `background_reason` `full_backprojection` (`samples` when the output is over `live_limit`).
+- **R-BG-88** WHEN the graph holds a Back-projection node with `grid` `ground` whose pixels times sub-aperture pulses exceed 2^27 THE SYSTEM SHALL return `mode` `background` with `background_reason` `long_backprojection`.
+- **R-BG-89** THE SYSTEM SHALL save the `ground_grid` record in the `axes.json` of a stored node and read it as null from a node written before it.
 
 ### Stored images
 

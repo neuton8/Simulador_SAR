@@ -5,7 +5,8 @@ export type BlockName = ProcessingNode["block"];
 type NodeOf<B extends BlockName> = Extract<ProcessingNode, { block: B }>;
 /** Params of a block as the API takes them, every field required. */
 export type BlockParams<B extends BlockName> = Required<Omit<NodeOf<B>, "id" | "block" | "input">>;
-export type ParamValue = number | string | boolean;
+/** A form value; null is a blank optional field (pixel spacing: auto, sub-aperture: the default). */
+export type ParamValue = number | string | boolean | null;
 
 /** The simulated source; the graph's default one. */
 export const SOURCE_BLOCK: BlockName = "raw_data";
@@ -67,6 +68,11 @@ export const DEFAULT_PARAMS: { [B in BlockName]: BlockParams<B> } = {
     patch_size: 128,
     interpolation_taps: 8,
     interpolation_beta: 2.5,
+    grid: "zero_doppler",
+    focus_height: 0,
+    pixel_spacing: null,
+    subaperture_center: null,
+    subaperture_span: null,
   },
   point_target_analysis_2d: { chip_size: 32, upsample_factor: 16, main_lobe_factor: 2.8 },
 };
@@ -79,9 +85,14 @@ interface FieldBase {
 export type FieldSpec =
   | (FieldBase & {
       kind: "number";
+      /** Limits of the stored value (rad for an angle shown in degrees). */
       range: [number, number];
       integer?: boolean;
       unit?: string;
+      /** Blank means null: the API picks the value. */
+      optional?: boolean;
+      /** Stored in rad, shown and typed in degrees. */
+      degrees?: boolean;
     })
   | (FieldBase & {
       kind: "select";
@@ -189,6 +200,50 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
     },
     { key: "interpolation_taps", label: "Interpolation taps", kind: "select", options: [4, 8, 16] },
     { key: "interpolation_beta", label: "Interpolation Kaiser β", kind: "number", range: [0, 20] },
+    {
+      key: "grid",
+      label: "Image grid",
+      kind: "select",
+      options: ["zero_doppler", "ground"],
+      labels: { zero_doppler: "Zero-Doppler", ground: "Ground" },
+    },
+    {
+      key: "subaperture_center",
+      label: "Sub-aperture centre φ_s (blank = whole track)",
+      kind: "number",
+      range: [-4 * Math.PI, 24 * Math.PI],
+      unit: "°",
+      optional: true,
+      degrees: true,
+      when: { key: "grid", equals: "ground" },
+    },
+    {
+      key: "subaperture_span",
+      label: "Sub-aperture span Δφ_s (blank = auto)",
+      kind: "number",
+      range: [1e-6, 20 * Math.PI],
+      unit: "°",
+      optional: true,
+      degrees: true,
+      when: { key: "grid", equals: "ground" },
+    },
+    {
+      key: "focus_height",
+      label: "Focus height z_f",
+      kind: "number",
+      range: [-1e4, 1e4],
+      unit: "m",
+      when: { key: "grid", equals: "ground" },
+    },
+    {
+      key: "pixel_spacing",
+      label: "Pixel spacing (blank = auto)",
+      kind: "number",
+      range: [1e-4, 10],
+      unit: "m",
+      optional: true,
+      when: { key: "grid", equals: "ground" },
+    },
   ],
   point_target_analysis_2d: [
     { key: "chip_size", label: "Chip size (samples)", kind: "select", options: [16, 32, 64] },
@@ -196,6 +251,9 @@ export const FIELDS: Record<BlockName, FieldSpec[]> = {
     { key: "main_lobe_factor", label: "Main-lobe width α (× IRW, for ISLR)", kind: "number", range: [0.1, 10] },
   ],
 };
+
+/** Back-projection fields of the sub-aperture, shown on a curved track only (R-PRC-84). */
+const SUBAPERTURE_KEYS = ["subaperture_center", "subaperture_span"];
 
 /** Params that follow the Signal workspace while a block's 'Same as Signal' switch is on. */
 export const SIGNAL_LINKED: Partial<Record<BlockName, readonly string[]>> = {
@@ -247,7 +305,9 @@ export function resolveParams(instance: BlockInstance, signal: SignalUiParams): 
 export function isValidParam(block: BlockName, key: string, value: unknown): value is ParamValue {
   const defaults = DEFAULT_PARAMS[block] as Record<string, ParamValue>;
   if (!(key in defaults)) return false;
-  if (typeof value !== typeof defaults[key]) return false;
+  // A null default is an optional number: blank (null) or a number.
+  if (value === null) return defaults[key] === null;
+  if (typeof value !== (defaults[key] === null ? "number" : typeof defaults[key])) return false;
   if (typeof value === "number" && !Number.isFinite(value)) return false;
   const field = FIELDS[block].find((spec) => spec.key === key);
   if (field?.kind === "dataset") return value === "" || DATASET_ID.test(value as string);
@@ -266,6 +326,20 @@ export function isSource(block: BlockName): boolean {
 
 export function isSink(block: BlockName): boolean {
   return SINK_BLOCKS.includes(block);
+}
+
+/** Keys of the Back-projection fields shown for `params`: those whose `when` holds, without the sub-aperture ones
+ *  on a straight track. */
+export function visibleBackprojectionFields(params: Record<string, unknown>, curved: boolean): string[] {
+  return FIELDS.backprojection
+    .filter((field) => isVisible(field, params as Record<string, ParamValue>))
+    .filter((field) => curved || !SUBAPERTURE_KEYS.includes(field.key))
+    .map((field) => field.key);
+}
+
+/** The params as the API takes them: a blank optional field (null) is left out. */
+export function apiParams(params: Record<string, ParamValue>): Record<string, ParamValue> {
+  return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== null));
 }
 
 export function isVisible(field: FieldSpec, params: Record<string, ParamValue>): boolean {

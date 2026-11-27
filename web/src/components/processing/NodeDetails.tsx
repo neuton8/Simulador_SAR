@@ -27,6 +27,7 @@ import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { formatValue, formatWatts } from "@/lib/units";
 import { currentResult, nodeError, nodeStatus, nodeTiming, type ProcessingRun } from "@/lib/useProcessingRun";
 import { AnalysisView } from "./AnalysisView";
+import { groundHeader } from "./axes";
 import { BlockParamsForm } from "./BlockParamsForm";
 import { DatasetPanel, SourceSelect } from "./DatasetPanel";
 import { blockData } from "./flow";
@@ -356,19 +357,24 @@ export function NodeDetails(props: NodeDetailsProps) {
               }}
             />
           ) : view ? (
-            <NodeViews
-              key={viewKey(flowId, view)}
-              view={view}
-              block={instance.block}
-              blockTitle={meta?.title ?? instance.block}
-              nodeId={flowId}
-              runKey={run.outKey}
-              requestKey={run.lastGoodKey[flowId]}
-              enabled={!run.running && Boolean(current?.view)}
-              interactive={out?.mode !== "background"}
-              velocity={scenario.scene.velocityMps}
-              primitives={stage?.primitives ?? []}
-            />
+            <div className="space-y-2">
+              {view.ground_grid && (
+                <p className="text-xs tabular-nums text-[var(--color-muted)]">{groundHeader(view.ground_grid)}</p>
+              )}
+              <NodeViews
+                key={viewKey(flowId, view)}
+                view={view}
+                block={instance.block}
+                blockTitle={meta?.title ?? instance.block}
+                nodeId={flowId}
+                runKey={run.outKey}
+                requestKey={run.lastGoodKey[flowId]}
+                enabled={!run.running && Boolean(current?.view)}
+                interactive={out?.mode !== "background"}
+                velocity={scenario.scene.velocityMps}
+                primitives={stage?.primitives ?? []}
+              />
+            </div>
           ) : (
             <p className="text-sm text-[var(--color-muted)]">
               {run.running

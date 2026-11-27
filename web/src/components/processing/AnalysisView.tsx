@@ -6,7 +6,16 @@ import { PlotCard } from "@/components/plots/PlotCard";
 import { RasterPlot } from "@/components/plots/RasterPlot";
 import type { PointTargetAnalysisOut } from "@/lib/api/client";
 import { chipAxis } from "./axes";
-import { chipFigure, CUT_LINES, CUT_Y_DOMAIN, saveChipImage, saveCutImage, type FigureSource } from "./figures";
+import {
+  chipFigure,
+  chipLabels,
+  CUT_LINES,
+  CUT_Y_DOMAIN,
+  cutNames,
+  saveChipImage,
+  saveCutImage,
+  type FigureSource,
+} from "./figures";
 import { ImageSnrCard } from "./ImageSnrCard";
 
 const dash = "—";
@@ -16,18 +25,27 @@ function irw(value: number | null | undefined, rho: number) {
   return value == null ? dash : `${value.toFixed(3)} (×${(value / rho).toFixed(2)})`;
 }
 
-const HEADINGS = [
-  "#",
-  "Δx (m)",
-  "ΔR (m)",
-  "IRW az (m)",
-  "IRW rg (m)",
-  "PSLR az (dB)",
-  "PSLR rg (dB)",
-  "ISLR az (dB)",
-  "ISLR rg (dB)",
-  "ISLR 2D (dB)",
-];
+/** A measured value followed by the theoretical one ("exp.") when the API gives it. */
+function withExpected(text: string, expected: number | null | undefined, digits: number) {
+  return expected == null ? text : `${text} · exp. ${expected.toFixed(digits)}`;
+}
+
+/** Table headings; a ground image names its axes cross-range v (rows) and ground range u (columns). */
+function headings(grid: PointTargetAnalysisOut["grid"]): string[] {
+  const [a, r] = grid === "ground" ? ["v", "u"] : ["az", "rg"];
+  return [
+    "#",
+    grid === "ground" ? "Δv (m)" : "Δx (m)",
+    grid === "ground" ? "Δu (m)" : "ΔR (m)",
+    `IRW ${a} (m)`,
+    `IRW ${r} (m)`,
+    `PSLR ${a} (dB)`,
+    `PSLR ${r} (dB)`,
+    `ISLR ${a} (dB)`,
+    `ISLR ${r} (dB)`,
+    "ISLR 2D (dB)",
+  ];
+}
 
 /** Point-target analysis: a metrics table and the chip and cuts of the picked target. */
 export function AnalysisView({
@@ -50,6 +68,8 @@ export function AnalysisView({
   const azimuth = target?.chip_azimuth_axis ? chipAxis(target.chip_azimuth_axis, target.expected_along_track) : null;
   const range = target?.chip_range_axis ? chipAxis(target.chip_range_axis, target.expected_range) : null;
   const chip = target ? chipFigure(analysis, target) : null;
+  const labels = chipLabels(analysis.grid);
+  const names = cutNames(analysis.grid);
   const azimuthDomain = useRef<[number, number] | null>(null);
   const rangeDomain = useRef<[number, number] | null>(null);
 
@@ -69,7 +89,7 @@ export function AnalysisView({
           <table className="w-full text-left text-xs tabular-nums">
             <thead className="text-[var(--color-muted)]">
               <tr>
-                {HEADINGS.map((heading) => (
+                {headings(analysis.grid).map((heading) => (
                   <th key={heading} className="py-1 pr-4 font-medium">
                     {heading}
                   </th>
@@ -92,10 +112,10 @@ export function AnalysisView({
                   ) : (
                     <>
                       <td className="pr-4">{metres(t.range_error)}</td>
-                      <td className="pr-4">{irw(t.irw_azimuth, rhoA)}</td>
-                      <td className="pr-4">{irw(t.irw_range, rhoR)}</td>
-                      <td className="pr-4">{decibels(t.pslr_azimuth)}</td>
-                      <td className="pr-4">{decibels(t.pslr_range)}</td>
+                      <td className="pr-4">{withExpected(irw(t.irw_azimuth, rhoA), t.expected_irw_azimuth, 3)}</td>
+                      <td className="pr-4">{withExpected(irw(t.irw_range, rhoR), t.expected_irw_range, 3)}</td>
+                      <td className="pr-4">{withExpected(decibels(t.pslr_azimuth), t.expected_pslr_azimuth, 2)}</td>
+                      <td className="pr-4">{withExpected(decibels(t.pslr_range), t.expected_pslr_range, 2)}</td>
                       <td className="pr-4">{decibels(t.islr_azimuth)}</td>
                       <td className="pr-4">{decibels(t.islr_range)}</td>
                       <td className="pr-4">{decibels(t.islr_2d)}</td>
@@ -119,13 +139,15 @@ export function AnalysisView({
             {chip && <RasterPlot {...chip} height={300} />}
           </PlotCard>
           <PlotCard
-            title="Azimuth cut"
+            title={`${names.azimuth} cut`}
             primitives={primitives}
-            onSave={() => saveCutImage({ source, target, axis: "azimuth", xDomain: azimuthDomain.current })}
+            onSave={() =>
+              saveCutImage({ source, target, axis: "azimuth", xDomain: azimuthDomain.current, grid: analysis.grid })
+            }
           >
             <LinePlot
-              series={[{ label: "Azimuth", color: "#38bdf8", x: azimuth.values, y: target.cut_azimuth_db }]}
-              xLabel="Along-track x − x₀ (m)"
+              series={[{ label: names.azimuth, color: "#38bdf8", x: azimuth.values, y: target.cut_azimuth_db }]}
+              xLabel={labels.azimuth}
               yLabel="Magnitude (dB)"
               yDomain={CUT_Y_DOMAIN}
               hLines={CUT_LINES}
@@ -135,13 +157,15 @@ export function AnalysisView({
             />
           </PlotCard>
           <PlotCard
-            title="Range cut"
+            title={`${names.range} cut`}
             primitives={primitives}
-            onSave={() => saveCutImage({ source, target, axis: "range", xDomain: rangeDomain.current })}
+            onSave={() =>
+              saveCutImage({ source, target, axis: "range", xDomain: rangeDomain.current, grid: analysis.grid })
+            }
           >
             <LinePlot
-              series={[{ label: "Range", color: "#f472b6", x: range.values, y: target.cut_range_db }]}
-              xLabel="Slant range R − R₀ (m)"
+              series={[{ label: names.range, color: "#f472b6", x: range.values, y: target.cut_range_db }]}
+              xLabel={labels.range}
               yLabel="Magnitude (dB)"
               yDomain={CUT_Y_DOMAIN}
               hLines={CUT_LINES}

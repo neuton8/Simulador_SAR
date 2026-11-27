@@ -114,8 +114,8 @@ export function aggregateStatus(statuses: NodeStatus[]): NodeStatus {
   return "idle";
 }
 
-function domainLetter(domain: "time" | "frequency" | null): string {
-  return domain === "time" ? "t" : domain === "frequency" ? "f" : "–";
+function domainLetter(domain: "time" | "frequency" | "ground" | null): string {
+  return domain === "time" ? "t" : domain === "frequency" ? "f" : domain === "ground" ? "g" : "–";
 }
 
 function viewCaption(view: NodeView): string {

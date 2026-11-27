@@ -66,8 +66,16 @@ class StageOut(BaseModel):
 class DomainsOut(BaseModel):
     """Domain of each axis of a processing matrix (None: any or unchanged)."""
 
-    range: Literal["time", "frequency"] | None
-    azimuth: Literal["time", "frequency"] | None
+    range: Literal["time", "frequency", "ground"] | None
+    azimuth: Literal["time", "frequency", "ground"] | None
+
+
+class ProducesWhenOut(BaseModel):
+    """Domains a block produces when one of its parameters has a given value."""
+
+    param: str
+    value: str
+    produces: DomainsOut
 
 
 class BlockOut(BaseModel):
@@ -81,6 +89,8 @@ class BlockOut(BaseModel):
     produces: DomainsOut
     scenario: list[str]
     sink: bool
+    accepts_ground: bool = False
+    produces_when: ProducesWhenOut | None = None
 
 
 class PipelineOut(BaseModel):

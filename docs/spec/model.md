@@ -27,6 +27,7 @@ The `/model` page, the generated `docs/MODEL.md`, the model declaration and its 
 - **R-MDL-16** THE SYSTEM SHALL draw an edge from a source to a target when the target's equation uses the quantity the source produces, with the quantity's LaTeX symbol as the edge's `quantity`.
 - **R-MDL-17** THE SYSTEM SHALL put every scenario option in the graph as a branch: trajectory, antenna model, amplitude model, receiver noise, presum, flight, window, matched filter, azimuth window, squint correction, RCMC reference range and azimuth reference range.
 - **R-MDL-89** THE SYSTEM SHALL light the `trajectory` branch option of the scenario, `straight`, `circular` or `helical`, and `straight` when the scenario has none.
+- **R-MDL-90** THE SYSTEM SHALL put the Back-projection grid in the graph as the branch `backprojection_grid` with the options `zero_doppler` and `ground`.
 - **R-MDL-18** THE SYSTEM SHALL light the active branch options in the app and label the branches in `docs/MODEL.md`.
 - **R-MDL-19** THE SYSTEM SHALL tag with a branch option the nodes that exist for that one option only and, when a node serves several choices (the window equations feed the matched filter, the azimuth window and the array taper), tag the edges instead.
 - **R-MDL-20** THE SYSTEM SHALL let an edge carry several branch tags and treat it as active only when all its tags are active (Sum over targets to Range FFT needs presum off and noise off).

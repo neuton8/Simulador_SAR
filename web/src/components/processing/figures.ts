@@ -70,10 +70,27 @@ export interface FigureSource {
   requestKey: string | undefined;
 }
 
-const CHIP_X_LABEL = "Slant range R − R₀ (m)";
-const CHIP_Y_LABEL = "Along-track x − x₀ (m)";
-const CUT_X_LABEL = { azimuth: CHIP_Y_LABEL, range: CHIP_X_LABEL } as const;
-const CUT_NAME = { azimuth: "Azimuth", range: "Range" } as const;
+type Grid = PointTargetAnalysisOut["grid"];
+
+/** Axis labels of the chip and the cuts: the time image's, or the ground image's (R-PRC-86). */
+const CHIP_LABELS = {
+  time: { range: "Slant range R − R₀ (m)", azimuth: "Along-track x − x₀ (m)" },
+  ground: { range: "Ground range u − u₀ (m)", azimuth: "Cross-range v − v₀ (m)" },
+} as const;
+const CUT_NAME = {
+  time: { azimuth: "Azimuth", range: "Range" },
+  ground: { azimuth: "Cross-range", range: "Ground range" },
+} as const;
+
+/** Chip and cut axis labels of an analysis grid. */
+export function chipLabels(grid: Grid): { range: string; azimuth: string } {
+  return CHIP_LABELS[grid];
+}
+
+/** Cut names of an analysis grid, "Azimuth" / "Range" on a time image. */
+export function cutNames(grid: Grid): { range: string; azimuth: string } {
+  return CUT_NAME[grid];
+}
 
 /** Magnitude image of the whole matrix that comes with the run. */
 export function fullMagnitude(view: NodeView): ImageOut {
@@ -112,8 +129,8 @@ export function chipFigure(analysis: PointTargetAnalysisOut, target: TargetQuali
     src: target.chip_png,
     xDomain: range.domain,
     yDomain: azimuth.domain,
-    xLabel: CHIP_X_LABEL,
-    yLabel: CHIP_Y_LABEL,
+    xLabel: CHIP_LABELS[analysis.grid].range,
+    yLabel: CHIP_LABELS[analysis.grid].azimuth,
     colorbar: chipColorbar(analysis.dynamic_range_db),
   };
 }
@@ -215,8 +232,10 @@ export async function saveCutImage(args: {
   target: TargetQualityOut;
   axis: "azimuth" | "range";
   xDomain: [number, number] | null;
+  /** Grid of the analysis; a time image when left out. */
+  grid?: Grid;
 }): Promise<void> {
-  const { source, target, axis, xDomain } = args;
+  const { source, target, axis, xDomain, grid = "time" } = args;
   const chip = axis === "azimuth" ? target.chip_azimuth_axis : target.chip_range_axis;
   const cut = axis === "azimuth" ? target.cut_azimuth_db : target.cut_range_db;
   if (!chip || !cut) return;
@@ -228,10 +247,10 @@ export async function saveCutImage(args: {
   const now = new Date();
   const n = target.index + 1;
   const png = await renderLineFigure({
-    series: [{ label: CUT_NAME[axis], color: CUT_PRINT_COLOR[axis], x: values, y: cut }],
+    series: [{ label: CUT_NAME[grid][axis], color: CUT_PRINT_COLOR[axis], x: values, y: cut }],
     xDomain: domain,
     yDomain: CUT_Y_DOMAIN,
-    xLabel: CUT_X_LABEL[axis],
+    xLabel: CHIP_LABELS[grid][axis],
     yLabel: "Magnitude (dB)",
     hLines: CUT_LINES,
   });

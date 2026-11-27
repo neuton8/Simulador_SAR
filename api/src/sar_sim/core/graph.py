@@ -82,7 +82,7 @@ def order_graph(nodes: Sequence[NodeSpec]) -> list[NodeSpec]:
         if node.input is not None:
             children[node.input].append(node)
     source = sources[0]
-    out: dict[str, Domains] = {source.id: output_domains(metas[source.id], None)}
+    out: dict[str, Domains] = {source.id: output_domains(metas[source.id], None, source.params)}
     order = [source]
     queue = deque([source])
     while queue:
@@ -99,7 +99,7 @@ def order_graph(nodes: Sequence[NodeSpec]) -> list[NodeSpec]:
                 raise ValueError(
                     f"Node {child.id!r} ({meta.title}) {mismatch} from node {parent.id!r}."
                 )
-            out[child.id] = output_domains(meta, out[parent.id])
+            out[child.id] = output_domains(meta, out[parent.id], child.params)
             order.append(child)
             queue.append(child)
     for node in nodes:

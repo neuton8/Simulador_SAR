@@ -119,6 +119,9 @@ The Processing workspace: the block-diagram canvas, its graph, blocks, groups, d
 - **R-PRC-81** IF the stored graph is inconsistent THEN THE SYSTEM SHALL load the default graph.
 - **R-PRC-82** WHEN the user finishes dragging a node THE SYSTEM SHALL write its position to the graph.
 - **R-PRC-83** WHEN a node result carries a warning THE SYSTEM SHALL return it as `warning` in the node result and show it as an amber line on the node card and in the details panel.
+- **R-PRC-84** THE SYSTEM SHALL show on the Back-projection form a `grid` select; with `ground`, the fields `focus_height` and `pixel_spacing` (blank = auto) and, on a curved track, `subaperture_center` and `subaperture_span` in degrees.
+- **R-PRC-85** THE SYSTEM SHALL label a ground view "Ground range u (m)" and "Cross-range v (m)", draw row 0 at the top, and show the header "φ_c = …°, Δφ_s = …°, z_f = … m".
+- **R-PRC-86** THE SYSTEM SHALL label the chip axes of a ground image "Ground range u − u₀ (m)" and "Cross-range v − v₀ (m)".
 
 ## Assumptions
 

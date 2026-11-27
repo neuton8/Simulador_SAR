@@ -36,12 +36,16 @@ from sar_sim.schemas.processing import (
     source_extent,
 )
 from sar_sim.schemas.raw_data import RawDataParams, scenario_groups
+from sar_sim.stages.backprojection import check_ground_parameters, ground_work
 from sar_sim.stages.raw_data import MAX_PRESUM_INPUT_SAMPLES, raw_output_rows
 
 router = APIRouter(prefix="/processing", tags=["processing"])
 
 # Matrices are large; one graph runs at a time.
 _RUN_LOCK = threading.Lock()
+
+# A ground Back-projection of more pixels times sub-aperture pulses than this is a job (R-BG-88).
+GROUND_WORK_CAP = 2**27
 
 
 def _curved(params: RawDataParams) -> bool:
@@ -65,25 +69,71 @@ def _presum(request: ProcessingRequest) -> int:
     return source.presum if isinstance(source, RawDataNode) else 1
 
 
-def _raw_samples(extent: SourceExtent, presum: int) -> int:
-    """Samples of the source output: the presummed pulses times the range samples."""
+def _raw_rows(extent: SourceExtent, presum: int) -> int:
+    """Rows (pulses) of the source output: the presummed pulses, at least 0."""
     count = (
         presum_window(extent.first_pulse, extent.num_pulses, presum)[1]
         if presum > 1
         else extent.num_pulses
     )
-    return max(count, 0) * extent.num_samples
+    return max(count, 0)
+
+
+def _raw_samples(extent: SourceExtent, presum: int) -> int:
+    """Samples of the source output: the presummed pulses times the range samples."""
+    return _raw_rows(extent, presum) * extent.num_samples
+
+
+def _ground_nodes(request: ProcessingRequest) -> list[BackprojectionNode]:
+    """The Back-projection nodes of the graph that use the ground grid."""
+    return [n for n in request.nodes if isinstance(n, BackprojectionNode) and n.grid == "ground"]
+
+
+def _check_ground_nodes(request: ProcessingRequest) -> None:
+    """Raise ValueError (a 422) when a ground Back-projection breaks a scenario bound (R-FOC-66)."""
+    for node in _ground_nodes(request):
+        check_ground_parameters(
+            request.scenario.platform,
+            request.scenario.trajectory,
+            subaperture_center=node.subaperture_center,
+            subaperture_span=node.subaperture_span,
+            focus_height=node.focus_height,
+        )
 
 
 def _background_reason(
     request: ProcessingRequest, extent: SourceExtent, limits: Limits
 ) -> str | None:
     """Why the graph runs as a background job: ``"samples"`` (the source output is over the
-    live cap), ``"full_backprojection"`` (a Back-projection node sums the full image), or None."""
-    if _raw_samples(extent, _presum(request)) > limits.live_samples:
+    live cap), ``"full_backprojection"`` (a Back-projection node sums the full image),
+    ``"long_backprojection"`` (a ground Back-projection whose pixels times sub-aperture pulses
+    exceed ``GROUND_WORK_CAP``, R-BG-88), or None."""
+    presum = _presum(request)
+    if _raw_samples(extent, presum) > limits.live_samples:
         return "samples"
     if any(isinstance(n, BackprojectionNode) and n.region == "full" for n in request.nodes):
         return "full_backprojection"
+    ground = _ground_nodes(request)
+    if ground:
+        groups = scenario_groups(request.scenario)
+        rows = max(_raw_rows(extent, presum), 1)
+        for node in ground:
+            work = ground_work(
+                rows,
+                groups["platform"],
+                groups["antenna"],
+                groups["chirp"],
+                groups["targets"],
+                groups["trajectory"],
+                region=node.region,
+                patch_size=node.patch_size,
+                subaperture_center=node.subaperture_center,
+                subaperture_span=node.subaperture_span,
+                focus_height=node.focus_height,
+                pixel_spacing=node.pixel_spacing,
+            )
+            if work > GROUND_WORK_CAP:
+                return "long_backprojection"
     return None
 
 
@@ -182,6 +232,7 @@ def run_processing(request: ProcessingRequest, fresh: bool = False) -> Processin
     """
     scenario = request.scenario
     extent = source_extent(request)
+    _check_ground_nodes(request)
     limits = current_limits(NODE_STORE)
     order, keys = graph_order(request)
     by_id = {n.id: n for n in order}
@@ -248,7 +299,11 @@ def run_processing(request: ProcessingRequest, fresh: bool = False) -> Processin
                         measured_in="live" if stored else None,
                         pixels_summed=stored.pixels_summed if stored else None,
                     )
-                warning = track_warning(get_block(by_id[node_id].block), _curved(scenario))
+                warning = track_warning(
+                    get_block(by_id[node_id].block),
+                    _curved(scenario),
+                    by_id[node_id].params,
+                )
                 results[node_id] = node.model_copy(update={"timing": timing, "warning": warning})
 
     return ProcessingOut(
@@ -327,6 +382,7 @@ def start_job(request: ProcessingRequest, fresh: bool = False) -> JobOut:
     """
     graph_order(request)
     extent = source_extent(request)
+    _check_ground_nodes(request)
     limits = current_limits(NODE_STORE)
     if _background_reason(request, extent, limits) is None:
         raise ValueError(

@@ -101,7 +101,7 @@ def sinc_interpolate_at(
     ),
     symbols={
         "I_p": "image pixel p",
-        "G": "gain, sqrt(K_a) / PRF",
+        "G": "gain: √K_a / PRF (zero-Doppler grid) or 1 / PRF (ground grid)",
         "n": "pulse",
         "p": "pixel",
         "w_{np}": "window weight of pulse n at pixel p",

@@ -111,6 +111,13 @@ BRANCHES: tuple[Branch, ...] = (
         "reference_range",
         REFERENCE_OPTIONS,
     ),
+    Branch(
+        "backprojection_grid",
+        "Back-projection grid",
+        "backprojection",
+        "grid",
+        (BranchOption("zero_doppler", "Zero-Doppler"), BranchOption("ground", "Ground")),
+    ),
 )
 
 TRAJECTORY_HELICAL = BranchTag("trajectory", "helical")
@@ -141,3 +148,4 @@ RCMC_PER_BIN = BranchTag("rcmc_reference", "per_bin")
 RCMC_SCENE_CENTRE = BranchTag("rcmc_reference", "scene_centre")
 AZ_PER_BIN = BranchTag("azimuth_reference", "per_bin")
 AZ_SCENE_CENTRE = BranchTag("azimuth_reference", "scene_centre")
+GRID_GROUND = BranchTag("backprojection_grid", "ground")

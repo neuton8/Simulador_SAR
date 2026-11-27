@@ -20,6 +20,7 @@ A SAR (Synthetic Aperture Radar) simulator app for teaching and research. The us
 - **Raw data**: the demodulated baseband echo of the point targets over one flight; the canvas's one source node. _Avoid_: signal, echo matrix
 - **Flight**: the along-track interval `[x_a, x_b]` over which the platform records pulses; Auto or Manual.
 - **Trajectory**: the platform's path, `straight` (the default), `circular` or `helical` around the scene centre with the beam steered at it. _Avoid_: orbit, flight path
+- **Ground image**: a Back-projection image on a horizontal plane at the focus height, its columns along the ground range away from the platform and its rows along the cross-range of the sub-aperture. _Avoid_: ground grid (the antenna footprint primitive), map
 - **Radiometry**: the amplitude model of the raw data, `normalized` (unitless `A_0`) or `radar_equation` (sqrt(W) at the receiver).
 - **Presum**: the azimuth low-pass filter and decimation by an integer factor `k` applied inside the Raw data block.
 - **Live cap / background cap**: the machine-derived sample limits of a run in the API process and of a background job.

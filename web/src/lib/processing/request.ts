@@ -2,7 +2,7 @@ import type { ProcessingNode, ProcessingRequest } from "@/lib/api/client";
 import { toRawDataParams } from "@/lib/scenario/rawDataParams";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
-import { resolveParams } from "./blocks";
+import { apiParams, resolveParams } from "./blocks";
 import { childId, findNode, outputId, SOURCE_ID, type ProcessingGraph } from "./graph";
 
 /** Top-level ids reachable from the source by following who reads whom. */
@@ -45,7 +45,7 @@ export function flattenGraph(graph: ProcessingGraph, signal: SignalUiParams): Pr
         id: node.id,
         block: node.instance.block,
         ...(input === null ? {} : { input }),
-        ...resolveParams(node.instance, signal),
+        ...apiParams(resolveParams(node.instance, signal)),
       } as ProcessingNode);
     } else {
       node.blocks.forEach((b, i) => {
@@ -53,7 +53,7 @@ export function flattenGraph(graph: ProcessingGraph, signal: SignalUiParams): Pr
           id: childId(node.id, i),
           block: b.block,
           ...(i === 0 ? (input === null ? {} : { input }) : { input: childId(node.id, i - 1) }),
-          ...resolveParams(b, signal),
+          ...apiParams(resolveParams(b, signal)),
         } as ProcessingNode);
       });
     }

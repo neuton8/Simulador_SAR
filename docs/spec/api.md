@@ -19,6 +19,7 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 - **R-API-11** THE SYSTEM SHALL read the API URL of the web app from `NEXT_PUBLIC_API_URL`.
 - **R-API-12** THE SYSTEM SHALL write its OpenAPI schema with `python -m sar_sim.openapi_export <path>`, from which the frontend API types are generated.
 - **R-API-29** WHEN a scenario has no trajectory, a null one or `{kind: "straight"}` THE SYSTEM SHALL serialise and hash it exactly as a scenario without the `trajectory` field and without the targets' zero `height`.
+- **R-API-30** THE SYSTEM SHALL leave each of `grid`, `subaperture_center`, `subaperture_span`, `focus_height` and `pixel_spacing` out of a Back-projection node's params dump while it holds its default.
 
 ### System status
 

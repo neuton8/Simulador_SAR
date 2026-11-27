@@ -10,6 +10,7 @@ from sar_sim.model.lanes import (
     AZ_RECTANGULAR_WINDOW,
     AZ_SCENE_CENTRE,
     AZ_TAYLOR_WINDOW,
+    GRID_GROUND,
     HAMMING_WINDOW,
     HANN_WINDOW,
     IDEAL,
@@ -1488,6 +1489,67 @@ AZIMUTH_PROCESSING_NODES: tuple[Node, ...] = (
         14,
         r"Adds the windowed pulses of one pixel with the carrier phase of their range removed.",
     ),
+    primitive_node(
+        "subaperture_mask",
+        "Sub-aperture mask",
+        "azimuth_processing",
+        15,
+        r"Keeps the pulses whose track angle lies within $\Delta\varphi_s/2$ of the centre angle "
+        r"$\varphi_c$.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "cut_directions",
+        "Cut directions",
+        "azimuth_processing",
+        16,
+        r"Unit vectors $\hat{\mathbf{g}}$ (ground range) and $\hat{\mathbf{c}}$ (cross-range) of "
+        r"the sub-aperture centre.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "ground_image_grid",
+        "Ground image grid",
+        "azimuth_processing",
+        17,
+        r"Pixel positions $\mathbf{q}$ on the rotated ground-range and cross-range axes at the "
+        r"focus height.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "mean_wavenumber",
+        "Mean wavenumber",
+        "azimuth_processing",
+        18,
+        r"Weighted mean ground wavenumber $\bar{\mathbf{k}}$ of the sub-aperture, the carrier "
+        r"left in the image.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "wavenumber_reference",
+        "Wavenumber reference",
+        "azimuth_processing",
+        19,
+        r"Refers the ground image to $\bar{\mathbf{k}}$ so that the pixel spacing samples it.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "arc_ground_range_resolution",
+        "Arc ground-range resolution",
+        "azimuth_processing",
+        20,
+        r"Ground-range resolution $\rho_{gr} = c / (2B\cos\psi)$ that sets the default pixel "
+        r"spacing.",
+        branch=GRID_GROUND,
+    ),
+    primitive_node(
+        "arc_cross_range_resolution",
+        "Arc cross-range resolution",
+        "azimuth_processing",
+        21,
+        r"Cross-range resolution $\rho_{cr}$ of the sub-aperture, saturating at a half circle.",
+        branch=GRID_GROUND,
+    ),
 )
 
 QUALITY_NODES: tuple[Node, ...] = (
@@ -1686,6 +1748,16 @@ QUALITY_NODES: tuple[Node, ...] = (
         r"Image SNR of a target from its peak power and the noise floor around it.",
         branch=NOISE_ON,
         notes=("expected_image_snr", "noise_needs_radar"),
+    ),
+    primitive_node(
+        "expected_cut",
+        "Expected cut",
+        "quality",
+        24,
+        r"Expected magnitude of a ground-image cut through a point target, to compare with the "
+        r"measured IRW and PSLR.",
+        branch=GRID_GROUND,
+        stage="point_target_analysis_2d",
     ),
 )
 
@@ -2329,4 +2401,44 @@ EDGES: tuple[Edge, ...] = (
     Edge("depression_angle", "disc_doppler_bandwidth", r"\psi"),
     Edge("wavelength", "disc_doppler_bandwidth", r"\lambda"),
     Edge("disc_doppler_bandwidth", "azimuth_oversampling", r"B_D"),
+    # Ground back-projection
+    Edge("track_angle", "subaperture_mask", r"\varphi(\eta_n)", branches=(GRID_GROUND,)),
+    Edge("track_angle", "cut_directions", r"\varphi_c", branches=(GRID_GROUND,)),
+    Edge(
+        "cut_directions",
+        "ground_image_grid",
+        r"\hat{\mathbf{g}},\ \hat{\mathbf{c}}",
+        branches=(GRID_GROUND,),
+    ),
+    Edge("ground_image_grid", "backprojection_sum", r"\mathbf{q}", branches=(GRID_GROUND,)),
+    Edge("subaperture_mask", "backprojection_sum", r"w_n", branches=(GRID_GROUND,)),
+    Edge("platform_track", "mean_wavenumber", r"\mathbf{p}_n", branches=(GRID_GROUND,)),
+    Edge("ground_image_grid", "mean_wavenumber", r"\mathbf{q}_0", branches=(GRID_GROUND,)),
+    Edge("subaperture_mask", "mean_wavenumber", r"w_n", branches=(GRID_GROUND,)),
+    Edge("wavelength", "mean_wavenumber", r"\lambda", branches=(GRID_GROUND,)),
+    Edge("backprojection_sum", "wavenumber_reference", r"I(\mathbf{q})", branches=(GRID_GROUND,)),
+    Edge(
+        "ground_image_grid",
+        "wavenumber_reference",
+        r"\mathbf{q},\ \mathbf{q}_0",
+        branches=(GRID_GROUND,),
+    ),
+    Edge("mean_wavenumber", "wavenumber_reference", r"\bar{\mathbf{k}}", branches=(GRID_GROUND,)),
+    Edge("bandwidth", "arc_ground_range_resolution", r"B", branches=(GRID_GROUND,)),
+    Edge("depression_angle", "arc_ground_range_resolution", r"\psi", branches=(GRID_GROUND,)),
+    Edge("wavelength", "arc_cross_range_resolution", r"\lambda", branches=(GRID_GROUND,)),
+    Edge("depression_angle", "arc_cross_range_resolution", r"\psi", branches=(GRID_GROUND,)),
+    Edge(
+        "subaperture_mask",
+        "arc_cross_range_resolution",
+        r"\Delta\varphi_s",
+        branches=(GRID_GROUND,),
+    ),
+    Edge("cut_directions", "expected_cut", r"\hat{\mathbf{d}}", branches=(GRID_GROUND,)),
+    Edge("platform_track", "expected_cut", r"\hat{\mathbf{g}}_n", branches=(GRID_GROUND,)),
+    Edge("depression_angle", "expected_cut", r"\psi_n", branches=(GRID_GROUND,)),
+    Edge("subaperture_mask", "expected_cut", r"w_n", branches=(GRID_GROUND,)),
+    Edge("mean_wavenumber", "expected_cut", r"\bar{\mathbf{k}}", branches=(GRID_GROUND,)),
+    Edge("bandwidth", "expected_cut", r"B", branches=(GRID_GROUND,)),
+    Edge("wavelength", "expected_cut", r"\lambda", branches=(GRID_GROUND,)),
 )

@@ -168,4 +168,4 @@ def test_tryable_count():
         for m in list_primitives()
         if all(a.kind != "array" for a in function_arguments(m.function))
     ]
-    assert len(tryable) == 97
+    assert len(tryable) == 100

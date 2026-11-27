@@ -399,11 +399,14 @@ BLOCK_STORIES: dict[str, BlockStory] = {
     ),
     "backprojection": BlockStory(
         (
-            r"Choose the window (by default Signal's), the region and the patch size. Every "
-            r"pixel sums the pulses of its exposure $T_a$, each read at the exact range $R_n$ "
-            r"with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC and no "
-            r"parabolic approximation. Target patches take seconds; the full image always runs "
-            r"as a background job. Squint-corrected data are refused."
+            r"Choose the grid, the window (by default Signal's), the region and the patch size. "
+            r"Every pixel sums the pulses of its exposure $T_a$, each read at the exact range "
+            r"$R_n$ with the 8-tap Kaiser sinc and its carrier phase removed: no FFT, no RCMC "
+            r"and no parabolic approximation. On the ground grid the pixels lie on the "
+            r"ground-range and cross-range axes of the sub-aperture centre, the pulses are those "
+            r"of the sub-aperture, and the image is referred to its mean wavenumber. Target "
+            r"patches take seconds; the full image always runs as a background job. "
+            r"Squint-corrected data are refused."
         ),
         ("same_as_signal", "known_doppler"),
     ),

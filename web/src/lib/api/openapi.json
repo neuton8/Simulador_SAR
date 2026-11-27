@@ -506,7 +506,8 @@
           "domain": {
             "enum": [
               "time",
-              "frequency"
+              "frequency",
+              "ground"
             ],
             "title": "Domain",
             "type": "string"
@@ -743,6 +744,22 @@
             "title": "Block",
             "type": "string"
           },
+          "focus_height": {
+            "default": 0.0,
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Focus Height",
+            "type": "number"
+          },
+          "grid": {
+            "default": "zero_doppler",
+            "enum": [
+              "zero_doppler",
+              "ground"
+            ],
+            "title": "Grid",
+            "type": "string"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "title": "Id",
@@ -782,6 +799,19 @@
             "title": "Patch Size",
             "type": "integer"
           },
+          "pixel_spacing": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.0001,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixel Spacing"
+          },
           "region": {
             "default": "targets",
             "enum": [
@@ -790,6 +820,32 @@
             ],
             "title": "Region",
             "type": "string"
+          },
+          "subaperture_center": {
+            "anyOf": [
+              {
+                "maximum": 75.39822368615503,
+                "minimum": -12.566370614359172,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subaperture Center"
+          },
+          "subaperture_span": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 62.83185307179586,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subaperture Span"
           },
           "taylor_nbar": {
             "default": 4,
@@ -839,6 +895,11 @@
               }
             ]
           },
+          "accepts_ground": {
+            "default": false,
+            "title": "Accepts Ground",
+            "type": "boolean"
+          },
           "category": {
             "title": "Category",
             "type": "string"
@@ -849,6 +910,16 @@
           },
           "produces": {
             "$ref": "#/components/schemas/DomainsOut"
+          },
+          "produces_when": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProducesWhenOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scenario": {
             "items": {
@@ -1169,7 +1240,8 @@
               {
                 "enum": [
                   "time",
-                  "frequency"
+                  "frequency",
+                  "ground"
                 ],
                 "type": "string"
               },
@@ -1184,7 +1256,8 @@
               {
                 "enum": [
                   "time",
-                  "frequency"
+                  "frequency",
+                  "ground"
                 ],
                 "type": "string"
               },
@@ -1396,6 +1469,101 @@
           "utilization"
         ],
         "title": "GpuOut",
+        "type": "object"
+      },
+      "GroundGridOut": {
+        "description": "Ground image frame of a node (see ``GroundGrid``): angles in rad, lengths in m.",
+        "properties": {
+          "angle": {
+            "title": "Angle",
+            "type": "number"
+          },
+          "curved": {
+            "title": "Curved",
+            "type": "boolean"
+          },
+          "depression": {
+            "title": "Depression",
+            "type": "number"
+          },
+          "focus_height": {
+            "title": "Focus Height",
+            "type": "number"
+          },
+          "mean_wavenumber": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Mean Wavenumber",
+            "type": "array"
+          },
+          "origin": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Origin",
+            "type": "array"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Span"
+          },
+          "window": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Window",
+            "type": "array"
+          }
+        },
+        "required": [
+          "origin",
+          "angle",
+          "span",
+          "focus_height",
+          "depression",
+          "mean_wavenumber",
+          "curved",
+          "window"
+        ],
+        "title": "GroundGridOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2579,6 +2747,16 @@
             "title": "Dynamic Range Db",
             "type": "number"
           },
+          "ground_grid": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroundGridOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "image_height": {
             "title": "Image Height",
             "type": "integer"
@@ -3093,6 +3271,15 @@
             "title": "Dynamic Range Db",
             "type": "number"
           },
+          "grid": {
+            "default": "time",
+            "enum": [
+              "time",
+              "ground"
+            ],
+            "title": "Grid",
+            "type": "string"
+          },
           "range_resolution": {
             "title": "Range Resolution",
             "type": "number"
@@ -3405,7 +3592,8 @@
               {
                 "enum": [
                   "samples",
-                  "full_backprojection"
+                  "full_backprojection",
+                  "long_backprojection"
                 ],
                 "type": "string"
               },
@@ -3598,6 +3786,29 @@
           "nodes"
         ],
         "title": "ProcessingRequest",
+        "type": "object"
+      },
+      "ProducesWhenOut": {
+        "description": "Domains a block produces when one of its parameters has a given value.",
+        "properties": {
+          "param": {
+            "title": "Param",
+            "type": "string"
+          },
+          "produces": {
+            "$ref": "#/components/schemas/DomainsOut"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "param",
+          "value",
+          "produces"
+        ],
+        "title": "ProducesWhenOut",
         "type": "object"
       },
       "RangeCompressionNode": {
@@ -5002,6 +5213,50 @@
           "expected_along_track": {
             "title": "Expected Along Track",
             "type": "number"
+          },
+          "expected_irw_azimuth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Irw Azimuth"
+          },
+          "expected_irw_range": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Irw Range"
+          },
+          "expected_pslr_azimuth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Pslr Azimuth"
+          },
+          "expected_pslr_range": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Pslr Range"
           },
           "expected_range": {
             "title": "Expected Range",

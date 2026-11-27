@@ -371,7 +371,7 @@ def run_job(
                     store,
                     limits,
                     reporter,
-                    track_warning(meta, scenario["trajectory"] is not None),
+                    track_warning(meta, scenario["trajectory"] is not None, spec.params),
                 )
             except (ValueError, MemoryError) as exc:
                 status.nodes[spec.id] = "error"

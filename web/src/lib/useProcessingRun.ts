@@ -56,8 +56,10 @@ export function useProcessingRun(request: ProcessingRequest | null, refresh = ""
     usedFresh.current = freshToken;
     const controller = new AbortController();
     runProcessing(JSON.parse(debounced) as ProcessingRequest, controller.signal, fresh)
-      .then((out) => {
+      .then((response) => {
         if (controller.signal.aborted) return;
+        // openapi-fetch reads the ground grid's tuples as number[]; the schema's ProcessingOut keeps them.
+        const out = response as ProcessingOut;
         setState((previous) => ({
           key: debounced,
           outKey: debounced,

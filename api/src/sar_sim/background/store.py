@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from sar_sim.core.blocks import AxisState, ProcessingData
+from sar_sim.core.blocks import AxisState, GroundGrid, ProcessingData
 
 SCRATCH_DIR = "scratch"
 MATRIX_FILE = "data.npy"
@@ -47,7 +47,8 @@ class NodeWriter:
         return matrix
 
     def write_axes(self, data: ProcessingData) -> None:
-        """Write ``axes.json``: both axes, the squint and noise flags and the SNR losses."""
+        """Write ``axes.json``: both axes, the squint and noise flags, the SNR losses and the ground
+        image frame."""
         axes = {
             "azimuth": dataclasses.asdict(data.azimuth),
             "range": dataclasses.asdict(data.range),
@@ -55,6 +56,7 @@ class NodeWriter:
             "thermal_noise": data.thermal_noise,
             "range_snr_loss": data.range_snr_loss,
             "azimuth_snr_loss": data.azimuth_snr_loss,
+            "ground_grid": dataclasses.asdict(data.ground_grid) if data.ground_grid else None,
         }
         self.write_text(AXES_FILE, json.dumps(axes))
 
@@ -238,6 +240,21 @@ def _processing_data(data: np.ndarray, axes: Mapping[str, Any]) -> ProcessingDat
         thermal_noise=bool(axes.get("thermal_noise", False)),
         range_snr_loss=axes.get("range_snr_loss"),
         azimuth_snr_loss=axes.get("azimuth_snr_loss"),
+        ground_grid=_ground_grid(axes.get("ground_grid")),
+    )
+
+
+def _ground_grid(raw: Mapping[str, Any] | None) -> GroundGrid | None:
+    """The ground image frame of an ``axes.json`` (lists back to tuples); None when absent."""
+    if raw is None:
+        return None
+    return GroundGrid(
+        **{
+            **raw,
+            "origin": tuple(raw["origin"]),
+            "mean_wavenumber": tuple(raw["mean_wavenumber"]),
+            "window": tuple(raw["window"]),
+        }
     )
 
 

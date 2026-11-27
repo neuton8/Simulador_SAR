@@ -11,6 +11,7 @@ import {
   resolveParams,
   SIGNAL_LINKED,
   signalValues,
+  visibleBackprojectionFields,
   type BlockName,
 } from "./blocks";
 
@@ -28,6 +29,11 @@ describe("newInstance", () => {
       patch_size: 128,
       interpolation_taps: 8,
       interpolation_beta: 2.5,
+      grid: "zero_doppler",
+      focus_height: 0,
+      pixel_spacing: null,
+      subaperture_center: null,
+      subaperture_span: null,
     });
     expect(instance.followSignal).toBe(true);
   });
@@ -171,5 +177,27 @@ describe("isVisible", () => {
 
   it("always shows a field without a condition", () => {
     expect(isVisible(field("range_compression", "window"), {})).toBe(true);
+  });
+});
+
+describe("visibleBackprojectionFields (R-PRC-84)", () => {
+  const GROUND_FIELDS = ["subaperture_center", "subaperture_span", "focus_height", "pixel_spacing"];
+
+  it("shows the four ground fields on a curved track with grid = ground (S8.1)", () => {
+    const shown = visibleBackprojectionFields({ grid: "ground" }, true);
+    for (const key of GROUND_FIELDS) expect(shown).toContain(key);
+  });
+
+  it("hides the sub-aperture fields on a straight track (S8.2)", () => {
+    const shown = visibleBackprojectionFields({ grid: "ground" }, false);
+    expect(shown).toContain("focus_height");
+    expect(shown).toContain("pixel_spacing");
+    expect(shown).not.toContain("subaperture_center");
+    expect(shown).not.toContain("subaperture_span");
+  });
+
+  it("shows none of the four with grid = zero_doppler (S8.3)", () => {
+    const shown = visibleBackprojectionFields({ grid: "zero_doppler" }, true);
+    for (const key of GROUND_FIELDS) expect(shown).not.toContain(key);
   });
 });

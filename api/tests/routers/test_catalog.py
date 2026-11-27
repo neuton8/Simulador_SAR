@@ -8,7 +8,7 @@ client = TestClient(app)
 
 def test_catalog_contents():
     data = client.get("/catalog").json()
-    assert len(data["primitives"]) == 158
+    assert len(data["primitives"]) == 166
     assert {s["name"] for s in data["stages"]} == {
         "signal_design",
         "point_target_analysis",
@@ -172,10 +172,10 @@ def test_steps_have_reference():
 def test_model_in_catalog():
     model = client.get("/catalog").json()["model"]
     assert len(model["lanes"]) == 10
-    assert len(model["branches"]) == 12
+    assert len(model["branches"]) == 13
     assert len(model["notes"]) == 37
-    assert len(model["nodes"]) == 192
-    assert len(model["edges"]) == 542
+    assert len(model["nodes"]) == 200
+    assert len(model["edges"]) == 566
     assert len(model["chapters"]) == 22
     nodes = {n["id"]: n for n in model["nodes"]}
     chirp = nodes["chirp"]

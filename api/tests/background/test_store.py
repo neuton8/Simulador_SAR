@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from sar_sim.background.store import NodeStore, data_dir
-from sar_sim.core.blocks import AxisState, ProcessingData
+from sar_sim.core.blocks import AxisState, GroundGrid, ProcessingData
 
 MIB = 2**20
 
@@ -122,6 +122,44 @@ class TestWriter:
             assert loaded.thermal_noise is False
             assert loaded.range_snr_loss is None
             assert loaded.azimuth_snr_loss is None
+
+    def test_ground_grid_round_trip(self, disk_tmp):
+        """R-BG-89: the ground image frame survives the store."""
+        store = NodeStore(disk_tmp, 2**30)
+        grid = GroundGrid(
+            origin=(0.0, 300.0, 1.5),
+            angle=0.25,
+            span=0.5,
+            focus_height=1.5,
+            depression=0.6,
+            mean_wavenumber=(402.1, 12.5),
+            curved=True,
+            window=("kaiser", 2.5, 4, 30.0),
+        )
+        base = _matrix()
+        matrix = replace(
+            base,
+            azimuth=AxisState("ground", 400.0, -3, 4, 4),
+            range=AxisState("ground", 400.0, -3, 6, 6),
+            ground_grid=grid,
+        )
+        writer = store.begin("k")
+        writer.open_matrix(matrix.data.shape, fortran_order=False)[...] = matrix.data
+        writer.write_axes(matrix)
+        writer.commit()
+        for loaded in (store.open_matrix("k"), store.load_matrix("k")):
+            assert loaded.ground_grid == grid
+            assert loaded.azimuth == matrix.azimuth
+
+    def test_old_axes_json_reads_null_ground_grid(self, disk_tmp):
+        """R-BG-89, S7.5: an axes.json without the key reads ground_grid as None."""
+        store = NodeStore(disk_tmp, 2**30)
+        store.save("k", {}, _matrix())
+        axes_file = disk_tmp / "nodes" / "k" / "axes.json"
+        old = {key: json.loads(axes_file.read_text())[key] for key in ("azimuth", "range")}
+        axes_file.write_text(json.dumps({**old, "squint_corrected": False}))
+        for loaded in (store.open_matrix("k"), store.load_matrix("k")):
+            assert loaded.ground_grid is None
 
     def test_matrix_is_zero_filled(self, disk_tmp):
         writer = NodeStore(disk_tmp, 2**30).begin("k")
