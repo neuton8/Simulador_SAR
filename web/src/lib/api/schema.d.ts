@@ -2282,6 +2282,7 @@ export interface components {
             target: number[];
             /** Time Resolution */
             time_resolution: number;
+            track?: components["schemas"]["SceneTrackOut"] | null;
             /** Wavelength */
             wavelength: number;
             /** Window Slant Extent */
@@ -2300,6 +2301,48 @@ export interface components {
             broadening_factor: number;
             chirp: components["schemas"]["Chirp"];
             platform: components["schemas"]["Platform"];
+            trajectory?: components["schemas"]["Trajectory"] | null;
+        };
+        /**
+         * SceneTrackOut
+         * @description Curved track of the scene. Lengths in m, angles in rad, times in s, frequencies in Hz.
+         */
+        SceneTrackOut: {
+            /** Arc Duration */
+            arc_duration: number;
+            /** Arc Span */
+            arc_span: number;
+            /** Centre Range */
+            centre_range: number;
+            /** Climb Rate */
+            climb_rate: number;
+            /** Depression Angle */
+            depression_angle: number;
+            /** Doppler Bandwidth */
+            doppler_bandwidth: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "circular" | "helical";
+            /** Mid Altitude */
+            mid_altitude: number;
+            /** Num Pulses */
+            num_pulses: number;
+            /** Pitch */
+            pitch: number | null;
+            /** Placement Radius */
+            placement_radius: number;
+            /** Positions */
+            positions: number[][];
+            /** Prf Below Doppler Bandwidth */
+            prf_below_doppler_bandwidth: boolean;
+            /** Radius */
+            radius: number;
+            /** Scene Centre */
+            scene_centre: number[];
+            /** Start Angle */
+            start_angle: number;
         };
         /**
          * SignalDesignOut

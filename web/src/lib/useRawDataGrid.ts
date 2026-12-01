@@ -6,6 +6,7 @@ import type { LinkBudgetUi } from "@/lib/scenario/linkBudget";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import type { TargetUi } from "@/lib/scenario/targets";
+import type { TrajectoryUi } from "@/lib/scenario/trajectory";
 import { useApiResult } from "@/lib/useApiResult";
 
 /** Runs `raw_data_grid` (sizes and checks, no samples) for the scenario; keeps the last good result when a request fails. */
@@ -16,9 +17,10 @@ export function useRawDataGrid(
   targets: TargetUi[],
   flight: FlightUi,
   link: LinkBudgetUi,
+  trajectory: TrajectoryUi,
 ) {
   const { data, error, loading } = useApiResult(
-    toRawDataParams(scene, antenna, signal, targets, flight, link),
+    toRawDataParams(scene, antenna, signal, targets, flight, link, trajectory),
     runRawDataGrid,
   );
   return { grid: data, error, loading };

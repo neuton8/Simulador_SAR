@@ -11,11 +11,14 @@ Built-in and saved whole-scenario presets: the dialog, the ten built-in configur
 
 ### Built-in presets
 
-- **R-PRE-03** THE SYSTEM SHALL offer ten built-in presets: airborne X-band (handout Table 2, the defaults), X-band phased array (Taylor -30 dB), C-band airborne squint 0 deg (Table 5), squint 22.8 deg (Table 5), squint 3.5 deg (Table 6), squint 21.9 deg (Table 6), drone with a wide beam, ERS-1/2, RADARSAT-1 (Cumming & Wong data set) and UAVSAR.
+- **R-PRE-03** THE SYSTEM SHALL offer twelve built-in presets: airborne X-band (handout Table 2, the defaults), X-band phased array (Taylor -30 dB), C-band airborne squint 0 deg (Table 5), squint 22.8 deg (Table 5), squint 3.5 deg (Table 6), squint 21.9 deg (Table 6), drone with a wide beam, circular drone, helical drone (one turn), ERS-1/2, RADARSAT-1 (Cumming & Wong data set) and UAVSAR.
 - **R-PRE-04** THE SYSTEM SHALL configure the X-band phased-array preset with Taylor -30 dB in both planes, 64 x 15 elements and the PRF raised to 750 Hz.
 - **R-PRE-05** THE SYSTEM SHALL configure the drone preset with `L_a` = 0.1 m, PRF 500 Hz and three targets.
-- **R-PRE-06** THE SYSTEM SHALL give the squint 22.8 deg, squint 3.5 deg, squint 21.9 deg, drone and RADARSAT-1 presets the Squinted RDA group and the other built-in presets the default graph.
+- **R-PRE-06** THE SYSTEM SHALL give the squint 22.8 deg, squint 3.5 deg, squint 21.9 deg, drone and RADARSAT-1 presets the Squinted RDA group, the circular and helical drone presets the graph Raw data, Back-projection group (Range correlation, then Back-projection with `grid` `ground`, `region` `targets`, `patch_size` 48, `window` rectangular), Point-target analysis (2D), and the other built-in presets the default graph.
 - **R-PRE-07** THE SYSTEM SHALL keep every built-in preset except UAVSAR focusing with receiver noise on (seed 1), with each peak within 0.1 IRW of the noise-free run.
+- **R-PRE-23** THE SYSTEM SHALL configure the circular drone preset at 9.6 GHz with L_a = W_a = 0.1 m, H = 200 m, V_r = 15 m/s, PRF 400 Hz, T = 2 us, K = 50 MHz/us, f_s = 120 MHz, a circular trajectory of r_c = 300 m, phi_0 = 0 deg and Delta phi = 360 deg, and one target at the scene centre.
+- **R-PRE-24** THE SYSTEM SHALL configure the helical drone preset as the circular drone preset with a helical trajectory of pitch 20 m per turn and Delta phi = 360 deg.
+- **R-PRE-25** WHEN the circular or the helical drone preset runs its graph THE SYSTEM SHALL run it live, its raw data within 2^24 samples and its ground Back-projection within 2^27 pixel-pulses.
 
 ### Link budget of the built-ins
 

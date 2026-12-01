@@ -1,7 +1,9 @@
-/** A point target as offsets from the scene centre (0, G), meters, and its strength in each radiometry. */
+/** A point target as offsets from the scene centre, meters, and its strength in each radiometry. */
 export interface TargetUi {
   alongTrackM: number;
   crossTrackM: number;
+  /** Height z above the ground plane, m, whole metres. */
+  heightM: number;
   /** Unitless echo amplitude A0 (normalized radiometry). */
   amplitude: number;
   /** Radar cross section σ in dBsm (radar-equation radiometry). */
@@ -20,19 +22,20 @@ export function dbsmToSquareMeters(dbsm: number): number {
 }
 
 export const DEFAULT_TARGETS: TargetUi[] = [
-  { alongTrackM: 0, crossTrackM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+  { alongTrackM: 0, crossTrackM: 0, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
 ];
 
 /**
  * Keeps the stored targets that have three finite numbers and a positive amplitude (at most 16).
  * The RCS is kept when it is finite and inside `RCS_RANGE_DBSM`, otherwise it becomes 10 dBsm (v7 targets have none).
+ * The height is kept rounded to whole metres when it is finite with |z| <= 1e4, otherwise it becomes 0 (v9 targets have none; R-TGT-39, R-API-32).
  */
 export function parseTargets(stored: unknown): TargetUi[] {
   if (!Array.isArray(stored)) return DEFAULT_TARGETS;
   const targets: TargetUi[] = [];
   for (const item of stored) {
     if (typeof item !== "object" || item === null) continue;
-    const { alongTrackM, crossTrackM, amplitude, rcsDbsm } = item as Record<string, unknown>;
+    const { alongTrackM, crossTrackM, heightM, amplitude, rcsDbsm } = item as Record<string, unknown>;
     if (
       typeof alongTrackM === "number" &&
       typeof crossTrackM === "number" &&
@@ -47,7 +50,14 @@ export function parseTargets(stored: unknown): TargetUi[] {
         Number.isFinite(rcsDbsm) &&
         rcsDbsm >= RCS_RANGE_DBSM[0] &&
         rcsDbsm <= RCS_RANGE_DBSM[1];
-      targets.push({ alongTrackM, crossTrackM, amplitude, rcsDbsm: validRcs ? rcsDbsm : DEFAULT_RCS_DBSM });
+      const validHeight = typeof heightM === "number" && Number.isFinite(heightM) && Math.abs(heightM) <= 1e4;
+      targets.push({
+        alongTrackM,
+        crossTrackM,
+        heightM: validHeight ? Math.round(heightM) : 0,
+        amplitude,
+        rcsDbsm: validRcs ? rcsDbsm : DEFAULT_RCS_DBSM,
+      });
     }
   }
   return targets.length > 0 ? targets.slice(0, MAX_TARGETS) : DEFAULT_TARGETS;

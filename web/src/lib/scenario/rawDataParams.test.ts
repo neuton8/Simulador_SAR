@@ -17,6 +17,30 @@ const body = (flight = DEFAULT_FLIGHT) =>
     DEFAULT_LINK_BUDGET,
   );
 
+const CIRCLE = { kind: "circular", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 } as never;
+const STRAIGHT = { kind: "straight", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 } as never;
+
+/** The circle body of docs/theory/curved-trajectories.md eq. (2): radius 300 m, start 0, span 2 pi. */
+function expectCircleBody(trajectory: unknown): void {
+  const body = trajectory as { kind: string; radius: number; start_angle: number; arc_span: number };
+  expect(body.kind).toBe("circular");
+  expect(body.radius).toBeCloseTo(300, 12);
+  expect(body.start_angle).toBeCloseTo(0, 12);
+  expect(body.arc_span).toBeCloseTo(2 * Math.PI, 12);
+  expect(body).not.toHaveProperty("pitch");
+}
+
+const bodyWith = (trajectory: never) =>
+  toRawDataParams(
+    DEFAULT_SCENE_PARAMS,
+    DEFAULT_ANTENNA_PARAMS,
+    DEFAULT_SIGNAL_PARAMS,
+    DEFAULT_TARGETS,
+    DEFAULT_FLIGHT,
+    DEFAULT_LINK_BUDGET,
+    trajectory,
+  );
+
 describe("toRawDataParams", () => {
   it("nests the scenario into its groups", () => {
     const params = body();
@@ -44,5 +68,26 @@ describe("toRawDataParams", () => {
     const flight = body({ auto: false, startKm: -1, stopKm: 0.433 }).flight;
     expect(flight?.start).toBeCloseTo(-1000, 9);
     expect(flight?.stop).toBeCloseTo(433, 9);
+  });
+
+  it("S6.3 (R-TGT-39, R-API-03): sends the target height in m", () => {
+    const targets = [{ ...DEFAULT_TARGETS[0], heightM: 5 }] as never;
+    const params = toRawDataParams(
+      DEFAULT_SCENE_PARAMS,
+      DEFAULT_ANTENNA_PARAMS,
+      DEFAULT_SIGNAL_PARAMS,
+      targets,
+      DEFAULT_FLIGHT,
+      DEFAULT_LINK_BUDGET,
+    );
+    expect(params.targets[0]).toMatchObject({ height: 5 });
+  });
+
+  it("S8.1 (R-API-03): sends a circular trajectory in SI (docs/theory/curved-trajectories.md eq. (2))", () => {
+    expectCircleBody(bodyWith(CIRCLE).trajectory);
+  });
+
+  it("S8.2 (R-API-29): sends a null trajectory on the straight track", () => {
+    expect(bodyWith(STRAIGHT).trajectory).toBeNull();
   });
 });

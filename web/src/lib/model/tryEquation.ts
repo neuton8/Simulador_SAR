@@ -21,6 +21,7 @@ export function isTryable(primitive: PrimitiveOut): boolean {
 function flatFields(body: object): Record<string, unknown> {
   const flat: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(body)) {
+    if (value === null) continue;
     if (typeof value === "object" && value !== null && !Array.isArray(value)) Object.assign(flat, value);
     else flat[name] = value;
   }
@@ -32,7 +33,7 @@ function flatFields(body: object): Record<string, unknown> {
 export function scenarioValues(scenario: Scenario): Record<string, number> {
   const body: Record<string, unknown> = {
     ...flatFields(toPhaseErrorBody(scenario.signal)),
-    ...flatFields(toLinkBudgetBody(scenario.scene, scenario.antenna, scenario.signal, scenario.link)),
+    ...flatFields(toLinkBudgetBody(scenario.scene, scenario.antenna, scenario.signal, scenario.link, scenario.trajectory)),
   };
   const values: Record<string, number> = {};
   for (const [name, value] of Object.entries(body)) {

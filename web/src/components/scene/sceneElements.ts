@@ -1,5 +1,5 @@
 import type { Tone } from "@/components/params/DerivedValues";
-import type { SceneGeometryOut } from "@/lib/api/client";
+import type { SceneGeometryOut, SceneTrackOut } from "@/lib/api/client";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 
 export type ElementId =
@@ -23,7 +23,13 @@ export type ElementId =
   | "samples"
   | "resolution"
   | "aperture"
-  | "target";
+  | "target"
+  | "start"
+  | "centreRange"
+  | "depression"
+  | "altitude"
+  | "trackRadius"
+  | "placementRadius";
 
 export type ElementGroup = "Geometry" | "Beam and footprint" | "Sampling and resolution" | "Synthetic aperture";
 
@@ -55,6 +61,8 @@ export const GROUPS: ElementGroup[] = ["Geometry", "Beam and footprint", "Sampli
 const km = (meters: number, digits = 2) => `${(meters / 1e3).toFixed(digits)} km`;
 const m = (meters: number, digits = 1) => `${meters.toFixed(digits)} m`;
 const deg = (radians: number, digits = 2) => `${((radians * 180) / Math.PI).toFixed(digits)}°`;
+/** A length of a curved scene, which can be well under a kilometre. */
+const dist = (meters: number) => (Math.abs(meters) >= 1e3 ? km(meters) : m(meters));
 
 /** Legend rows and 3D tags of the scene; every value is the true one from the API. */
 export function sceneElements(g: SceneGeometryOut, scene: SceneUiParams): SceneElement[] {
@@ -104,6 +112,20 @@ export function sceneElements(g: SceneGeometryOut, scene: SceneUiParams): SceneE
     lookAngle: ["lookAngle", "closestRange", "p2"],
     alongTrack: ["alongTrack", "p1", "p2"],
   };
+  return rows.map((row) => ({ ...row, draws: draws[row.id] ?? [row.id] }));
+}
+
+/** Legend rows and 3D tags of a curved scene; every value is the true one from the API (R-SCN-66). */
+export function curvedSceneElements(t: SceneTrackOut): SceneElement[] {
+  const rows: Omit<SceneElement, "draws">[] = [
+    { id: "start", group: "Geometry", color: SKY, tag: "Start", label: "Start of the track", value: `φ₀ = ${deg(t.start_angle)} · arc ${deg(t.arc_span, 0)}`, primitives: ["platform_track"] },
+    { id: "centreRange", group: "Geometry", color: AMBER, tag: "Rc", label: "Centre range Rc (mid-arc)", value: dist(t.centre_range), primitives: ["centre_range"] },
+    { id: "depression", group: "Geometry", color: GREEN, tag: "ψ", label: "Depression angle ψ (mid-arc)", value: deg(t.depression_angle), primitives: ["depression_angle"] },
+    { id: "altitude", group: "Geometry", color: VIOLET, tag: "H", label: "Altitude H (mid-arc)", value: dist(t.mid_altitude), primitives: ["platform_track"] },
+    { id: "trackRadius", group: "Geometry", color: SLATE, tag: "rc", label: "Track radius rc", value: dist(t.radius), primitives: ["platform_track"] },
+    { id: "placementRadius", group: "Geometry", color: ROSE, tag: "ρfp", label: "Placement radius ρfp", value: dist(t.placement_radius), primitives: ["placement_radius"] },
+  ];
+  const draws: Partial<Record<ElementId, ElementId[]>> = { depression: ["depression", "centreRange"] };
   return rows.map((row) => ({ ...row, draws: draws[row.id] ?? [row.id] }));
 }
 

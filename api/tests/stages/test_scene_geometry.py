@@ -165,7 +165,8 @@ class TestSceneGeometryMetadata:
     def test_output_fields_match_schema(self):
         # SceneGeometryOut reads the result with model_validate(..., from_attributes=True)
         names = {f.name for f in dataclasses.fields(SceneGeometry)}
-        assert names == set(SceneGeometryOut.model_fields)
+        # `track` comes from scene_track on a curved trajectory (R-SCN-55), not from this dataclass.
+        assert names | {"track"} == set(SceneGeometryOut.model_fields)
 
 
 class TestValidation:

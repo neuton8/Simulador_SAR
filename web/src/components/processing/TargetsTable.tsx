@@ -2,6 +2,7 @@
 
 import { PlotCard } from "@/components/plots/PlotCard";
 import type { RawTargetOut } from "@/lib/api/client";
+import type { TargetUi } from "@/lib/scenario/targets";
 
 const dbw = (watts: number) => (10 * Math.log10(watts)).toFixed(1);
 
@@ -10,14 +11,15 @@ const seconds = (value: number | null) => (value === null ? "—" : value.toFixe
 const interval = (start: number | null, end: number | null) =>
   start === null || end === null ? "—" : `${(start / 1e3).toFixed(3)} to ${(end / 1e3).toFixed(3)}`;
 
-/** Geometry of every simulated target (Raw data block); in the radar-equation radiometry also its σ, P_r and SNR. */
-export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
+/** Geometry of every simulated target (Raw data block); in the radar-equation radiometry also its σ, P_r and SNR. The z column reads the scenario targets by index (R-TGT-39). */
+export function TargetsTable({ targets, scenarioTargets }: { targets: RawTargetOut[]; scenarioTargets: TargetUi[] }) {
   // The run's own result says which radiometry it used.
   const radar = targets.some((target) => target.snr_in !== null);
   const headings = [
     "#",
     "Δx (m)",
     "Δy (m)",
+    "z (m)",
     radar ? "σ (dBsm)" : "A0",
     "Ground range (km)",
     "R₀ (km)",
@@ -60,6 +62,7 @@ export function TargetsTable({ targets }: { targets: RawTargetOut[] }) {
                 <td className="py-1 pr-4">{index + 1}</td>
                 <td className="pr-4">{target.along_track}</td>
                 <td className="pr-4">{target.cross_track}</td>
+                <td className="pr-4">{scenarioTargets[index]?.heightM ?? 0}</td>
                 <td className="pr-4">{radar ? (10 * Math.log10(target.rcs)).toFixed(1) : target.amplitude}</td>
                 <td className="pr-4">{(target.ground_range / 1e3).toFixed(3)}</td>
                 <td className="pr-4">{(target.closest_range / 1e3).toFixed(3)}</td>

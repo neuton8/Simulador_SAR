@@ -11,6 +11,7 @@ import {
   setLinkBudget,
   setSceneParams,
   setTargets,
+  setTrajectory,
   useHydrated,
   useScenario,
   useScenarioRevision,
@@ -49,11 +50,13 @@ export function SceneWorkspace() {
   const debouncedTargets = useDebouncedValue(targets, 300);
   const debouncedFlight = useDebouncedValue(flight, 300);
   const debouncedLink = useDebouncedValue(link, 300);
+  const debouncedTrajectory = useDebouncedValue(scenario.trajectory, 300);
   const { signal, error: signalError } = useSignalDesign(ui);
   const { geometry, broadening, applied, error: geometryError, loading } = useSceneGeometry(
     ui,
     debouncedScene,
     debouncedAntenna,
+    debouncedTrajectory,
   );
   const { grid, error: gridError } = useRawDataGrid(
     debouncedScene,
@@ -62,8 +65,15 @@ export function SceneWorkspace() {
     debouncedTargets,
     debouncedFlight,
     debouncedLink,
+    debouncedTrajectory,
   );
-  const { budget, error: budgetError } = useLinkBudget(debouncedScene, debouncedAntenna, ui, debouncedLink);
+  const { budget, error: budgetError } = useLinkBudget(
+    debouncedScene,
+    debouncedAntenna,
+    ui,
+    debouncedLink,
+    debouncedTrajectory,
+  );
   const error = geometryError ?? signalError;
 
   const chirp = useMemo<Series[] | null>(() => {
@@ -97,6 +107,8 @@ export function SceneWorkspace() {
           onChange={setSceneParams}
           antenna={antenna}
           geometry={geometry}
+          trajectory={scenario.trajectory}
+          onTrajectoryChange={setTrajectory}
         />
       </div>
       <div className="min-w-0 space-y-6">
@@ -135,8 +147,9 @@ export function SceneWorkspace() {
               signal={ui}
               antenna={antenna}
               noiseSeed={noiseSeed(scenario)}
+              trajectory={scenario.trajectory}
             />
-            <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} />
+            <SceneDerived geometry={geometry} broadening={broadening} prfHz={applied.prfHz} track={geometry.track} />
           </>
         ) : (
           !error && <p className="text-sm text-[var(--color-muted)]">Computing…</p>

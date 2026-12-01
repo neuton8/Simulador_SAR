@@ -18,7 +18,13 @@ def _pattern_body():
 
 def test_scene_geometry_flat():
     flat = flat_fields(SceneGeometryParams.model_validate(nest(AIRCRAFT)))
-    assert flat == {**AIRCRAFT, "beam_pattern": "sinc2", "array": None, "broadening_factor": 1.0}
+    assert flat == {
+        **AIRCRAFT,
+        "beam_pattern": "sinc2",
+        "array": None,
+        "broadening_factor": 1.0,
+        "trajectory": None,  # R-API-04: the router drops it before the stage
+    }
 
 
 def test_array_becomes_dict():

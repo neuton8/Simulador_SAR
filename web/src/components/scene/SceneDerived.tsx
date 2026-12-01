@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { oversamplingBadge, TONES, type Tone } from "@/components/params/DerivedValues";
 import { PlotCard } from "@/components/plots/PlotCard";
-import type { SceneGeometryOut } from "@/lib/api/client";
+import type { SceneGeometryOut, SceneTrackOut } from "@/lib/api/client";
 import { formatValue } from "@/lib/units";
 
 interface SceneDerivedProps {
@@ -9,6 +9,8 @@ interface SceneDerivedProps {
   /** Range IRW broadening γ_w measured on the Signal workspace's point target. */
   broadening: number;
   prfHz: number;
+  /** Curved track of the scene; absent on a straight one. */
+  track?: SceneTrackOut | null;
 }
 
 const deg = (radians: number, digits = 3) => `${((radians * 180) / Math.PI).toFixed(digits)}°`;
@@ -33,16 +35,21 @@ function Values({ items }: { items: [string, ReactNode][] }) {
 }
 
 /** Derived range sampling, range resolution and azimuth parameters of the scene. */
-export function SceneDerived({ geometry: g, broadening, prfHz }: SceneDerivedProps) {
+export function SceneDerived({ geometry: g, broadening, prfHz, track }: SceneDerivedProps) {
   const fits = g.swath_samples <= g.max_samples;
   const ambiguous = Math.abs(g.doppler_centroid) > prfHz / 2;
   const alpha = oversamplingBadge(g.azimuth_oversampling);
+  const equivalent = track ? "straight-equivalent platform" : undefined;
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <PlotCard
         title="Range sampling"
-        subtitle="The PRF limits the swath width, not the absolute range"
+        subtitle={
+          equivalent
+            ? `The PRF limits the swath width, not the absolute range (${equivalent})`
+            : "The PRF limits the swath width, not the absolute range"
+        }
         primitives={[
           "receive_window",
           "window_slant_extent",
@@ -71,7 +78,7 @@ export function SceneDerived({ geometry: g, broadening, prfHz }: SceneDerivedPro
       </PlotCard>
       <PlotCard
         title="Range resolution"
-        subtitle="From the chirp of the Signal workspace"
+        subtitle={equivalent ? `From the chirp of the Signal workspace (${equivalent})` : "From the chirp of the Signal workspace"}
         primitives={[
           "resolution_3db",
           "slant_range_resolution",
@@ -92,6 +99,49 @@ export function SceneDerived({ geometry: g, broadening, prfHz }: SceneDerivedPro
           ]}
         />
       </PlotCard>
+      {track ? (
+        <PlotCard
+          title="Track"
+          subtitle="Curved platform track: geometry, pulses and Doppler bandwidth of the arc"
+          className="xl:col-span-2"
+          primitives={[
+            "track_angle",
+            "helix_climb_rate",
+            "platform_track",
+            "arc_pulse_count",
+            "centre_range",
+            "depression_angle",
+            "placement_radius",
+            "disc_doppler_bandwidth",
+          ]}
+        >
+          <Values
+            items={[
+              ["Radius r_c", `${formatValue(track.radius, 1, 5)} m`],
+              ["Start angle φ₀", deg(track.start_angle)],
+              ["Arc span Δφ", deg(track.arc_span)],
+              ...(track.kind === "helical"
+                ? ([
+                    ["Pitch P", `${formatValue(track.pitch ?? 0, 1, 5)} m/turn`],
+                    ["Climb rate v_z", `${formatValue(track.climb_rate, 1, 5)} m/s`],
+                  ] as [string, ReactNode][])
+                : []),
+              ["Arc duration T_arc", `${formatValue(track.arc_duration, 1, 5)} s`],
+              ["Pulses", track.num_pulses],
+              ["Centre range R_c (middle of the arc)", `${formatValue(track.centre_range, 1, 6)} m`],
+              ["Depression ψ (middle of the arc)", deg(track.depression_angle)],
+              ["Placement radius ρ_fp", `${formatValue(track.placement_radius, 1, 5)} m`],
+              [
+                "Doppler bandwidth B_D",
+                <>
+                  {formatValue(track.doppler_bandwidth, 1, 5)} Hz (PRF {formatValue(prfHz, 1, 5)} Hz)
+                  {track.prf_below_doppler_bandwidth && <Badge text="PRF below B_D" tone="warn" />}
+                </>,
+              ],
+            ]}
+          />
+        </PlotCard>
+      ) : (
       <PlotCard
         title="Azimuth"
         subtitle="Independent of the chirp: set by the antenna, velocity and PRF"
@@ -139,6 +189,9 @@ export function SceneDerived({ geometry: g, broadening, prfHz }: SceneDerivedPro
           ]}
         />
       </PlotCard>
+      )}
     </div>
   );
 }
+
+// Requirements: R-SCN-34, R-SCN-61, R-SCN-62, R-SCN-63.

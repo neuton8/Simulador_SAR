@@ -66,8 +66,8 @@ Real raw data sets stored as `sar-sim-raw/1` HDF5 files on the API machine: the 
 - **R-DAT-43** THE SYSTEM SHALL offer on the source node of the Processing canvas a Source select with "Simulated" and the data sets of `GET /datasets`, an invalid one disabled and labelled with its reason.
 - **R-DAT-44** IF no data set is listed THEN THE SYSTEM SHALL show "No dataset on the API machine: copy a converted .h5 file into its datasets folder.".
 - **R-DAT-45** WHEN the user picks a data set THE SYSTEM SHALL apply its scenario like a preset (Signal, Scene and Antenna in UI units, ideal antenna) and replace the graph with the default real graph, Real data then the RDA group and no Point-target analysis, or change only the dataset of a graph that already reads one.
-- **R-DAT-46** WHEN the user picks the first data set THE SYSTEM SHALL keep the Signal, Scene and Antenna of before in a backup.
-- **R-DAT-47** WHEN the user picks "Simulated" THE SYSTEM SHALL restore the backed-up Signal, Scene and Antenna and the default simulated graph.
+- **R-DAT-46** WHEN the user picks the first data set THE SYSTEM SHALL keep the Signal, Scene, Antenna and trajectory of before in a backup and set the trajectory to straight.
+- **R-DAT-47** WHEN the user picks "Simulated" THE SYSTEM SHALL restore the backed-up Signal, Scene, Antenna and trajectory and the default simulated graph.
 - **R-DAT-48** WHILE a data set is the source THE SYSTEM SHALL lock the PRF, the altitude, the look angle and the sampling rate fields, each with the badge "from dataset <sensor>".
 - **R-DAT-49** WHILE a data set is the source THE SYSTEM SHALL keep the velocity, the pulse duration, the chirp rate and its sign, the squint, the carrier and the antenna length editable.
 - **R-DAT-50** THE SYSTEM SHALL show on the details of a Real data node the sensor, source, license, shape, PRF, sampling rate, near range with its reference and Doppler centroid of the data set, or a message when the data set is not found or not valid.

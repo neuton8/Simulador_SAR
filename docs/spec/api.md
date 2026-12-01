@@ -8,8 +8,8 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 
 - **R-API-01** THE SYSTEM SHALL serve `GET /catalog`, `POST /primitives/{name}/evaluate`, `POST /stages/{signal_design, point_target_analysis, phase_error_analysis, scene_geometry, antenna_pattern, antenna_design, link_budget, raw_data_grid}`, the `/processing/*` endpoints, `GET /datasets` and `GET /system`.
 - **R-API-02** THE SYSTEM SHALL take every request body in SI units (Hz, s, m, m/s, rad).
-- **R-API-03** THE SYSTEM SHALL group scenario fields in requests as `platform`, `antenna`, `chirp`, `hardware`, `radiometry`, `targets` and `flight`, each validated by its parameter object.
-- **R-API-04** THE SYSTEM SHALL take `{platform, antenna, chirp, broadening_factor}` in `scene_geometry`, `{platform, antenna}` in `antenna_pattern`, `{antenna}` in `antenna_design`, `{platform, antenna, chirp, hardware, rcs}` in `link_budget` and `{chirp, ...}` with the window and analysis settings at the top level in the Signal stages.
+- **R-API-03** THE SYSTEM SHALL group scenario fields in requests as `platform`, `antenna`, `chirp`, `hardware`, `radiometry`, `targets`, `flight` and `trajectory`, each validated by its parameter object.
+- **R-API-04** THE SYSTEM SHALL take `{platform, antenna, chirp, broadening_factor, trajectory}` in `scene_geometry`, `{platform, antenna}` in `antenna_pattern`, `{antenna}` in `antenna_design`, `{platform, antenna, chirp, hardware, rcs, trajectory}` in `link_budget` and `{chirp, ...}` with the window and analysis settings at the top level in the Signal stages.
 - **R-API-05** THE SYSTEM SHALL take `RawDataParams` `{platform, antenna, chirp, hardware, radiometry, targets, flight, trajectory}` as the processing scenario, with `hardware` optional (defaults), `radiometry` `normalized` by default, 1 to 16 `targets`, `flight` `{start, stop}` or null for Auto, and `trajectory` `{kind, radius, start_angle, arc_span, pitch}` or null for a straight track.
 - **R-API-06** IF a pulse holds more than 16384 samples (`pulse_duration * sampling_rate`) THEN THE SYSTEM SHALL return 422.
 - **R-API-07** IF a stage raises a domain `ValueError` THEN THE SYSTEM SHALL return 422 with `{"detail": str}`.
@@ -37,8 +37,8 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 
 ### Browser scenario
 
-- **R-API-21** THE SYSTEM SHALL hold one scenario in the browser (`signal`, `scene`, `antenna`, `targets`, `flight`, `link`, `graph`, `simulatedBackup`) persisted in `localStorage` under `sar-sim:scenario:v9`.
-- **R-API-22** WHEN `sar-sim:scenario:v9` is missing THE SYSTEM SHALL read the newest of `v8`, `v7`, `v6`, `v5`, `v4`, `v3` and `v2` once and migrate it (the v5 scene's carrier and antenna into `antenna`; a v8 scenario loads with no simulated backup).
+- **R-API-21** THE SYSTEM SHALL hold one scenario in the browser (`signal`, `scene`, `antenna`, `targets`, `flight`, `trajectory`, `link`, `graph`, `simulatedBackup`) persisted in `localStorage` under `sar-sim:scenario:v10`.
+- **R-API-22** WHEN `sar-sim:scenario:v10` is missing THE SYSTEM SHALL read the newest of `v9`, `v8`, `v7`, `v6`, `v5`, `v4`, `v3` and `v2` once and migrate it (the v5 scene's carrier and antenna into `antenna`; a v8 scenario loads with no simulated backup; a v9 or older scenario loads with the straight trajectory of R-API-32).
 - **R-API-23** WHEN a stored scenario or preset has no `link` THE SYSTEM SHALL load it with `radiometry: normalized` and the default hardware.
 - **R-API-24** WHEN a stored target has no `rcsDbsm` THE SYSTEM SHALL give it 10 dBsm.
 - **R-API-25** IF a stored scenario value is invalid or missing THEN THE SYSTEM SHALL fall back to its default.
@@ -48,6 +48,8 @@ The HTTP API as a whole (endpoint list, request shape, errors, caching, CORS, ru
 - **R-API-26** WHEN the user runs `./dev.sh` THE SYSTEM SHALL start the API on port 8000 with reload and the web app on port 3000 (`API_PORT`/`WEB_PORT` override), prefix their logs `[api]`/`[web]` and stop both on Ctrl+C or when either exits.
 - **R-API-27** WHEN the user runs `docker compose up --build` THE SYSTEM SHALL build and run the production images `api` (one uvicorn worker) and `web` (Next standalone), with ports bound to 127.0.0.1 and `API_PORT`/`WEB_PORT` overrides.
 - **R-API-28** THE SYSTEM SHALL bake `NEXT_PUBLIC_API_URL` into the Docker web bundle at build time, so a new `API_PORT` needs `--build`.
+- **R-API-31** WHEN `scene_geometry` receives no trajectory, a null one or `{kind: "straight"}` THE SYSTEM SHALL serialise and hash the request exactly as one without the `trajectory` field and return `track` null.
+- **R-API-32** WHEN a stored scenario or a saved preset lacks the trajectory or a target's height THE SYSTEM SHALL load the straight trajectory with r_c = 300 m, phi_0 = 0 deg, Delta phi = 360 deg and P = 20 m, and z = 0 m.
 
 ## Assumptions
 

@@ -11,6 +11,7 @@ import {
   type AntennaUiParams,
 } from "./antennaParams";
 import { toProcessingRequest } from "@/lib/processing/request";
+import { DEFAULT_TRAJECTORY, parseTrajectory, type TrajectoryUi } from "./trajectory";
 import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import {
   CHIP_SIZES,
@@ -32,6 +33,8 @@ export interface Scenario {
   targets: TargetUi[];
   /** Recording interval of the platform (Target placement). */
   flight: FlightUi;
+  /** Platform path (Scene); kept while straight so switching back restores it. */
+  trajectory: TrajectoryUi;
   /** Transmitter, receiver and radiometry of the Link budget card (Scene). */
   link: LinkBudgetUi;
   /** Processing graph of the canvas. */
@@ -45,12 +48,14 @@ export interface SimulatedBackup {
   signal: SignalUiParams;
   scene: SceneUiParams;
   antenna: AntennaUiParams;
+  trajectory: TrajectoryUi;
 }
 
 /** Bump the version suffix whenever `Scenario` changes shape. */
-const STORAGE_KEY = "sar-sim:scenario:v9";
-/** v8 had no simulated backup (it loads with none), v7 had no link budget (it loads with the unitless amplitudes), v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v9 is missing. */
-const LEGACY_KEYS = [
+export const STORAGE_KEY = "sar-sim:scenario:v10";
+/** v9 had no trajectory and no target heights, v8 had no simulated backup (it loads with none), v7 had no link budget (it loads with the unitless amplitudes), v6 had no custom weights, v5 kept the antenna in the scene, v4 had no flight, v3 no graph and v2 no targets; the newest one present is read once when v10 is missing. */
+export const LEGACY_KEYS = [
+  "sar-sim:scenario:v9",
   "sar-sim:scenario:v8",
   "sar-sim:scenario:v7",
   "sar-sim:scenario:v6",
@@ -65,6 +70,7 @@ const DEFAULT_SCENARIO: Scenario = {
   antenna: DEFAULT_ANTENNA_PARAMS,
   targets: DEFAULT_TARGETS,
   flight: DEFAULT_FLIGHT,
+  trajectory: DEFAULT_TRAJECTORY,
   link: DEFAULT_LINK_BUDGET,
   graph: DEFAULT_GRAPH,
   simulatedBackup: null,
@@ -94,6 +100,7 @@ export function parseScenario(stored: unknown): Scenario {
     antenna?: unknown;
     targets?: unknown;
     flight?: unknown;
+    trajectory?: unknown;
     link?: unknown;
     graph?: unknown;
     simulatedBackup?: unknown;
@@ -119,6 +126,7 @@ export function parseScenario(stored: unknown): Scenario {
     antenna,
     targets: parseTargets(body.targets),
     flight: parseFlight(body.flight),
+    trajectory: parseTrajectory(body.trajectory),
     link: parseLinkBudget(body.link),
     graph: parseGraph(body.graph),
     simulatedBackup: parseBackup(body.simulatedBackup),
@@ -128,10 +136,15 @@ export function parseScenario(stored: unknown): Scenario {
 /** A stored backup; null unless it holds the signal, scene and antenna (each one is validated like the scenario's own). */
 function parseBackup(stored: unknown): SimulatedBackup | null {
   if (typeof stored !== "object" || stored === null) return null;
-  const { signal, scene, antenna } = stored as { signal?: unknown; scene?: unknown; antenna?: unknown };
+  const { signal, scene, antenna, trajectory } = stored as {
+    signal?: unknown;
+    scene?: unknown;
+    antenna?: unknown;
+    trajectory?: unknown;
+  };
   if (!signal || !scene || !antenna) return null;
   const parsed = parseScenario({ signal, scene, antenna });
-  return { signal: parsed.signal, scene: parsed.scene, antenna: parsed.antenna };
+  return { signal: parsed.signal, scene: parsed.scene, antenna: parsed.antenna, trajectory: parseTrajectory(trajectory) };
 }
 
 function load(): Scenario {
@@ -194,6 +207,10 @@ export function setTargets(targets: TargetUi[]): void {
 
 export function setFlight(flight: FlightUi): void {
   commit({ ...getSnapshot(), flight });
+}
+
+export function setTrajectory(trajectory: TrajectoryUi): void {
+  commit({ ...getSnapshot(), trajectory });
 }
 
 export function setLinkBudget(link: LinkBudgetUi): void {

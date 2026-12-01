@@ -1,6 +1,7 @@
 import type { AntennaPatternParams, Platform, SceneGeometryParams } from "@/lib/api/client";
 import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { toChirpBody, type SignalUiParams } from "@/lib/scenario/signalParams";
+import { toTrajectoryBody, type TrajectoryUi } from "@/lib/scenario/trajectory";
 import { toSI } from "@/lib/units";
 
 /** Scene workspace parameters in engineering units (km, m/s, Hz, degrees); the antenna comes from Antenna. */
@@ -35,18 +36,20 @@ export function toPlatformBody(scene: SceneUiParams): Platform {
   };
 }
 
-/** The Scene stage: platform, antenna, the chirp from Signal and the range-compression broadening γ_w. */
+/** The Scene stage: platform, antenna, the chirp from Signal, the range-compression broadening γ_w and the trajectory (the key is left out when `trajectory` is undefined). */
 export function toSceneGeometryBody(
   scene: SceneUiParams,
   antenna: AntennaUiParams,
   signal: SignalUiParams,
   broadeningFactor: number,
+  trajectory?: TrajectoryUi,
 ): SceneGeometryParams {
   return {
     platform: toPlatformBody(scene),
     antenna: toAntennaBody(antenna),
     chirp: toChirpBody(signal),
     broadening_factor: broadeningFactor,
+    ...(trajectory === undefined ? {} : { trajectory: toTrajectoryBody(trajectory) }),
   };
 }
 

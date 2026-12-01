@@ -26,7 +26,7 @@ interface BlockParamsFormProps {
   onFollowSignal: (follow: boolean) => void;
   /** Param keys shown but not editable. */
   disabledKeys?: readonly string[];
-  /** Kind of the scenario's platform trajectory; the sub-aperture fields show on any kind but "straight" (R-PRC-84). The browser scenario has no trajectory yet. */
+  /** Kind of the scenario's platform trajectory; the sub-aperture fields show on any kind but "straight" (R-PRC-84). The scenario's trajectory kind; curved kinds show the sub-aperture fields. */
   trajectoryKind?: string;
 }
 

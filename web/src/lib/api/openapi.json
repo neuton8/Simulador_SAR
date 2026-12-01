@@ -4649,6 +4649,16 @@
             "title": "Time Resolution",
             "type": "number"
           },
+          "track": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneTrackOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "wavelength": {
             "title": "Wavelength",
             "type": "number"
@@ -4727,6 +4737,16 @@
           },
           "platform": {
             "$ref": "#/components/schemas/Platform"
+          },
+          "trajectory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trajectory"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4735,6 +4755,115 @@
           "chirp"
         ],
         "title": "SceneGeometryParams",
+        "type": "object"
+      },
+      "SceneTrackOut": {
+        "description": "Curved track of the scene. Lengths in m, angles in rad, times in s, frequencies in Hz.",
+        "properties": {
+          "arc_duration": {
+            "title": "Arc Duration",
+            "type": "number"
+          },
+          "arc_span": {
+            "title": "Arc Span",
+            "type": "number"
+          },
+          "centre_range": {
+            "title": "Centre Range",
+            "type": "number"
+          },
+          "climb_rate": {
+            "title": "Climb Rate",
+            "type": "number"
+          },
+          "depression_angle": {
+            "title": "Depression Angle",
+            "type": "number"
+          },
+          "doppler_bandwidth": {
+            "title": "Doppler Bandwidth",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "circular",
+              "helical"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mid_altitude": {
+            "title": "Mid Altitude",
+            "type": "number"
+          },
+          "num_pulses": {
+            "title": "Num Pulses",
+            "type": "integer"
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pitch"
+          },
+          "placement_radius": {
+            "title": "Placement Radius",
+            "type": "number"
+          },
+          "positions": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "prf_below_doppler_bandwidth": {
+            "title": "Prf Below Doppler Bandwidth",
+            "type": "boolean"
+          },
+          "radius": {
+            "title": "Radius",
+            "type": "number"
+          },
+          "scene_centre": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Scene Centre",
+            "type": "array"
+          },
+          "start_angle": {
+            "title": "Start Angle",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "radius",
+          "start_angle",
+          "arc_span",
+          "pitch",
+          "climb_rate",
+          "scene_centre",
+          "positions",
+          "arc_duration",
+          "num_pulses",
+          "mid_altitude",
+          "centre_range",
+          "depression_angle",
+          "placement_radius",
+          "doppler_bandwidth",
+          "prf_below_doppler_bandwidth"
+        ],
+        "title": "SceneTrackOut",
         "type": "object"
       },
       "SignalDesignOut": {

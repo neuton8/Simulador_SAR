@@ -6,6 +6,7 @@ import type { Scenario } from "@/lib/scenario/scenarioStore";
 import { DEFAULT_SCENE_PARAMS } from "@/lib/scenario/sceneParams";
 import { DEFAULT_SIGNAL_PARAMS } from "@/lib/scenario/signalParams";
 import { DEFAULT_TARGETS } from "@/lib/scenario/targets";
+import { DEFAULT_TRAJECTORY } from "@/lib/scenario/trajectory";
 
 /** The store's default scenario (DEFAULT_SCENARIO in scenarioStore.ts) without loading the store; `overrides` replace whole parts. */
 export function testScenario(overrides: Partial<Scenario> = {}): Scenario {
@@ -15,6 +16,7 @@ export function testScenario(overrides: Partial<Scenario> = {}): Scenario {
     antenna: DEFAULT_ANTENNA_PARAMS,
     targets: DEFAULT_TARGETS,
     flight: DEFAULT_FLIGHT,
+    trajectory: DEFAULT_TRAJECTORY,
     link: DEFAULT_LINK_BUDGET,
     graph: DEFAULT_GRAPH,
     simulatedBackup: null,

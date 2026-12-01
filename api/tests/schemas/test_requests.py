@@ -27,7 +27,12 @@ PATTERN = nest({k: v for k, v in AIRCRAFT.items() if k not in CHIRP_KEYS})
 @pytest.mark.parametrize(
     ("stage", "model", "body", "unused"),
     [
-        (scene_geometry, SceneGeometryParams, nest(AIRCRAFT), set()),
+        (
+            scene_geometry,
+            SceneGeometryParams,
+            nest(AIRCRAFT),
+            {"trajectory"},
+        ),  # R-SCN-54: router-side
         (antenna_pattern, AntennaPatternParams, PATTERN, {"prf"}),
         (antenna_design, AntennaDesignParams, nest(ANTENNA), set()),
         (link_budget, LinkBudgetParams, nest(AIRCRAFT), {"sampling_rate"}),

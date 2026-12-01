@@ -38,6 +38,8 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
       <p className="text-xs text-[var(--color-muted)]">
         {out.background_reason === "full_backprojection"
           ? "Background mode · Back-projection on the full image always runs as a job:"
+          : out.background_reason === "long_backprojection"
+          ? "Background mode · Ground back-projection over the live work cap (2^27 pixel-pulses):"
           : `Background mode · ${formatSamples(out.raw_samples)} samples, over the live cap of ${formatSamples(out.live_limit)}:`}{" "}
         the graph runs only when you press Run, and its views are static.
       </p>
@@ -95,3 +97,5 @@ export function BackgroundBar({ out, request, background }: BackgroundBarProps) 
     </GlassPanel>
   );
 }
+
+// Requirements: R-BG-88, R-BG-90.

@@ -11,6 +11,7 @@
 - Image geometry and terrain are not modelled: the focused image stays in slant range and azimuth with no ground-range projection or geocoding, and with a flat Earth and targets at z = 0 there is no foreshortening, layover or shadow; to grill: a ground-range resampling block and terrain heights for targets (raised 2026-11-25, area FOC)
 - Imaging modes and products are a scope question, not missing physics: only stripmap is simulated, and spotlight, ScanSAR, TOPS, polarimetry and interferometry are neither planned nor ruled out; to grill: which, if any, belong to the thesis scope (raised 2026-11-25, area FOC)
 - Squint-corrected data in Azimuth correlation is deferred: azimuth_correlation refuses data flagged squint_corrected because its parabolic and hyperbolic replicas assume the uncorrected geometry, and a time-domain replica for the corrected geometry (the exact filter of squint_corrected_azimuth_matched_filter) is not designed yet (raised 2026-11-25, area FOC)
+- Point-target analysis reads the measured SNR of a 48-pixel ground Back-projection patch about 88 dB below the ideal image SNR (circular drone preset: 17.0 dB against 104.8 dB): is the noise box or the ground gain wrong? (raised 2026-11-27, area PTA)
 
 ## D-01: Adopt constitution v1.0 (2026-11-25)
 Status: accepted
@@ -461,3 +462,14 @@ Considered: refusing RCMC, the azimuth filters and squint correction on curved t
 Status: accepted
 Refs: R-FOC-57, R-FOC-61, R-FOC-63, R-PTA-55, R-BG-88, docs/theory/curved-trajectories.md eq. (21), (22), docs/changes/archive/2026-11-27-curved-trajectories-b/
 Back-projection has one ground grid for every track instead of a separate block. Its pixels lie on the ground-range (away from the platform) and cross-range axes of the sub-aperture centre, so the 2D analysis keeps its axis-aligned cuts and the straight-track ground image matches the zero-Doppler one. The image is referred to its mean wavenumber (eq. (21)) because a sub-aperture leaves a carrier the pixel spacing undersamples, which breaks the FFT interpolation of the chip. Expected IRW and PSLR come from the first-order cut of eq. (22), because on a full circle both cuts are J0 and the 2π/Δk resolutions of eq. (15) and (16) do not compare with a −3 dB width. A work cap of 2^27 pixel-pulses sends long sums to the background. Real circular data (`docs/circular/inputData.mat`) were left to a later plan so the algorithm is validated on known answers first.
+
+## D-87: Scene geometry on a curved track (2026-11-27)
+Status: accepted
+Refs: R-SCN-54, R-SCN-55, R-SCN-56, R-SCN-57, R-API-31, docs/theory/curved-trajectories.md eq. (2), docs/changes/archive/2026-12-01-curved-trajectories-c/
+`scene_geometry` takes the trajectory and returns its track from the trajectory primitives, and computes its straight cards on the straight-equivalent platform. Every number the Scene workspace shows is then computed once, in Python, and matches what the straight blocks assume on that track.
+Considered: a TypeScript copy of eq. (1) to (4) (two implementations to keep in step) and a separate `trajectory_geometry` endpoint (a second fetch, and straight cards that keep the user's look angle).
+
+## D-88: Live drone presets (2026-11-27)
+Status: accepted
+Refs: R-PRE-23, R-PRE-24, R-PRE-25, docs/changes/archive/2026-12-01-curved-trajectories-c/
+The helical preset flies one turn, and both drone presets focus one centre target on a 48-pixel patch. This keeps the raw data at 0.75 of 2^24 samples and the ground work at 0.86 of 2^27 pixel-pulses. Three turns need 2.4 times the live cap, and a second target or the default 128-pixel patch exceed the work cap.

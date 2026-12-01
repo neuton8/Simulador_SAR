@@ -1,5 +1,6 @@
 import type { SceneGeometryOut } from "@/lib/api/client";
 import type { TargetUi } from "@/lib/scenario/targets";
+import { targetPoint, type CurvedModel } from "@/lib/scene/curvedModel";
 
 /** A point in the SAR frame, meters: x azimuth, y ground range, z up, ground at z = 0. */
 export type Vec3 = [number, number, number];
@@ -56,7 +57,7 @@ export interface SceneModel {
   nadir1: Vec3;
   nadir2: Vec3;
   target: Vec3;
-  /** Point targets placed by the user, on the ground. */
+  /** Point targets placed by the user, at their height (z = 0 on the ground). */
   targets: Vec3[];
   apertureStart: Vec3;
   apertureEnd: Vec3;
@@ -111,7 +112,7 @@ export function buildModel(g: SceneGeometryOut, azimuthScale = 1, targets: Targe
   const apertureStart = aroundP1(vec(g.aperture_start));
   const apertureEnd = aroundP1(vec(g.aperture_end));
   const target = stretch(vec(g.target));
-  const targetPoints = targets.map((t): Vec3 => stretch([t.alongTrackM, g.ground_range + t.crossTrackM, 0]));
+  const targetPoints = targets.map((t): Vec3 => stretch(targetPoint(t, g.ground_range)));
   const ground = bounds(footprint);
   const all = bounds([
     p1,
@@ -161,5 +162,39 @@ export function presetView(preset: Preset, model: SceneModel): { position: Vec3;
         position: toThree(add(footprintCenter, scale([-0.1, -0.25, 1], 1.5 * footprintSpan))),
         target: toThree(footprintCenter),
       };
+  }
+}
+
+/** Camera views of the curved scene (R-SCN-67). */
+export type CurvedPreset = "three-quarter" | "top" | "side";
+
+/** Points that frame the curved scene: the track, the scene centre, the targets and the placement disc. */
+export function curvedFramePoints(model: CurvedModel): Vec3[] {
+  const [cx, cy] = model.centre;
+  const r = model.discRadius;
+  return [
+    ...model.track,
+    ...model.groundTrack,
+    model.centre,
+    ...model.targets,
+    [cx - r, cy, 0],
+    [cx + r, cy, 0],
+    [cx, cy - r, 0],
+    [cx, cy + r, 0],
+  ];
+}
+
+/** Camera position and look-at target, in Three.js coordinates (km), for a view of the curved scene. */
+export function curvedPresetView(preset: CurvedPreset, model: CurvedModel): { position: Vec3; target: Vec3 } {
+  const { center, span } = bounds(curvedFramePoints(model));
+  switch (preset) {
+    case "three-quarter":
+      return { position: toThree(add(center, scale([-1.1, -0.9, 0.8], span))), target: toThree(center) };
+    case "top":
+      // Looking down z; the tiny offset in -y keeps +y up on the screen.
+      return { position: toThree(add(center, scale([0, -1e-3, 1.7], span))), target: toThree(center) };
+    case "side":
+      // Looking along +x; y runs across the screen and z up.
+      return { position: toThree(add(center, scale([-1.7, 0, 0], span))), target: toThree(center) };
   }
 }

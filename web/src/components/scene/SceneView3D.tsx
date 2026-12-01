@@ -2,20 +2,25 @@
 
 import { CameraControls, Grid, Line } from "@react-three/drei";
 import { Canvas, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import * as THREE from "three";
-import type { SceneGeometryOut } from "@/lib/api/client";
+import type { SceneGeometryOut, SceneTrackOut } from "@/lib/api/client";
 import type { SceneUiParams } from "@/lib/scenario/sceneParams";
 import type { TargetUi } from "@/lib/scenario/targets";
+import { buildCurvedModel, type CurvedModel } from "@/lib/scene/curvedModel";
 import {
   arcPoints,
   autoAzimuthScale,
+  bounds,
   buildModel,
+  curvedFramePoints,
+  curvedPresetView,
   length,
   lerp,
   presetView,
   sub,
   toThree,
+  type CurvedPreset,
   type Preset,
   type SceneModel,
   type Vec3,
@@ -31,6 +36,7 @@ import {
   VIOLET,
   WHITE,
   isLit,
+  curvedSceneElements,
   sceneElements,
   type ElementId,
   type SceneElement,
@@ -163,48 +169,80 @@ function Fan({ id, apex, ring, color, base, ctx }: { id: ElementId; apex: Vec3; 
 }
 
 interface ViewRequest {
-  preset: Preset | "fit";
+  preset: Preset | CurvedPreset | "fit";
   nonce: number;
 }
 
+interface Framing {
+  /** Largest extent of the drawing, m; a change by a factor of 3 or more re-frames the camera. */
+  span: number;
+  /** Points the "Fit" button brings into view. */
+  fitPoints: Vec3[];
+  view: (preset: Preset | CurvedPreset) => { position: Vec3; target: Vec3 };
+}
+
 /** Camera: frames the scene on load and when its size changes a lot, plus the preset buttons. */
-function Rig({ model, request }: { model: SceneModel; request: ViewRequest }) {
+function Rig({ framing, request }: { framing: Framing; request: ViewRequest }) {
   const controls = useRef<ComponentRef<typeof CameraControls>>(null);
-  const modelRef = useRef(model);
+  const framingRef = useRef(framing);
   const lastSpan = useRef<number | null>(null);
 
   useEffect(() => {
-    modelRef.current = model;
-  }, [model]);
+    framingRef.current = framing;
+  }, [framing]);
 
   useEffect(() => {
     const camera = controls.current;
     if (!camera) return;
     const previous = lastSpan.current;
-    if (previous !== null && model.span / previous < 3 && previous / model.span < 3) return;
-    const view = presetView("three-quarter", model);
+    if (previous !== null && framing.span / previous < 3 && previous / framing.span < 3) return;
+    const view = framing.view("three-quarter");
     camera.setLookAt(...view.position, ...view.target, previous !== null);
-    lastSpan.current = model.span;
-  }, [model]);
+    lastSpan.current = framing.span;
+  }, [framing]);
 
   useEffect(() => {
     const camera = controls.current;
     if (!camera || request.nonce === 0) return;
-    const current = modelRef.current;
+    const current = framingRef.current;
     if (request.preset === "fit") {
       const box = new THREE.Box3().setFromPoints(
-        [current.p1, current.p2, current.target, current.near, current.far, ...current.footprint].map(
-          (point) => new THREE.Vector3(...toThree(point)),
-        ),
+        current.fitPoints.map((point) => new THREE.Vector3(...toThree(point))),
       );
       camera.fitToBox(box, true, { paddingTop: 0.5, paddingBottom: 0.5, paddingLeft: 0.5, paddingRight: 0.5 });
       return;
     }
-    const view = presetView(request.preset, current);
+    const view = current.view(request.preset);
     camera.setLookAt(...view.position, ...view.target, true);
   }, [request]);
 
   return <CameraControls ref={controls} makeDefault minDistance={0.05} maxDistance={500} />;
+}
+
+/** Faint ground grid whose cell follows the size of the scene. */
+function GroundGrid({ spanKm }: { spanKm: number }) {
+  const step = 10 ** Math.floor(Math.log10(Math.max(spanKm / 10, 1e-3)));
+  return (
+    <Grid
+      args={[10, 10]}
+      position={[0, -0.002, 0]}
+      cellSize={step}
+      sectionSize={step * 5}
+      cellThickness={0.6}
+      sectionThickness={1}
+      cellColor="#1e293b"
+      sectionColor="#334155"
+      fadeDistance={spanKm * 2.5}
+      fadeStrength={1.5}
+      infiniteGrid
+    />
+  );
+}
+
+/** Thin vertical line from a target above or below the ground down to z = 0 (R-SCN-39). */
+function TargetDrop({ point, ctx }: { point: Vec3; ctx: DrawContext }) {
+  if (point[2] === 0) return null;
+  return <Seg id="target" points={[point, [point[0], point[1], 0]]} color={ROSE} width={1} dashed ctx={ctx} />;
 }
 
 /** Everything drawn in the 3D view, from the (possibly exaggerated) drawing model. */
@@ -212,7 +250,6 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
   const { p1, p2, nadir1, nadir2, target, footprint, near, far } = model;
   const spanKm = model.span / 1e3;
   const radius = spanKm * 0.012;
-  const step = 10 ** Math.floor(Math.log10(Math.max(spanKm / 10, 1e-3)));
 
   const pathHalf = Math.max(model.span * 0.3, Math.abs(model.apertureStart[0]) * 1.3, Math.abs(p1[0]) * 1.5);
   const pathStart = (z: number): Vec3 => [-pathHalf, 0, z];
@@ -231,19 +268,7 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
 
   return (
     <>
-      <Grid
-        args={[10, 10]}
-        position={[0, -0.002, 0]}
-        cellSize={step}
-        sectionSize={step * 5}
-        cellThickness={0.6}
-        sectionThickness={1}
-        cellColor="#1e293b"
-        sectionColor="#334155"
-        fadeDistance={spanKm * 2.5}
-        fadeStrength={1.5}
-        infiniteGrid
-      />
+      <GroundGrid spanKm={spanKm} />
 
       {/* Sensor path and radar track */}
       <Seg id="sensorPath" points={[pathStart(altitude), pathEnd(altitude)]} color={SKY} width={2.5} ctx={ctx} />
@@ -300,51 +325,144 @@ function GeometryScene({ model, ctx }: { model: SceneModel; ctx: DrawContext }) 
 
       <Dot id="target" at={target} color={ROSE} radius={radius * 1.2} ctx={ctx} />
       {model.targets.map((point, index) => (
-        <Dot key={index} id="target" at={point} color={ROSE} radius={radius * 0.8} ctx={ctx} />
+        <Fragment key={index}>
+          <Dot id="target" at={point} color={ROSE} radius={radius * 0.8} ctx={ctx} />
+          <TargetDrop point={point} ctx={ctx} />
+        </Fragment>
       ))}
     </>
   );
 }
 
-const PRESETS: { id: Preset | "fit"; label: string }[] = [
+/** Ground-plane ring of the placement disc. */
+function discRing(model: CurvedModel): Vec3[] {
+  const [cx, cy] = model.centre;
+  return Array.from({ length: 65 }, (_, i): Vec3 => {
+    const angle = (2 * Math.PI * i) / 64;
+    return [cx + model.discRadius * Math.cos(angle), cy + model.discRadius * Math.sin(angle), 0];
+  });
+}
+
+/** Points of the depression arc at the scene centre, between the ground and the beam line (empty when the platform is straight above). */
+function depressionArcPoints(model: CurvedModel): Vec3[] {
+  const toMid = sub(model.mid, model.centre);
+  const ground: Vec3 = [toMid[0], toMid[1], 0];
+  if (length(ground) < 1e-6 || length(toMid) < 1e-6) return [];
+  return arcPoints(model.centre, ground, toMid, 0.3 * length(toMid));
+}
+
+/** Where each short symbol of the curved scene sits and how far it is nudged on screen (px). */
+function curvedTags(model: CurvedModel): TagSpec[] {
+  const groundMid: Vec3 = [model.mid[0], model.mid[1], 0];
+  const arc = depressionArcPoints(model);
+  const ring = discRing(model);
+  return [
+    { id: "start", at: model.start, dx: 0, dy: -16 },
+    { id: "centreRange", at: lerp(model.mid, model.centre, 0.6), dx: 0, dy: -14 },
+    ...(arc.length > 0 ? [{ id: "depression" as const, at: arc[16], dx: 14, dy: 10 }] : []),
+    { id: "altitude", at: lerp(model.mid, groundMid, 0.5), dx: 14, dy: 0 },
+    { id: "trackRadius", at: model.groundTrack[Math.floor(model.groundTrack.length / 4)], dx: 0, dy: 14 },
+    { id: "placementRadius", at: ring[0], dx: 22, dy: 0 },
+  ];
+}
+
+/** Everything drawn in the curved 3D view, at true scale (R-SCN-64). */
+function CurvedScene({ model, ctx }: { model: CurvedModel; ctx: DrawContext }) {
+  const { track, groundTrack, centre, start, mid, discRadius } = model;
+  const spanKm = bounds(curvedFramePoints(model)).span / 1e3;
+  const radius = spanKm * 0.012;
+  const groundMid: Vec3 = [mid[0], mid[1], 0];
+  const arc = depressionArcPoints(model);
+  const ring = discRing(model);
+
+  const firstSegment = track.length > 1 ? toThree(sub(track[1], track[0])) : null;
+  const coneDirection = firstSegment ? new THREE.Vector3(...firstSegment) : null;
+  const coneQuaternion = new THREE.Quaternion();
+  if (coneDirection && coneDirection.lengthSq() > 0) {
+    coneQuaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), coneDirection.normalize());
+  }
+
+  return (
+    <>
+      <GroundGrid spanKm={spanKm} />
+
+      {/* Track, its start and its ground projection */}
+      <Seg id="start" points={track} color={SKY} width={2.5} ctx={ctx} />
+      <mesh position={toThree(start)} quaternion={coneQuaternion} {...hover("start", ctx)}>
+        <coneGeometry args={[radius * 1.4, radius * 4.5, 20]} />
+        <meshBasicMaterial color={SKY} transparent opacity={lit("start", ctx) ? 1 : 0.25} />
+      </mesh>
+      <Seg id="trackRadius" points={groundTrack} color={SLATE} dashed ctx={ctx} />
+
+      {/* Scene centre and the placement disc */}
+      <mesh position={toThree(centre)} rotation={[-Math.PI / 2, 0, 0]} {...hover("placementRadius", ctx)}>
+        <circleGeometry args={[discRadius / 1e3, 64]} />
+        <meshBasicMaterial
+          color={ROSE}
+          transparent
+          opacity={surfaceOpacity("placementRadius", ctx, 0.16)}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <Seg id="placementRadius" points={ring} color={ROSE} width={1.5} ctx={ctx} />
+      <Dot id="centreRange" at={centre} color={AMBER} radius={radius} ctx={ctx} />
+
+      {/* Beam line from the middle of the arc, depression arc and altitude */}
+      <Dot id="centreRange" at={mid} color={AMBER} radius={radius} ctx={ctx} />
+      <Seg id="centreRange" points={[mid, centre]} color={AMBER} width={2.5} ctx={ctx} />
+      {arc.length > 0 && <Seg id="depression" points={arc} color={GREEN} width={3} ctx={ctx} />}
+      <Seg id="altitude" points={[mid, groundMid]} color={VIOLET} dashed width={2} ctx={ctx} />
+
+      {model.targets.map((point, index) => (
+        <Fragment key={index}>
+          <Dot id="target" at={point} color={ROSE} radius={radius * 0.8} ctx={ctx} />
+          <TargetDrop point={point} ctx={ctx} />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+const STRAIGHT_PRESETS: { id: Preset | "fit"; label: string }[] = [
   { id: "three-quarter", label: "3/4 view" },
   { id: "cross-track", label: "Cross-track" },
   { id: "footprint", label: "Footprint" },
   { id: "fit", label: "Fit" },
 ];
 
-interface SceneView3DProps {
-  geometry: SceneGeometryOut;
-  /** The scene parameters that produced `geometry`. */
-  scene: SceneUiParams;
-  /** Point targets drawn on the ground. */
-  targets: TargetUi[];
+const CURVED_PRESETS: { id: CurvedPreset | "fit"; label: string }[] = [
+  { id: "three-quarter", label: "3/4 view" },
+  { id: "top", label: "Top" },
+  { id: "side", label: "Side" },
+  { id: "fit", label: "Fit" },
+];
+
+interface SceneFrameProps {
+  framing: Framing;
+  presets: { id: ViewRequest["preset"]; label: string }[];
+  elements: SceneElement[];
+  tags: TagSpec[];
+  /** Controls and badges over the top-left corner of the canvas. */
+  toolbar?: ReactNode;
+  /** The 3D content of the canvas. */
+  children: (ctx: DrawContext) => ReactNode;
 }
 
-/**
- * Interactive 3D figure of the acquisition geometry in the style of Cumming & Wong Fig. 4.1.
- * The drawing is schematic by default (azimuth stretched, small squints enlarged); the legend
- * always shows the true values.
- */
-export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
-  const [azimuthMode, setAzimuthMode] = useState<"auto" | number>("auto");
+/** Canvas, tags, camera presets and legend shared by the straight and the curved figure. */
+function SceneFrame({ framing, presets, elements, tags, toolbar, children }: SceneFrameProps) {
   const [highlight, setHighlight] = useState<ElementId | null>(null);
   const [request, setRequest] = useState<ViewRequest>({ preset: "three-quarter", nonce: 0 });
   const labelElements = useRef(new Map<string, HTMLElement>());
-
-  const azimuthScale = azimuthMode === "auto" ? autoAzimuthScale(geometry) : azimuthMode;
-  const model = useMemo(() => buildModel(geometry, azimuthScale, targets), [geometry, azimuthScale, targets]);
-  const elements = useMemo(() => sceneElements(geometry, scene), [geometry, scene]);
-  const tags = useMemo(() => sceneTags(model), [model]);
   const anchors = useMemo(() => tags.map((tag) => ({ key: tag.id, position: toThree(tag.at) })), [tags]);
-  // Only the first model sets the starting camera; later framing is handled by `Rig`.
-  const [initialPosition] = useState(() => presetView("three-quarter", model).position);
+  // Only the first framing sets the starting camera; later framing is handled by `Rig`.
+  const [initialPosition] = useState(() => framing.view("three-quarter").position);
 
   const ctx: DrawContext = {
     elements,
     highlight,
     onHover: setHighlight,
-    dash: (model.span / 1e3) * 0.012,
+    dash: (framing.span / 1e3) * 0.012,
   };
 
   return (
@@ -352,8 +470,8 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
       <div className="relative isolate h-[640px]">
         <div className="absolute inset-0 overflow-hidden rounded-2xl">
           <Canvas camera={{ fov: 40, near: 0.01, far: 5000, position: initialPosition }} dpr={[1, 2]}>
-            <Rig model={model} request={request} />
-            <GeometryScene model={model} ctx={ctx} />
+            <Rig framing={framing} request={request} />
+            {children(ctx)}
             <LabelProjector anchors={anchors} elements={labelElements} />
           </Canvas>
         </div>
@@ -379,43 +497,10 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
           })}
         </div>
 
-        <div className="absolute top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs">
-          <span className="text-[var(--color-muted)]">Azimuth ×</span>
-          <input
-            type="range"
-            min={1}
-            max={50}
-            step={1}
-            value={azimuthScale}
-            onChange={(event) => setAzimuthMode(Number(event.target.value))}
-            aria-label="Azimuth exaggeration"
-            className="w-24 accent-amber-300"
-          />
-          <span className="w-6 tabular-nums">{azimuthScale}</span>
-          <button
-            type="button"
-            onClick={() => setAzimuthMode("auto")}
-            className={azimuthMode === "auto" ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
-          >
-            Auto
-          </button>
-          <button
-            type="button"
-            onClick={() => setAzimuthMode(1)}
-            className={azimuthMode === 1 ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
-          >
-            True scale
-          </button>
-        </div>
-        {model.exaggerated && (
-          <span className="absolute top-12 left-3 z-40 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] text-amber-300">
-            Not to scale · azimuth ×{azimuthScale}
-            {Math.abs(model.p1[0]) > Math.abs(geometry.p1[0]) * azimuthScale + 1e-6 && " · squint enlarged"}
-          </span>
-        )}
+        {toolbar}
 
         <div className="absolute top-3 right-3 z-40 flex gap-1.5">
-          {PRESETS.map(({ id, label }) => (
+          {presets.map(({ id, label }) => (
             <button
               key={id}
               type="button"
@@ -431,8 +516,118 @@ export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
         </p>
       </div>
       <div className="border-t border-white/10 xl:h-[640px] xl:overflow-y-auto xl:rounded-r-2xl xl:border-t-0 xl:border-l [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
-        <SceneLegend elements={elements} highlight={highlight} onHighlight={setHighlight} />
+        <SceneLegend elements={elements} highlight={highlight} onHighlight={(id) => ctx.onHover(id)} />
       </div>
     </section>
   );
 }
+
+const isStraightPreset = (preset: Preset | CurvedPreset): preset is Preset =>
+  preset === "three-quarter" || preset === "cross-track" || preset === "footprint";
+
+interface SceneView3DProps {
+  geometry: SceneGeometryOut;
+  /** The scene parameters that produced `geometry`. */
+  scene: SceneUiParams;
+  /** Point targets drawn at their height (on the ground at z = 0). */
+  targets: TargetUi[];
+}
+
+/** The schematic figure of a straight track: azimuth stretched, small squints enlarged. */
+function StraightSceneView({ geometry, scene, targets }: SceneView3DProps) {
+  const [azimuthMode, setAzimuthMode] = useState<"auto" | number>("auto");
+
+  const azimuthScale = azimuthMode === "auto" ? autoAzimuthScale(geometry) : azimuthMode;
+  const model = useMemo(() => buildModel(geometry, azimuthScale, targets), [geometry, azimuthScale, targets]);
+  const elements = useMemo(() => sceneElements(geometry, scene), [geometry, scene]);
+  const tags = useMemo(() => sceneTags(model), [model]);
+  const framing = useMemo<Framing>(
+    () => ({
+      span: model.span,
+      fitPoints: [model.p1, model.p2, model.target, model.near, model.far, ...model.footprint],
+      view: (preset) => presetView(isStraightPreset(preset) ? preset : "three-quarter", model),
+    }),
+    [model],
+  );
+
+  const toolbar = (
+    <>
+      <div className="absolute top-3 left-3 z-40 flex flex-wrap items-center gap-2 rounded-full border border-white/15 bg-[#080b12]/80 px-3 py-1 text-xs">
+        <span className="text-[var(--color-muted)]">Azimuth ×</span>
+        <input
+          type="range"
+          min={1}
+          max={50}
+          step={1}
+          value={azimuthScale}
+          onChange={(event) => setAzimuthMode(Number(event.target.value))}
+          aria-label="Azimuth exaggeration"
+          className="w-24 accent-amber-300"
+        />
+        <span className="w-6 tabular-nums">{azimuthScale}</span>
+        <button
+          type="button"
+          onClick={() => setAzimuthMode("auto")}
+          className={azimuthMode === "auto" ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
+        >
+          Auto
+        </button>
+        <button
+          type="button"
+          onClick={() => setAzimuthMode(1)}
+          className={azimuthMode === 1 ? "text-white" : "text-[var(--color-muted)] hover:text-white"}
+        >
+          True scale
+        </button>
+      </div>
+      {model.exaggerated && (
+        <span className="absolute top-12 left-3 z-40 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] text-amber-300">
+          Not to scale · azimuth ×{azimuthScale}
+          {Math.abs(model.p1[0]) > Math.abs(geometry.p1[0]) * azimuthScale + 1e-6 && " · squint enlarged"}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <SceneFrame framing={framing} presets={STRAIGHT_PRESETS} elements={elements} tags={tags} toolbar={toolbar}>
+      {(ctx) => <GeometryScene model={model} ctx={ctx} />}
+    </SceneFrame>
+  );
+}
+
+/** The true-scale figure of a circular or helical track (R-SCN-64, R-SCN-65, R-SCN-66, R-SCN-67). */
+function CurvedSceneView({ track, targets }: { track: SceneTrackOut; targets: TargetUi[] }) {
+  const model = useMemo(() => buildCurvedModel(track, targets), [track, targets]);
+  const elements = useMemo(() => curvedSceneElements(track), [track]);
+  const tags = useMemo(() => curvedTags(model), [model]);
+  const framing = useMemo<Framing>(() => {
+    const points = curvedFramePoints(model);
+    return {
+      span: bounds(points).span,
+      fitPoints: points,
+      view: (preset) => curvedPresetView(preset === "top" || preset === "side" ? preset : "three-quarter", model),
+    };
+  }, [model]);
+
+  return (
+    <SceneFrame framing={framing} presets={CURVED_PRESETS} elements={elements} tags={tags}>
+      {(ctx) => <CurvedScene model={model} ctx={ctx} />}
+    </SceneFrame>
+  );
+}
+
+/**
+ * Interactive 3D figure of the acquisition geometry. A straight track follows Cumming & Wong
+ * Fig. 4.1 and is schematic by default (azimuth stretched, small squints enlarged); a curved track
+ * is drawn at true scale. The legend always shows the true values.
+ */
+export function SceneView3D({ geometry, scene, targets }: SceneView3DProps) {
+  return geometry.track ? (
+    <CurvedSceneView track={geometry.track} targets={targets} />
+  ) : (
+    <StraightSceneView geometry={geometry} scene={scene} targets={targets} />
+  );
+}
+
+// Requirements: R-SCN-38, R-SCN-51, R-SCN-64, R-SCN-65, R-SCN-66, R-SCN-67.

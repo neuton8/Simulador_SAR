@@ -3,6 +3,7 @@ import { toAntennaBody, type AntennaUiParams } from "@/lib/scenario/antennaParam
 import { toPlatformBody, type SceneUiParams } from "@/lib/scenario/sceneParams";
 import { toChirpBody, type SignalUiParams } from "@/lib/scenario/signalParams";
 import { DEFAULT_RCS_DBSM, dbsmToSquareMeters, RCS_RANGE_DBSM } from "@/lib/scenario/targets";
+import { toTrajectoryBody, type TrajectoryUi } from "@/lib/scenario/trajectory";
 import { toSI } from "@/lib/units";
 
 export type Radiometry = NonNullable<RawDataParams["radiometry"]>;
@@ -75,12 +76,13 @@ export function toHardwareBody(link: LinkBudgetUi): Hardware {
   };
 }
 
-/** The link budget request: platform, antenna, chirp, hardware and the reference RCS (SI). */
+/** The link budget request: platform, antenna, chirp, hardware, the reference RCS and the trajectory (SI; the key is left out when `trajectory` is undefined). */
 export function toLinkBudgetBody(
   scene: SceneUiParams,
   antenna: AntennaUiParams,
   signal: SignalUiParams,
   link: LinkBudgetUi,
+  trajectory?: TrajectoryUi,
 ): LinkBudgetParams {
   return {
     platform: toPlatformBody(scene),
@@ -88,5 +90,6 @@ export function toLinkBudgetBody(
     chirp: toChirpBody(signal),
     hardware: toHardwareBody(link),
     rcs: dbsmToSquareMeters(link.referenceRcsDbsm),
+    ...(trajectory === undefined ? {} : { trajectory: toTrajectoryBody(trajectory) }),
   };
 }

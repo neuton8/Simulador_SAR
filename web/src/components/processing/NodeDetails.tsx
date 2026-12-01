@@ -49,6 +49,8 @@ interface NodeDetailsProps {
 const BUTTON =
   "rounded-full border border-white/15 px-3 py-1 text-xs text-[var(--color-muted)] transition-colors hover:border-white/40 hover:text-white disabled:opacity-40 disabled:hover:border-white/15 disabled:hover:text-[var(--color-muted)]";
 
+const PRESUM_CURVED_TEXT =
+  "Presum: keep PRF/k above the Doppler bandwidth B_D of the placement disc (docs/theory/curved-trajectories.md eq. (20), on the Scene Track card), so that the presum does not alias.";
 const PRESUM_TEXT =
   "Presum k low-pass filters the pulses around the Doppler centroid and keeps every k-th one, so the matrix has k times fewer rows. Use it when the raw data is over the 2^24-sample limit, and keep PRF/k above the Doppler bandwidth (≈ 0.886·2V/Lₐ).";
 
@@ -323,13 +325,16 @@ export function NodeDetails(props: NodeDetailsProps) {
                   onFollowSignal={() => undefined}
                   disabledKeys={normalized ? NOISE_KEYS : undefined}
                 />
-                <p className="text-[var(--color-muted)]">{PRESUM_TEXT}</p>
+                <p className="text-[var(--color-muted)]">
+                  {scenario.trajectory.kind !== "straight" ? PRESUM_CURVED_TEXT : PRESUM_TEXT}
+                </p>
                 <p className="text-[var(--color-muted)]">{NOISE_TEXT}</p>
               </div>
             ) : (
               <BlockParamsForm
                 instance={instance}
                 signal={scenario.signal}
+                trajectoryKind={scenario.trajectory.kind}
                 onParams={(params) => edit((b) => ({ ...b, params }))}
                 onFollowSignal={(follow) =>
                   edit((b) => ({
@@ -384,7 +389,7 @@ export function NodeDetails(props: NodeDetailsProps) {
                   : "No result yet."}
             </p>
           )}
-          {instance.block === "raw_data" && out && <TargetsTable targets={out.targets} />}
+          {instance.block === "raw_data" && out && <TargetsTable targets={out.targets} scenarioTargets={scenario.targets} />}
         </div>
       </div>
     </div>

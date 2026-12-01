@@ -1,4 +1,4 @@
-import { DEFAULT_GRAPH, SQUINT_GRAPH, type ProcessingGraph } from "@/lib/processing/graph";
+import { DEFAULT_GRAPH, GROUND_BP_GRAPH, SQUINT_GRAPH, type ProcessingGraph } from "@/lib/processing/graph";
 import {
   DEFAULT_ANTENNA_PARAMS,
   DEFAULT_AZIMUTH_PLANE,
@@ -11,6 +11,7 @@ import type { Scenario } from "./scenarioStore";
 import { DEFAULT_SCENE_PARAMS, type SceneUiParams } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, type SignalUiParams } from "./signalParams";
 import { DEFAULT_RCS_DBSM, DEFAULT_TARGETS, type TargetUi } from "./targets";
+import { DEFAULT_TRAJECTORY, type TrajectoryUi } from "./trajectory";
 
 /** A named whole-scenario configuration. */
 export interface ScenarioPreset {
@@ -34,7 +35,8 @@ function preset(
     graph = DEFAULT_GRAPH,
     targets = DEFAULT_TARGETS,
     link = DEFAULT_LINK_BUDGET,
-  }: { graph?: ProcessingGraph; targets?: TargetUi[]; link?: LinkBudgetUi } = {},
+    trajectory = DEFAULT_TRAJECTORY,
+  }: { graph?: ProcessingGraph; targets?: TargetUi[]; link?: LinkBudgetUi; trajectory?: TrajectoryUi } = {},
 ): ScenarioPreset {
   return {
     name,
@@ -44,6 +46,7 @@ function preset(
       scene,
       antenna,
       targets,
+      trajectory,
       flight: DEFAULT_FLIGHT,
       link,
       graph,
@@ -88,6 +91,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
       scene: DEFAULT_SCENE_PARAMS,
       antenna: DEFAULT_ANTENNA_PARAMS,
       targets: DEFAULT_TARGETS,
+      trajectory: DEFAULT_TRAJECTORY,
       flight: DEFAULT_FLIGHT,
       link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
@@ -108,6 +112,7 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
         elevation: { ...DEFAULT_ELEVATION_PLANE, taper: "taylor" },
       },
       targets: DEFAULT_TARGETS,
+      trajectory: DEFAULT_TRAJECTORY,
       flight: DEFAULT_FLIGHT,
       link: DEFAULT_LINK_BUDGET,
       graph: DEFAULT_GRAPH,
@@ -149,10 +154,32 @@ export const BUILT_IN_PRESETS: readonly ScenarioPreset[] = [
     {
       graph: SQUINT_GRAPH,
       targets: [
-        { alongTrackM: 0, crossTrackM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
-        { alongTrackM: -20, crossTrackM: -30, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
-        { alongTrackM: 25, crossTrackM: 40, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+        { alongTrackM: 0, crossTrackM: 0, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+        { alongTrackM: -20, crossTrackM: -30, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
+        { alongTrackM: 25, crossTrackM: 40, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM },
       ],
+    },
+  ),
+  preset(
+    "Circular drone (X-band)",
+    "9.6 GHz drone at 200 m circling the scene centre (r_c = 300 m, 15 m/s): one full turn, 50 266 pulses, focused by ground Back-projection; the response is the J0 cone (IRW 6.73 mm, PSLR −7.9 dB).",
+    chirp(2, 50, 120, 1),
+    geometry(0.2, 15, 9.6, 400, 0.1, 0.1, 45, 0),
+    {
+      graph: GROUND_BP_GRAPH,
+      targets: [{ alongTrackM: 0, crossTrackM: 0, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM }],
+      trajectory: { kind: "circular", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 },
+    },
+  ),
+  preset(
+    "Helical drone, one turn (X-band)",
+    "The circular drone climbing 20 m in one turn (200 m to 220 m), focused the same way.",
+    chirp(2, 50, 120, 1),
+    geometry(0.2, 15, 9.6, 400, 0.1, 0.1, 45, 0),
+    {
+      graph: GROUND_BP_GRAPH,
+      targets: [{ alongTrackM: 0, crossTrackM: 0, heightM: 0, amplitude: 1, rcsDbsm: DEFAULT_RCS_DBSM }],
+      trajectory: { kind: "helical", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 },
     },
   ),
   preset(

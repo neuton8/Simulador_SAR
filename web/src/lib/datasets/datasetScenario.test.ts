@@ -80,6 +80,21 @@ describe("isLocked (S6.2)", () => {
   });
 });
 
+const CIRCLE = { kind: "circular", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 };
+
+describe("trajectory of a dataset scenario (S10.1, R-DAT-46, R-DAT-47)", () => {
+  type Loose = { trajectory?: { kind: string }; simulatedBackup: { trajectory?: { kind: string } } | null };
+  const before = testScenario({ trajectory: CIRCLE } as never);
+
+  it("is straight while the dataset is the source, kept in the backup and back after the restore", () => {
+    const applied = applyDataset(before, ERS1) as unknown as Loose;
+    expect(applied.trajectory?.kind).toBe("straight");
+    expect(applied.simulatedBackup?.trajectory?.kind).toBe("circular");
+    const restored = restoreSimulated(applied as unknown as Scenario) as unknown as Loose;
+    expect(restored.trajectory?.kind).toBe("circular");
+  });
+});
+
 describe("restoreSimulated (S6.3)", () => {
   it("returns the scenario that was there before the dataset", () => {
     const before = testScenario({ graph: DEFAULT_GRAPH });

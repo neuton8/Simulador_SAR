@@ -1,5 +1,6 @@
 """Scene geometry stage: platform, beam footprint, swath, sampling and resolutions."""
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -8,8 +9,8 @@ import numpy as np
 
 from sar_sim.core.quantity import params_of
 from sar_sim.core.registry import Param, stage
-from sar_sim.core.scenario import Antenna, Chirp, Platform
-from sar_sim.primitives.echo.antenna import antenna_planes
+from sar_sim.core.scenario import Antenna, Chirp, Platform, Trajectory
+from sar_sim.primitives.echo.antenna import antenna_beams, antenna_planes
 from sar_sim.primitives.echo.array import array_beam_pattern, array_main_lobe
 from sar_sim.primitives.geometry.acquisition import (
     beam_center_crossing_time,
@@ -49,6 +50,15 @@ from sar_sim.primitives.geometry.swath import (
     swath_samples,
     swath_width,
     window_slant_extent,
+)
+from sar_sim.primitives.geometry.trajectory import (
+    arc_pulse_count,
+    centre_range,
+    depression_angle,
+    disc_doppler_bandwidth,
+    helix_climb_rate,
+    placement_radius,
+    platform_track,
 )
 from sar_sim.primitives.signal.parameters import resolution_3db
 
@@ -106,6 +116,96 @@ class SceneGeometry:
     azimuth_resolution: float  # (m)
     azimuth_samples: int  # N_a, pulses in the exposure time
     real_aperture_resolution: float  # (m)
+
+
+@dataclass(frozen=True)
+class SceneTrack:
+    """Curved track of the scene (R-SCN-55 ... R-SCN-57). Lengths m, angles rad, times s."""
+
+    kind: str  # "circular" | "helical"
+    radius: float
+    start_angle: float
+    arc_span: float
+    pitch: float | None
+    climb_rate: float  # v_z (m/s), 0 on a circle
+    scene_centre: np.ndarray  # (3,) = (0, r_c, 0)
+    positions: np.ndarray  # (N, 3), 2 <= N <= 256, both ends of the arc included
+    arc_duration: float  # T_arc (s)
+    num_pulses: int
+    mid_altitude: float  # h at the middle of the arc (m)
+    centre_range: float  # R_c at the middle of the arc (m)
+    depression_angle: float  # psi at the middle of the arc (rad)
+    placement_radius: float  # rho_fp at the start altitude (m)
+    doppler_bandwidth: float  # B_D at the start altitude (Hz)
+    prf_below_doppler_bandwidth: bool
+
+
+def scene_track(platform: Platform, antenna: Antenna, trajectory: Trajectory) -> SceneTrack:
+    """Track record of a circular or helical trajectory.
+
+    Equations: docs/theory/curved-trajectories.md eq. (2) to (5), (8), (19), (20).
+
+    Parameters
+    ----------
+    platform : Platform
+        Altitude H at the start of the arc, velocity V_r and PRF.
+    antenna : Antenna
+        Carrier frequency and aperture; the beamwidths follow the same beam as the raw data grid.
+    trajectory : Trajectory
+        A circular or helical track (radius r_c, start angle, arc span, pitch).
+
+    Returns
+    -------
+    SceneTrack
+        A polyline of at most 256 points (m), the arc time (s), the pulse count, the mid-arc
+        altitude, centre range and depression angle, and the placement disc radius and Doppler
+        bandwidth at the start altitude, as ``raw_data_grid`` computes them.
+
+    Raises
+    ------
+    ValueError
+        If the trajectory is not curved or a primitive rejects an argument.
+    """
+    if not trajectory.is_curved():
+        raise ValueError("scene_track needs a circular or helical trajectory.")
+    altitude, velocity, prf = platform.altitude, platform.velocity, platform.prf
+    radius = trajectory.radius
+    helical = trajectory.kind == "helical"
+    climb = helix_climb_rate(trajectory.pitch, velocity, radius) if helical else 0.0
+    arc_duration = trajectory.arc_span * radius / velocity
+    num_pulses = arc_pulse_count(trajectory.arc_span, velocity, radius, prf)
+    points = min(256, max(2, math.ceil(64 * trajectory.arc_span / math.pi) + 1))
+    eta = np.linspace(0.0, arc_duration, points)
+    positions = platform_track(
+        eta, trajectory.start_angle, velocity, radius, altitude, climb, radius
+    )
+    mid_altitude = altitude + climb * arc_duration / 2
+
+    lam = wavelength(antenna.carrier_frequency)
+    az, el = antenna_beams(antenna, lam)
+    psi_start = float(depression_angle(radius, altitude))
+    rho = placement_radius(
+        float(centre_range(radius, altitude)), az.beamwidth, el.beamwidth, psi_start
+    )
+    b_d = disc_doppler_bandwidth(velocity, radius, rho, psi_start, lam)
+    return SceneTrack(
+        kind=trajectory.kind,
+        radius=radius,
+        start_angle=trajectory.start_angle,
+        arc_span=trajectory.arc_span,
+        pitch=trajectory.pitch,
+        climb_rate=climb,
+        scene_centre=np.array([0.0, radius, 0.0]),
+        positions=positions,
+        arc_duration=arc_duration,
+        num_pulses=num_pulses,
+        mid_altitude=mid_altitude,
+        centre_range=float(centre_range(radius, mid_altitude)),
+        depression_angle=float(depression_angle(radius, mid_altitude)),
+        placement_radius=rho,
+        doppler_bandwidth=b_d,
+        prf_below_doppler_bandwidth=prf < b_d,
+    )
 
 
 @stage(

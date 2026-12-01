@@ -30,6 +30,11 @@ describe("scenarioBranches", () => {
     expect(scenarioBranches(testScenario()).trajectory).toEqual(["straight"]);
   });
 
+  it("selects the helical option for a helical trajectory (R-MDL-89)", () => {
+    const helix = { kind: "helical", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 };
+    expect(scenarioBranches(testScenario({ trajectory: helix } as never)).trajectory).toEqual(["helical"]);
+  });
+
   it("turns squint on when the graph holds a squint correction", () => {
     expect(scenarioBranches(testScenario({ graph: SQUINT_GRAPH })).squint).toEqual(["on"]);
   });

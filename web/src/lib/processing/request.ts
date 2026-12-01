@@ -2,6 +2,7 @@ import type { ProcessingNode, ProcessingRequest } from "@/lib/api/client";
 import { toRawDataParams } from "@/lib/scenario/rawDataParams";
 import type { Scenario } from "@/lib/scenario/scenarioStore";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
+import { isCurved } from "@/lib/scenario/trajectory";
 import { apiParams, resolveParams } from "./blocks";
 import { childId, findNode, outputId, SOURCE_ID, type ProcessingGraph } from "./graph";
 
@@ -77,11 +78,12 @@ export function noiseSeed(scenario: Scenario): number | null {
 }
 
 export function toProcessingRequest(scenario: Scenario): ProcessingRequest {
-  const { signal, scene, antenna, targets, flight, link, graph } = scenario;
+  const { signal, scene, antenna, targets, flight, link, graph, trajectory } = scenario;
   // The API refuses noise in the normalized amplitude model; the stored choice comes back with the radar equation.
+  // A straight track sends no trajectory key, so the request (and its cache key) is the one of the straight-only API.
   const silent = noiseSeed(scenario) === null;
   return {
-    scenario: toRawDataParams(scene, antenna, signal, targets, flight, link),
+    scenario: toRawDataParams(scene, antenna, signal, targets, flight, link, isCurved(trajectory) ? trajectory : undefined),
     nodes: flattenGraph(graph, signal).map((node) =>
       silent && node.block === "raw_data" ? { ...node, noise: "none" as const } : node,
     ),

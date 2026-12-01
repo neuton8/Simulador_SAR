@@ -53,11 +53,13 @@ export function applyDataset(scenario: Scenario, dataset: DatasetOut): Scenario 
       antennaLengthM: antenna.antenna_length,
       antennaHeightM: antenna.antenna_height,
     },
+    trajectory: { ...scenario.trajectory, kind: "straight" },
     graph: datasetGraph(scenario, dataset.id),
     simulatedBackup: scenario.simulatedBackup ?? {
       signal: scenario.signal,
       scene: scenario.scene,
       antenna: scenario.antenna,
+      trajectory: scenario.trajectory,
     },
   };
 }

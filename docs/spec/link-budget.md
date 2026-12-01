@@ -60,6 +60,7 @@ The two radiometries of the raw data, the radar equation, the receiver noise pow
 - **R-LNK-34** WHERE the amplitude model is the radar equation THE SYSTEM SHALL show a muted line under the budget, with a link to Processing, that reads "The Raw data block adds this noise N to every sample (seed s)." while the Raw data block adds receiver noise and "Receiver noise is off on the Raw data block." otherwise.
 - **R-LNK-35** WHERE the amplitude model is normalized THE SYSTEM SHALL hide the receiver-noise line.
 - **R-LNK-36** THE SYSTEM SHALL offer on the card a step-by-step "?" of the budget.
+- **R-LNK-39** WHILE the trajectory is curved THE SYSTEM SHALL label the range row of the Link budget card "Slant range to the scene centre R_c (middle of the arc)".
 
 ### Curved trajectories
 - **R-LNK-37** WHERE the trajectory is curved THE SYSTEM SHALL compute the link budget of the reference target at the slant range `R_c` of docs/theory/curved-trajectories.md eq. (8), at the middle of the arc for a helix, and take the azimuth gain `N_a` as the number of pulses of the arc.

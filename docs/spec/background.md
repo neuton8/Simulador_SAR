@@ -137,6 +137,7 @@ Graphs whose Raw data output is over the live cap run as a background job in a w
 - **R-BG-85** WHEN the Raw data grid is over the live cap and at most the background cap THE SYSTEM SHALL show an amber note on Target placement that Processing runs it in the background with static views.
 - **R-BG-86** WHEN the Raw data grid is over the background cap THE SYSTEM SHALL show a rose note on Target placement to set a presum or shorten the flight.
 - **R-BG-87** THE SYSTEM SHALL take the live and background caps shown in Scene from the API.
+- **R-BG-90** WHEN a job runs in the background for `long_backprojection` THE SYSTEM SHALL say in the job bar "Ground back-projection over the live work cap (2^27 pixel-pulses): running in the background".
 
 ## Assumptions
 

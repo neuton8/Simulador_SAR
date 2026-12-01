@@ -11,6 +11,7 @@ import { useStageCatalog } from "@/lib/api/CatalogProvider";
 import type { LinkBudgetOut } from "@/lib/api/client";
 import type { AntennaUiParams } from "@/lib/scenario/antennaParams";
 import { LINK_RANGES, RADIOMETRIES, type LinkBudgetUi, type Radiometry } from "@/lib/scenario/linkBudget";
+import { isCurved, type TrajectoryUi } from "@/lib/scenario/trajectory";
 import type { SignalUiParams } from "@/lib/scenario/signalParams";
 import { formatValue, formatWatts } from "@/lib/units";
 
@@ -23,6 +24,8 @@ interface LinkBudgetCardProps {
   antenna: AntennaUiParams;
   /** Seed of the receiver noise the Raw data block adds, or null when it adds none. */
   noiseSeed: number | null;
+  /** Platform track: a curved one changes the range row and the subtitle. */
+  trajectory: TrajectoryUi;
 }
 
 const RADIOMETRY_LABELS: Record<Radiometry, string> = {
@@ -55,7 +58,8 @@ function Values({ items }: { items: [string, ReactNode][] }) {
 }
 
 /** Radar equation of a reference target at the scene centre: fields, inherited values and the filled-in budget. */
-export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna, noiseSeed }: LinkBudgetCardProps) {
+export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna, noiseSeed, trajectory }: LinkBudgetCardProps) {
+  const curved = isCurved(trajectory);
   const stages = useStageCatalog();
   const equation = stages?.get("link_budget")?.steps.find((step) => step.title === "The radar equation")?.equation;
 
@@ -92,9 +96,11 @@ export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna,
     { symbol: "\\sigma", quantity: "Reference RCS", value: field("referenceRcsDbsm", "Reference RCS", "dBsm"), from: "This card" },
     {
       symbol: "R",
-      quantity: "Slant range at the beam centre R(η_c)",
+      quantity: curved
+        ? "Slant range to the scene centre R_c (middle of the arc)"
+        : "Slant range at the beam centre R(η_c)",
       value: inherited(budget && `${formatValue(budget.beam_center_range, 1e3, 6)} km`),
-      from: "Scene (H, θl, θr,c)",
+      from: curved ? "Scene (H, r_c)" : "Scene (H, θl, θr,c)",
     },
     { symbol: "L_s", quantity: "System loss", value: field("systemLossDb", "System loss", "dB"), from: "This card" },
     {
@@ -138,7 +144,11 @@ export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna,
   return (
     <PlotCard
       title="Link budget"
-      subtitle="Radar equation of a reference target at the scene centre, at its beam-centre crossing"
+      subtitle={
+        curved
+          ? "Radar equation of a reference target at the scene centre"
+          : "Radar equation of a reference target at the scene centre, at its beam-centre crossing"
+      }
       primitives={[
         "aperture_directivity",
         "beam_center_range",
@@ -259,3 +269,5 @@ export function LinkBudgetCard({ link, onChange, budget, error, signal, antenna,
     </PlotCard>
   );
 }
+
+// Requirements: R-LNK-39.

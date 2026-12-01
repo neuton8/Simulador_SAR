@@ -9,6 +9,7 @@ from sar_sim.background.limits import current_limits
 from sar_sim.background.store import NODE_STORE
 from sar_sim.core.cache import STAGE_CACHE
 from sar_sim.core.machine import Limits
+from sar_sim.core.scenario import straight_equivalent
 from sar_sim.render.latex import link_budget_latex
 from sar_sim.render.profiles import (
     magnitude_db,
@@ -31,7 +32,7 @@ from sar_sim.schemas.raw_data import (
     scenario_groups,
     simulated_targets,
 )
-from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams
+from sar_sim.schemas.scene import SceneGeometryOut, SceneGeometryParams, SceneTrackOut
 from sar_sim.schemas.signal import (
     PhaseErrorOut,
     PhaseErrorParams,
@@ -46,7 +47,7 @@ from sar_sim.stages.link_budget import link_budget
 from sar_sim.stages.phase_error_analysis import phase_error_analysis
 from sar_sim.stages.point_target_analysis import point_target_analysis
 from sar_sim.stages.raw_data import raw_data_grid
-from sar_sim.stages.scene_geometry import scene_geometry
+from sar_sim.stages.scene_geometry import scene_geometry, scene_track
 from sar_sim.stages.signal_design import signal_design
 
 router = APIRouter(prefix="/stages", tags=["stages"])
@@ -123,9 +124,26 @@ def _run_phase_error(params: PhaseErrorParams) -> PhaseErrorOut:
 
 
 def _run_scene_geometry(params: SceneGeometryParams) -> SceneGeometryOut:
-    return SceneGeometryOut.model_validate(
-        scene_geometry(**flat_fields(params)), from_attributes=True
+    trajectory = params.trajectory
+    if trajectory is None:
+        return SceneGeometryOut.model_validate(
+            scene_geometry(**flat_fields(params, drop=("trajectory",))), from_attributes=True
+        )
+    base = SceneGeometryParams(
+        platform=straight_equivalent(params.platform, trajectory),
+        antenna=params.antenna,
+        chirp=params.chirp,
+        broadening_factor=params.broadening_factor,
     )
+    out = SceneGeometryOut.model_validate(
+        scene_geometry(**flat_fields(base, drop=("trajectory",))), from_attributes=True
+    )
+    t = scene_track(params.platform, params.antenna, trajectory)
+    fields = dataclasses.asdict(t) | {
+        "scene_centre": t.scene_centre.tolist(),
+        "positions": t.positions.tolist(),
+    }
+    return out.model_copy(update={"track": SceneTrackOut(**fields)})
 
 
 def _run_antenna_pattern(params: AntennaPatternParams) -> AntennaPatternOut:

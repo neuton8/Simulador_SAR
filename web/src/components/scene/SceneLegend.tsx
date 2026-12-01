@@ -12,7 +12,7 @@ interface SceneLegendProps {
 export function SceneLegend({ elements, highlight, onHighlight }: SceneLegendProps) {
   return (
     <div className="space-y-4 p-4">
-      {GROUPS.map((group) => (
+      {GROUPS.filter((group) => elements.some((element) => element.group === group)).map((group) => (
         <section key={group}>
           <h3 className="mb-1 text-[11px] font-semibold tracking-wider text-[var(--color-muted)] uppercase">
             {group}

@@ -101,6 +101,44 @@ export const SQUINT_GRAPH: ProcessingGraph = {
   ),
 };
 
+/** The drone presets' graph: the Back-projection group (Range correlation, then Back-projection on the ground grid) and the 2-D analysis; one centre target, a 48-px patch and a rectangular window stay under the 2^27 work cap (R-PRE-06, R-PRE-25). */
+export const GROUND_BP_GRAPH: ProcessingGraph = {
+  nodes: [
+    { kind: "block", id: "raw", input: null, position: { x: 0, y: 0 }, instance: newInstance("raw_data") },
+    {
+      kind: "group",
+      id: "bp",
+      input: "raw",
+      position: { x: BLOCK_W + COLUMN_GAP, y: 0 },
+      pipeline: "backprojection",
+      title: "Back-projection",
+      expanded: false,
+      custom: true,
+      blocks: [
+        newInstance("range_correlation"),
+        {
+          ...newInstance("backprojection"),
+          params: {
+            ...newInstance("backprojection").params,
+            grid: "ground",
+            region: "targets",
+            patch_size: 48,
+            window: "rectangular",
+          },
+        },
+      ],
+    },
+    {
+      kind: "block",
+      id: "pta",
+      input: "bp",
+      position: { x: BLOCK_W + GROUP_W + 2 * COLUMN_GAP, y: 0 },
+      instance: newInstance("point_target_analysis_2d"),
+    },
+  ],
+  nextId: 1,
+};
+
 /** Flattened (React Flow) id of block `index` of a group. */
 export function childId(groupId: string, index: number): string {
   return `${groupId}-${index}`;

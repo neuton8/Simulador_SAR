@@ -4,6 +4,20 @@ import { DEFAULT_LINK_BUDGET, toHardwareBody, toLinkBudgetBody } from "./linkBud
 import { DEFAULT_SCENE_PARAMS, toPlatformBody } from "./sceneParams";
 import { DEFAULT_SIGNAL_PARAMS, toChirpBody } from "./signalParams";
 
+
+const CIRCLE = { kind: "circular", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 } as never;
+const STRAIGHT = { kind: "straight", radiusM: 300, startAngleDeg: 0, arcSpanDeg: 360, pitchM: 20 } as never;
+
+/** The circle body of docs/theory/curved-trajectories.md eq. (2): radius 300 m, start 0, span 2 pi. */
+function expectCircleBody(trajectory: unknown): void {
+  const body = trajectory as { kind: string; radius: number; start_angle: number; arc_span: number };
+  expect(body.kind).toBe("circular");
+  expect(body.radius).toBeCloseTo(300, 12);
+  expect(body.start_angle).toBeCloseTo(0, 12);
+  expect(body.arc_span).toBeCloseTo(2 * Math.PI, 12);
+  expect(body).not.toHaveProperty("pitch");
+}
+
 describe("toHardwareBody", () => {
   it("sends the five hardware fields in SI", () => {
     const hardware = toHardwareBody(DEFAULT_LINK_BUDGET);
@@ -30,5 +44,27 @@ describe("toLinkBudgetBody", () => {
     expect(body.chirp).toEqual(toChirpBody(DEFAULT_SIGNAL_PARAMS));
     expect(body.hardware).toEqual(toHardwareBody(DEFAULT_LINK_BUDGET));
     expect(body.rcs).toBeCloseTo(10, 9);
+  });
+
+  it("S8.1 (R-API-04): sends a circular trajectory in SI (docs/theory/curved-trajectories.md eq. (2))", () => {
+    const body = toLinkBudgetBody(
+      DEFAULT_SCENE_PARAMS,
+      DEFAULT_ANTENNA_PARAMS,
+      DEFAULT_SIGNAL_PARAMS,
+      DEFAULT_LINK_BUDGET,
+      CIRCLE,
+    );
+    expectCircleBody(body.trajectory);
+  });
+
+  it("S8.2 (R-API-29): sends a null trajectory on the straight track", () => {
+    const body = toLinkBudgetBody(
+      DEFAULT_SCENE_PARAMS,
+      DEFAULT_ANTENNA_PARAMS,
+      DEFAULT_SIGNAL_PARAMS,
+      DEFAULT_LINK_BUDGET,
+      STRAIGHT,
+    );
+    expect(body.trajectory).toBeNull();
   });
 });
